@@ -1,0 +1,286 @@
+{
+	"_comment": "Written by hand from https://docs.openclaw.ai/plugins/hooks and https://docs.openclaw.ai/tools. Replace with real captures once the plugin runs against OpenClaw.",
+	"events": [
+		{
+			"raw": {
+				"hook": "before_tool_call",
+				"event": {
+					"toolName": "exec",
+					"params": {
+						"command": "cat big.log",
+						"workdir": "src"
+					},
+					"toolCallId": "t1"
+				},
+				"ctx": {
+					"sessionId": "s1",
+					"agentId": "a"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"tool": "exec",
+				"args": {
+					"command": "cat big.log",
+					"workdir": "src"
+				},
+				"action": {
+					"kind": "shell",
+					"command": "cat big.log"
+				}
+			}
+		},
+		{
+			"raw": {
+				"hook": "before_tool_call",
+				"event": {
+					"toolName": "read",
+					"params": {
+						"path": "a.log",
+						"limit": 50
+					}
+				},
+				"ctx": {
+					"sessionKey": "k1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "k1",
+				"cwd": "/project",
+				"tool": "read",
+				"args": {
+					"path": "a.log",
+					"limit": 50
+				},
+				"action": {
+					"kind": "read_file",
+					"path": "a.log",
+					"partial": true
+				}
+			}
+		},
+		{
+			"raw": {
+				"hook": "before_tool_call",
+				"event": {
+					"toolName": "apply_patch",
+					"params": {
+						"input": "*** Begin Patch\n*** Update File: src/index.ts\n@@\n-a\n+b\n*** End Patch"
+					}
+				},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"tool": "apply_patch",
+				"args": {
+					"input": "*** Begin Patch\n*** Update File: src/index.ts\n@@\n-a\n+b\n*** End Patch"
+				},
+				"action": {
+					"kind": "write_file",
+					"path": "src/index.ts"
+				}
+			}
+		},
+		{
+			"raw": {
+				"hook": "after_tool_call",
+				"event": {
+					"toolName": "write",
+					"params": {
+						"path": "notes.md"
+					},
+					"result": "ok",
+					"durationMs": 3
+				},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "post_tool_use",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"tool": "write",
+				"args": {
+					"path": "notes.md"
+				},
+				"action": {
+					"kind": "write_file",
+					"path": "notes.md"
+				},
+				"result": "ok"
+			}
+		},
+		{
+			"raw": {
+				"hook": "message_received",
+				"event": {
+					"content": "fix the login bug"
+				},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "user_prompt",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"prompt": "fix the login bug"
+			}
+		},
+		{
+			"raw": {
+				"hook": "session_start",
+				"event": {},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"source": "startup"
+			}
+		},
+		{
+			"raw": {
+				"hook": "after_compaction",
+				"event": {
+					"compactedCount": 12
+				},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"source": "compact"
+			}
+		},
+		{
+			"raw": {
+				"hook": "before_compaction",
+				"event": {},
+				"ctx": {
+					"sessionId": "s1"
+				},
+				"cwd": "/project"
+			},
+			"event": {
+				"type": "pre_compact",
+				"sessionId": "s1",
+				"cwd": "/project",
+				"trigger": "auto"
+			}
+		}
+	],
+	"invalid": [
+		{
+			"hook": "before_tool_call",
+			"event": {},
+			"cwd": "/project"
+		},
+		{
+			"hook": "unknown_hook",
+			"event": {},
+			"cwd": "/p"
+		},
+		{
+			"event": {}
+		}
+	],
+	"decisions": [
+		{
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/p",
+				"tool": "exec",
+				"args": {},
+				"action": {
+					"kind": "other"
+				}
+			},
+			"decision": {
+				"type": "allow"
+			},
+			"output": null
+		},
+		{
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/p",
+				"tool": "exec",
+				"args": {},
+				"action": {
+					"kind": "other"
+				}
+			},
+			"decision": {
+				"type": "deny",
+				"message": "Use ctx_index"
+			},
+			"output": {
+				"block": true,
+				"blockReason": "Use ctx_index"
+			}
+		},
+		{
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/p",
+				"tool": "exec",
+				"args": {},
+				"action": {
+					"kind": "other"
+				}
+			},
+			"decision": {
+				"type": "ask",
+				"message": "Force push"
+			},
+			"output": {
+				"requireApproval": {
+					"title": "Free-Context Protect",
+					"description": "Force push",
+					"severity": "warning"
+				}
+			}
+		},
+		{
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/p",
+				"source": "compact"
+			},
+			"decision": {
+				"type": "inject",
+				"text": "Session Guide"
+			},
+			"output": {
+				"prependContext": "Session Guide"
+			}
+		}
+	]
+}

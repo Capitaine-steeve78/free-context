@@ -1,0 +1,16 @@
+{
+	"name": "free-context-openclaw",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Free-Context plugin for OpenClaw.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"peerDependencies": {
+		"openclaw": "*"
+	},
+	"openclaw": {
+		"extensions": [
+			"./index.js"
+		]
+	}
+}

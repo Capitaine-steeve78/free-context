@@ -1,0 +1,7 @@
+{
+	"id": "free-context",
+	"name": "Free-Context",
+	"description": "Keeps large tool outputs out of the context, applies Protect rules and remembers the session.",
+	"activation": { "onStartup": true },
+	"contracts": { "conversationAccess": ["read"] }
+}
