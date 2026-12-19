@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
 import type { Embedder } from "../core/store.js";
 
 /** Default local Ollama address. */
@@ -39,21 +41,35 @@ export function ollamaEmbedder(
 	};
 }
 
+/** embeddings.json in the data folder (editable from the dashboard). */
+export const embeddingsFileSchema = z.object({
+	provider: z.enum(["off", "ollama"]).default("off"),
+	url: z.string().url().optional(),
+	model: z.string().min(1).optional(),
+});
+
 /**
- * Reads the semantic search settings. Off unless FREE_CONTEXT_EMBEDDINGS=ollama,
- * because it needs Ollama and a downloaded model.
+ * Reads the semantic search settings: environment variables first, then `file` (embeddings.json).
+ * Off unless one of them says "ollama", because it needs Ollama and a downloaded model.
  */
 export function embedderFromEnv(
 	env: NodeJS.ProcessEnv = process.env,
+	file?: string,
 ): Embedder | undefined {
-	const kind = env.FREE_CONTEXT_EMBEDDINGS?.trim().toLowerCase();
-	if (!kind || kind === "off") return undefined;
+	const saved =
+		file && existsSync(file)
+			? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
+			: undefined;
+	const kind = (env.FREE_CONTEXT_EMBEDDINGS || saved?.provider || "off")
+		.trim()
+		.toLowerCase();
+	if (kind === "off") return undefined;
 	if (kind !== "ollama")
 		throw new Error(
 			`FREE_CONTEXT_EMBEDDINGS="${kind}" is not supported (use "ollama" or "off").`,
 		);
 	return ollamaEmbedder(
-		env.FREE_CONTEXT_OLLAMA_URL || DEFAULT_OLLAMA_URL,
-		env.FREE_CONTEXT_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL,
+		env.FREE_CONTEXT_OLLAMA_URL || saved?.url || DEFAULT_OLLAMA_URL,
+		env.FREE_CONTEXT_EMBEDDING_MODEL || saved?.model || DEFAULT_EMBEDDING_MODEL,
 	);
 }

@@ -30,6 +30,28 @@ interface StoredNote {
 /** A note must stay short: it is a reminder, not a document (ctx_index is there for that). */
 export const MAX_NOTE_CHARS = 1000;
 
+/** Every personal note on this machine, all projects, newest first (for the dashboard). */
+export function listPersonalNotes(
+	dataDir: string,
+): (MemoryNote & { project: string })[] {
+	const file = join(dataDir, "memory.jsonl");
+	if (!existsSync(file)) return [];
+	return readFileSync(file, "utf8")
+		.split("\n")
+		.filter((line) => line.trim())
+		.map((line) => {
+			const n = JSON.parse(line) as StoredNote;
+			return {
+				id: n.id,
+				scope: "personal" as const,
+				text: n.text,
+				createdAt: n.createdAt,
+				project: n.project ?? "",
+			};
+		})
+		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export class Memory {
 	readonly #files: Record<MemoryScope, string>;
 	readonly #project: string;

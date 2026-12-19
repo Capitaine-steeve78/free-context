@@ -81,7 +81,9 @@ FREE_CONTEXT_EMBEDDINGS=ollama node dist/cli.js serve
 | `FREE_CONTEXT_OLLAMA_URL`      | `http://127.0.0.1:11434` |
 | `FREE_CONTEXT_EMBEDDING_MODEL` | `nomic-embed-text`       |
 
-Les vecteurs sont rangés dans le même fichier SQLite. Si Ollama ne répond pas, la recherche
+Les mêmes réglages peuvent être enregistrés dans `embeddings.json` dans le dossier de données
+(depuis le dashboard) ; les variables gagnent quand les deux sont définis. Les vecteurs sont
+rangés dans le même fichier SQLite. Si Ollama ne répond pas, la recherche
 continue sur les mots seuls et le signale. Pas encore testé avec un vrai Ollama.
 
 ## Règles Protect
@@ -187,10 +189,18 @@ avant de transmettre. Un quota `soft` prévient seulement, `hard` refuse au-del�
 node dist/cli.js dashboard    # http://127.0.0.1:8788
 ```
 
-Une page locale avec les octets économisés par jour et par outil, les requêtes, tokens et coûts
-du gateway par jour et par modèle, les sources indexées et les sessions récentes. Elle ne charge
-rien depuis internet. Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou
-`FREE_CONTEXT_DASHBOARD_TOKEN`).
+Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis internet.
+
+| Onglet   | Ce que tu peux faire                                                                     |
+| -------- | ---------------------------------------------------------------------------------------- |
+| Activity | Octets économisés par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. |
+| Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
+| Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
+| Settings | Modifier `protect.json`, `gateway.json`, `prices.json` et `embeddings.json` ; chaque fichier est vérifié avant d'être enregistré. |
+
+Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
+Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard
+connaît : un autre site ouvert dans ton navigateur ne peut rien changer.
 
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable

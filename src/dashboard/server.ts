@@ -1,8 +1,22 @@
-// "Insight" dashboard: a small local web server that shows Free-Context's activity.
-// It only reads the local databases. It listens on 127.0.0.1 by default; to open it to
-// other machines, a token is mandatory.
-import { timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+// "Insight" dashboard: a small local web server to see and manage Free-Context.
+// It listens on 127.0.0.1 by default; to open it to other machines, a token is mandatory.
+// Every change (POST, PUT, DELETE) also needs the page's write key, so another website open
+// in the same browser cannot change anything (CSRF).
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	createServer,
+	type IncomingMessage,
+	type Server,
+	type ServerResponse,
+} from "node:http";
+import { join } from "node:path";
+import { z } from "zod";
+import { listPersonalNotes, Memory } from "../core/memory.js";
+import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
+import { Store } from "../core/store.js";
+import { embeddingsFileSchema } from "../embeddings/ollama.js";
+import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
 import { readOverview } from "./data.js";
 import { DASHBOARD_HTML } from "./page.js";
 
@@ -12,52 +26,258 @@ export interface DashboardOptions {
 	token?: string;
 }
 
+/** Header that carries the write key embedded in the page. */
+export const WRITE_KEY_HEADER = "x-free-context-write-key";
+/** Largest request body accepted (a settings file is a few KB). */
+const MAX_BODY_BYTES = 1_000_000;
+
+/** Settings files editable from the dashboard, each with the check it must pass before being saved. */
+const CONFIG_FILES = {
+	protect: {
+		file: "protect.json",
+		schema: protectFileSchema,
+		appliesWhen:
+			"Hooks: at the next agent action. MCP server: at its next start.",
+	},
+	gateway: {
+		file: "gateway.json",
+		schema: gatewayConfigSchema,
+		appliesWhen: "At the next gateway start.",
+	},
+	prices: {
+		file: "prices.json",
+		schema: z.record(
+			z.string(),
+			z.object({
+				input: z.number().nonnegative(),
+				output: z.number().nonnegative(),
+				cacheRead: z.number().nonnegative().optional(),
+				cacheWrite: z.number().nonnegative().optional(),
+			}),
+		),
+		appliesWhen: "At the next gateway start.",
+	},
+	embeddings: {
+		file: "embeddings.json",
+		schema: embeddingsFileSchema,
+		appliesWhen:
+			"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.",
+	},
+} as const;
+
+const teamMemberSchema = z.object({
+	name: z
+		.string()
+		.regex(/^[\w.-]{1,64}$/, "letters, digits, '.', '_' or '-', at most 64"),
+	admin: z.boolean().default(false),
+});
+
+/** An error whose message is safe to show to the user, with its HTTP status. */
+class HttpError extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
 export function isLoopback(host: string): boolean {
 	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
 export function createDashboard(options: DashboardOptions): Server {
-	return createServer((req, res) => {
-		if (options.token && !hasToken(req, options.token)) {
-			res
-				.writeHead(401, { "content-type": "text/plain; charset=utf-8" })
-				.end("Missing or wrong token.");
-			return;
-		}
-		const { pathname } = new URL(req.url ?? "/", "http://dashboard");
-		// The page loads nothing from outside, so it can forbid it outright.
-		const security = {
-			"content-security-policy":
-				"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
-		};
+	// New at each start: only the page served by this process knows it.
+	const writeKey = randomBytes(24).toString("base64url");
+	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey);
 
-		if (req.method === "GET" && pathname === "/") {
-			res
-				.writeHead(200, {
-					"content-type": "text/html; charset=utf-8",
-					...security,
-				})
-				.end(DASHBOARD_HTML);
-		} else if (req.method === "GET" && pathname === "/api/overview") {
-			res
-				.writeHead(200, { "content-type": "application/json" })
-				.end(JSON.stringify(readOverview(options.dataDir)));
-		} else {
-			res
-				.writeHead(404, { "content-type": "text/plain; charset=utf-8" })
-				.end("Not found.");
-		}
+	return createServer((req, res) => {
+		handle(req, res, options, writeKey, page).catch((error: unknown) => {
+			const status = error instanceof HttpError ? error.status : 500;
+			const message =
+				error instanceof z.ZodError
+					? z.prettifyError(error)
+					: error instanceof Error
+						? error.message
+						: String(error);
+			send(res, error instanceof z.ZodError ? 400 : status, {
+				error: message,
+			});
+		});
 	});
 }
 
-function hasToken(req: IncomingMessage, expected: string): boolean {
-	const header = req.headers.authorization?.replace(/^Bearer\s+/i, "");
-	const given =
-		header ??
+async function handle(
+	req: IncomingMessage,
+	res: ServerResponse,
+	options: DashboardOptions,
+	writeKey: string,
+	page: string,
+): Promise<void> {
+	if (options.token && !sameSecret(bearerOrQuery(req), options.token))
+		throw new HttpError(401, "Missing or wrong token.");
+	// Without a token the dashboard is local only. Checking the Host header stops a website
+	// whose domain name points to 127.0.0.1 (DNS rebinding) from reading the page.
+	if (!options.token && !isLoopback(hostname(req.headers.host)))
+		throw new HttpError(403, "Unexpected Host header.");
+
+	const method = req.method ?? "GET";
+	if (method !== "GET") {
+		if (!sameSecret(header(req, WRITE_KEY_HEADER), writeKey))
+			throw new HttpError(403, "Missing or wrong write key: reload the page.");
+	}
+
+	const url = new URL(req.url ?? "/", "http://dashboard");
+	const path = url.pathname;
+	const { dataDir } = options;
+
+	if (method === "GET" && path === "/") {
+		res
+			.writeHead(200, {
+				"content-type": "text/html; charset=utf-8",
+				// The page loads nothing from outside, so it can forbid it outright.
+				"content-security-policy":
+					"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+				"referrer-policy": "no-referrer",
+			})
+			.end(page);
+		return;
+	}
+	if (method === "GET" && path === "/api/overview")
+		return send(res, 200, readOverview(dataDir));
+
+	// --- Settings files ---
+	const config = /^\/api\/config\/(\w+)$/.exec(path)?.[1];
+	if (config !== undefined) {
+		if (!Object.hasOwn(CONFIG_FILES, config))
+			throw new HttpError(404, "Unknown settings file.");
+		const { file, schema, appliesWhen } =
+			CONFIG_FILES[config as keyof typeof CONFIG_FILES];
+		const fullPath = join(dataDir, file);
+		if (method === "GET") {
+			return send(res, 200, {
+				file: fullPath,
+				// The raw text, so a broken file can still be seen and fixed.
+				content: existsSync(fullPath) ? readFileSync(fullPath, "utf8") : null,
+				appliesWhen,
+				...(config === "protect" ? { defaultRules: DEFAULT_RULES } : {}),
+			});
+		}
+		if (method === "PUT") {
+			const body = await readBody(req);
+			schema.parse(body); // throws a readable error if invalid: nothing is written
+			// Written to a temporary file then renamed, so a reader never sees half a file.
+			writeFileSync(`${fullPath}.tmp`, `${JSON.stringify(body, null, "\t")}\n`);
+			renameSync(`${fullPath}.tmp`, fullPath);
+			return send(res, 200, { saved: fullPath, appliesWhen });
+		}
+	}
+
+	// --- Gateway accounts ---
+	if (path === "/api/team" || path.startsWith("/api/team/")) {
+		const users = new UserStore(join(dataDir, "gateway.sqlite"));
+		try {
+			if (method === "GET" && path === "/api/team")
+				return send(res, 200, users.list());
+			if (method === "POST" && path === "/api/team") {
+				const { name, admin } = teamMemberSchema.parse(await readBody(req));
+				if (users.list().some((u) => u.name === name))
+					throw new HttpError(409, `"${name}" already exists.`);
+				// The token is only shown once: it is stored as a hash.
+				return send(res, 201, {
+					name,
+					token: users.add(name, admin ? "admin" : "member"),
+				});
+			}
+			if (method === "DELETE") {
+				const name = decodeURIComponent(path.slice("/api/team/".length));
+				if (!users.remove(name))
+					throw new HttpError(404, `No account named "${name}".`);
+				return send(res, 200, { removed: name });
+			}
+		} finally {
+			users.close();
+		}
+	}
+
+	// --- Personal memory notes (team notes live in each project's repository) ---
+	if (method === "GET" && path === "/api/memory")
+		return send(res, 200, listPersonalNotes(dataDir));
+	if (method === "DELETE" && path.startsWith("/api/memory/")) {
+		const id = decodeURIComponent(path.slice("/api/memory/".length));
+		const note = listPersonalNotes(dataDir).find((n) => n.id === id);
+		if (!note || !new Memory(dataDir, note.project).delete(id, "personal"))
+			throw new HttpError(404, `No personal note with id ${id}.`);
+		return send(res, 200, { removed: id });
+	}
+
+	// --- Indexed sources (labels contain ':' and '/', so it is a query parameter) ---
+	if (method === "DELETE" && path === "/api/sources") {
+		const label = url.searchParams.get("label") ?? "";
+		const store = new Store(join(dataDir, "index.sqlite"));
+		try {
+			if (!store.deleteSource(label))
+				throw new HttpError(404, `No source named "${label}".`);
+		} finally {
+			store.close();
+		}
+		return send(res, 200, { removed: label });
+	}
+
+	throw new HttpError(404, "Not found.");
+}
+
+function send(res: ServerResponse, status: number, body: unknown): void {
+	res
+		.writeHead(status, {
+			"content-type": "application/json",
+			"cache-control": "no-store",
+		})
+		.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage): Promise<unknown> {
+	// JSON only: a form posted by another website cannot send this content type without CORS approval.
+	if (!header(req, "content-type").startsWith("application/json"))
+		throw new HttpError(415, "Send JSON.");
+	const chunks: Buffer[] = [];
+	let size = 0;
+	for await (const chunk of req as AsyncIterable<Buffer>) {
+		size += chunk.length;
+		if (size > MAX_BODY_BYTES) throw new HttpError(413, "Body too large.");
+		chunks.push(chunk);
+	}
+	try {
+		return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+	} catch {
+		throw new HttpError(400, "The body is not valid JSON.");
+	}
+}
+
+function header(req: IncomingMessage, name: string): string {
+	const value = req.headers[name];
+	return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+function hostname(host: string | undefined): string {
+	if (!host) return "";
+	// "[::1]:8788" → "::1", "localhost:8788" → "localhost"
+	return host.startsWith("[")
+		? host.slice(1, host.indexOf("]"))
+		: (host.split(":")[0] ?? "");
+}
+
+function bearerOrQuery(req: IncomingMessage): string {
+	return (
+		req.headers.authorization?.replace(/^Bearer\s+/i, "") ??
 		new URL(req.url ?? "/", "http://dashboard").searchParams.get("token") ??
-		"";
+		""
+	);
+}
+
+/** Constant-time comparison, so a secret cannot be guessed from response times. */
+function sameSecret(given: string, expected: string): boolean {
 	const a = Buffer.from(given);
 	const b = Buffer.from(expected);
-	// Constant-time comparison, so the token cannot be guessed from response times.
 	return a.length === b.length && timingSafeEqual(a, b);
 }

@@ -81,7 +81,8 @@ FREE_CONTEXT_EMBEDDINGS=ollama node dist/cli.js serve
 | `FREE_CONTEXT_OLLAMA_URL`      | `http://127.0.0.1:11434` |
 | `FREE_CONTEXT_EMBEDDING_MODEL` | `nomic-embed-text`       |
 
-Vectors are stored in the same SQLite file. If Ollama does not answer, the search falls back to
+The same settings can be saved in `embeddings.json` in the data folder (from the dashboard);
+the variables win when both are set. Vectors are stored in the same SQLite file. If Ollama does not answer, the search falls back to
 words only and says so. Not yet tested with a real Ollama.
 
 ## Protect rules
@@ -187,9 +188,18 @@ The log is purged after `retentionDays`.
 node dist/cli.js dashboard    # http://127.0.0.1:8788
 ```
 
-A local page with the bytes saved per day and per tool, the gateway's requests, tokens and costs
-per day and per model, the indexed sources and the recent sessions. It loads nothing from the internet.
+A local page to see and manage Free-Context. It loads nothing from the internet.
+
+| Tab      | What you can do                                                                         |
+| -------- | --------------------------------------------------------------------------------------- |
+| Activity | Bytes saved per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. |
+| Team     | Add a gateway account (its token is shown once) or remove one.                          |
+| Memory   | See and delete your personal notes, all projects.                                       |
+| Settings | Edit `protect.json`, `gateway.json`, `prices.json` and `embeddings.json`; each file is checked before it is saved. |
+
 To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
+Every change also needs a write key that only the page served by the dashboard knows, so
+another website open in your browser cannot change anything.
 
 Data is stored in `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux), or `~/Library/Application Support/free-context` (macOS). The variable

@@ -28,7 +28,10 @@ them, for example by building the command at run time.
 - The gateway only listens beyond this machine when accounts are required. Tokens are stored as
   SHA-256 hashes and removed before the request is forwarded. API keys are never stored.
 - The dashboard only listens beyond this machine with a token, compared in constant time, and
-  sends a strict Content Security Policy.
+  sends a strict Content Security Policy. Without a token it only answers requests whose `Host`
+  is this machine (against DNS rebinding). Every change needs a write key generated at each start
+  and only embedded in its own page, and JSON bodies (against CSRF). Settings files are validated
+  before they are written.
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
   search folders can open a network connection.

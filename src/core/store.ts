@@ -178,6 +178,16 @@ export class Store {
 			.run(now);
 	}
 
+	/** Removes a source and its chunks. Returns false if there was none. */
+	deleteSource(source: string): boolean {
+		return (
+			Number(
+				this.#db.prepare("DELETE FROM sources WHERE label = ?").run(source)
+					.changes,
+			) > 0
+		);
+	}
+
 	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
 	hasSource(source: string): boolean {
 		this.purgeExpired();

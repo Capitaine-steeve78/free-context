@@ -42,7 +42,7 @@ const USAGE = `Usage :
   free-context gateway [--host 127.0.0.1] [--port 8787]
                                        runs the gateway (proxy between agents and model APIs)
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
-                                       opens the local Insight dashboard
+                                       opens the local dashboard to see and manage Free-Context
   free-context team add <name> [--admin] | team list | team remove <name>
                                        manages the gateway's developer accounts`;
 
@@ -72,7 +72,7 @@ switch (command) {
 				loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
 				loadProtectFile(join(dataDir, "protect.json")),
 			),
-			embedder: embedderFromEnv(),
+			embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
 		};
 		serveStdio(() => createServer(deps));
 		break;

@@ -1,12 +1,15 @@
-import { mkdtempSync } from "node:fs";
-import type { Server } from "node:http";
+import { existsSync, mkdtempSync } from "node:fs";
+import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { Memory } from "../src/core/memory.js";
+import { loadProtectFile } from "../src/core/protect.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
-import { createDashboard } from "../src/dashboard/server.js";
+import { createDashboard, WRITE_KEY_HEADER } from "../src/dashboard/server.js";
+import { UserStore } from "../src/gateway/team.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "free-context-dashboard-"));
 const stats = new Stats(join(dataDir, "stats.sqlite"));
@@ -60,5 +63,130 @@ describe("Insight dashboard", () => {
 				})
 			).status,
 		).toBe(200);
+	});
+});
+
+describe("dashboard management", () => {
+	/** Reads the write key from the served page, as the browser does. */
+	async function session(token?: string) {
+		const base = await start(token);
+		const suffix = token ? `?token=${token}` : "";
+		const page = await (await fetch(`${base}/${suffix}`)).text();
+		const writeKey = /name="write-key" content="([^"]+)"/.exec(page)?.[1] ?? "";
+		const send = (
+			method: string,
+			path: string,
+			body?: unknown,
+			key = writeKey,
+		) =>
+			fetch(
+				`${base}${path}${path.includes("?") ? suffix.replace("?", "&") : suffix}`,
+				{
+					method,
+					headers: {
+						[WRITE_KEY_HEADER]: key,
+						...(body === undefined
+							? {}
+							: { "content-type": "application/json" }),
+					},
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				},
+			);
+		return { base, send };
+	}
+
+	it("refuses any change without the page's write key", async () => {
+		const { send } = await session();
+		const response = await send(
+			"PUT",
+			"/api/config/gateway",
+			{ auth: "off" },
+			"wrong",
+		);
+		expect(response.status).toBe(403);
+		expect(existsSync(join(dataDir, "gateway.json"))).toBe(false);
+	});
+
+	it("refuses a Host that is not this machine (DNS rebinding)", async () => {
+		const { base } = await session();
+		const response = await new Promise<number>((resolve) => {
+			const req = request(`${base}/api/overview`, {
+				headers: { host: "evil.example:8788" },
+			});
+			req.on("response", (r) => resolve(r.statusCode ?? 0)).end();
+		});
+		expect(response).toBe(403);
+	});
+
+	it("validates a settings file before saving it", async () => {
+		const { send } = await session();
+		const bad = await send("PUT", "/api/config/protect", {
+			rules: [{ id: "x", action: "explode", message: "?" }],
+		});
+		expect(bad.status).toBe(400);
+		expect(existsSync(join(dataDir, "protect.json"))).toBe(false);
+
+		const rules = {
+			mode: "audit",
+			rules: [
+				{
+					id: "x",
+					kind: "shell",
+					command: "echo forbidden",
+					action: "deny",
+					message: "no",
+				},
+			],
+		};
+		expect((await send("PUT", "/api/config/protect", rules)).status).toBe(200);
+		expect(loadProtectFile(join(dataDir, "protect.json"))).toEqual(rules);
+		const read = await (await send("GET", "/api/config/protect")).json();
+		expect(JSON.parse(read.content)).toEqual(rules);
+		expect(read.defaultRules.length).toBeGreaterThan(0);
+	});
+
+	it("adds and removes gateway accounts, showing the token once", async () => {
+		const { send } = await session();
+		const created = await send("POST", "/api/team", { name: "alice" });
+		expect(created.status).toBe(201);
+		const { token } = await created.json();
+		const users = new UserStore(join(dataDir, "gateway.sqlite"));
+		expect(users.findByToken(token)?.name).toBe("alice");
+		expect((await send("POST", "/api/team", { name: "alice" })).status).toBe(
+			409,
+		);
+		expect((await send("POST", "/api/team", { name: "<b>" })).status).toBe(400);
+		expect((await send("DELETE", "/api/team/alice")).status).toBe(200);
+		expect(users.list()).toEqual([]);
+		users.close();
+	});
+
+	it("deletes a personal note and an indexed source", async () => {
+		const note = new Memory(dataDir, join(dataDir, "some-project")).save(
+			"Build with npm run build",
+			"personal",
+		);
+		const { send } = await session();
+		const notes = await (await send("GET", "/api/memory")).json();
+		expect(notes[0]).toMatchObject({
+			id: note.id,
+			project: join(dataDir, "some-project"),
+		});
+		expect((await send("DELETE", `/api/memory/${note.id}`)).status).toBe(200);
+		expect(await (await send("GET", "/api/memory")).json()).toEqual([]);
+
+		expect((await send("DELETE", "/api/sources?label=build.log")).status).toBe(
+			200,
+		);
+		expect((await send("DELETE", "/api/sources?label=build.log")).status).toBe(
+			404,
+		);
+	});
+
+	it("still requires the access token for changes when one is set", async () => {
+		const { base } = await session("s3cret");
+		expect((await fetch(`${base}/api/team`, { method: "POST" })).status).toBe(
+			401,
+		);
 	});
 });
