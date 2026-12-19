@@ -99,6 +99,7 @@ async function handle(
 			status,
 			durationMs: Date.now() - started,
 			agent: req.headers["user-agent"] ?? null,
+			user: request?.user ?? null,
 			usage,
 		});
 

@@ -12,6 +12,8 @@ export interface ActivityEntry {
 	durationMs: number;
 	/** Client qui a fait la requête, d'après son User-Agent. */
 	agent: string | null;
+	/** Developer identified by the gateway token, if auth is on. */
+	user?: string | null;
 	usage: Usage | undefined;
 }
 
@@ -73,6 +75,12 @@ export class ActivityLog {
 		this.#db = new DatabaseSync(path);
 		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
 		this.#db.exec(SCHEMA);
+		// Databases created before idea 9 quater have no "user" column: add it.
+		const columns = this.#db
+			.prepare("PRAGMA table_info(gateway_requests)")
+			.all() as { name: string }[];
+		if (!columns.some((c) => c.name === "user"))
+			this.#db.exec("ALTER TABLE gateway_requests ADD COLUMN user TEXT");
 		this.#prices = prices;
 	}
 
@@ -80,9 +88,9 @@ export class ActivityLog {
 		const { usage } = entry;
 		this.#db
 			.prepare(
-				`INSERT INTO gateway_requests (at, provider, model, status, duration_ms, agent,
+				`INSERT INTO gateway_requests (at, provider, model, status, duration_ms, agent, user,
 					input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				Date.now(),
@@ -91,6 +99,7 @@ export class ActivityLog {
 				entry.status,
 				entry.durationMs,
 				entry.agent,
+				entry.user ?? null,
 				usage?.inputTokens ?? 0,
 				usage?.outputTokens ?? 0,
 				usage?.cacheReadTokens ?? 0,
@@ -108,6 +117,24 @@ export class ActivityLog {
 				FROM gateway_requests GROUP BY day, model ORDER BY day DESC, requests DESC`,
 			)
 			.all();
+	}
+
+	/** Number of requests sent to a model since a date (refusals by the gateway itself are not counted). */
+	countRequestsSince(since: Date): number {
+		const row = this.#db
+			.prepare(
+				"SELECT COUNT(*) AS n FROM gateway_requests WHERE at >= ? AND status < 400",
+			)
+			.get(since.getTime()) as { n: number };
+		return Number(row.n);
+	}
+
+	/** Deletes log lines older than the given number of days. Returns how many were deleted. */
+	purgeOlderThan(days: number): number {
+		const result = this.#db
+			.prepare("DELETE FROM gateway_requests WHERE at < ?")
+			.run(Date.now() - days * 24 * 3_600_000);
+		return Number(result.changes);
 	}
 
 	close(): void {

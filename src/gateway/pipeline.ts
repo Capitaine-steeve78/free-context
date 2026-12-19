@@ -5,6 +5,8 @@ export interface GatewayRequest {
 	headers: Record<string, string>;
 	/** Corps JSON de la requête (messages, modèle, outils…). */
 	body: Record<string, unknown>;
+	/** Developer making the request, once the auth middleware has identified them (idea 9 quater). */
+	user?: string;
 }
 
 /**

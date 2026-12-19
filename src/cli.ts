@@ -21,6 +21,12 @@ import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { createGateway } from "./gateway/server.js";
+import {
+	loadGatewayConfig,
+	TOKEN_HEADER,
+	teamMiddlewares,
+	UserStore,
+} from "./gateway/team.js";
 import { providers } from "./providers/index.js";
 import { createServer } from "./server.js";
 
@@ -35,7 +41,9 @@ const USAGE = `Usage :
   free-context gateway [--host 127.0.0.1] [--port 8787]
                                        lance le gateway (proxy entre agents et API de modèles)
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
-                                       opens the local Insight dashboard`;
+                                       opens the local Insight dashboard
+  free-context team add <name> [--admin] | team list | team remove <name>
+                                       manages the gateway's developer accounts`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
@@ -45,6 +53,7 @@ const { positionals, values } = parseArgs({
 		host: { type: "string", default: "127.0.0.1" },
 		port: { type: "string" },
 		token: { type: "string" },
+		admin: { type: "boolean", default: false },
 	},
 });
 const command = positionals[0] ?? "serve";
@@ -81,6 +90,9 @@ switch (command) {
 		break;
 	case "gateway":
 		runGateway(values.host, Number(values.port ?? 8787));
+		break;
+	case "team":
+		runTeam(positionals[1], positionals[2], values.admin);
 		break;
 	case "dashboard":
 		runDashboard(
@@ -178,7 +190,21 @@ function runGateway(host: string, port: number): void {
 		upstreams[provider.id] = custom ?? provider.defaultUpstream;
 	}
 
-	createGateway({ activity, upstreams }).listen(port, host, () => {
+	const config = loadGatewayConfig(join(dataDir, "gateway.json"));
+	if (!isLoopback(host) && config.auth === "off") {
+		console.error(
+			'Refusing to open the gateway beyond this machine without auth: set "auth": "required" in gateway.json.',
+		);
+		process.exit(2);
+	}
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	const middlewares = teamMiddlewares(config, users, activity);
+
+	const purge = () => activity.purgeOlderThan(config.retentionDays);
+	purge();
+	setInterval(purge, 24 * 3_600_000).unref();
+
+	createGateway({ activity, upstreams, middlewares }).listen(port, host, () => {
 		const base = `http://${host}:${port}`;
 		console.log(`Gateway Free-Context à l'écoute sur ${base}`);
 		for (const provider of providers)
@@ -212,4 +238,43 @@ function runDashboard(
 			console.log(`Free-Context Insight: http://${host}:${port}/${query}`);
 		},
 	);
+}
+
+function runTeam(
+	action: string | undefined,
+	name: string | undefined,
+	admin: boolean,
+): void {
+	const users = new UserStore(join(loadConfig().dataDir, "gateway.sqlite"));
+	try {
+		if (action === "add" && name) {
+			const token = users.add(name, admin ? "admin" : "member");
+			console.log(
+				`Developer "${name}" created (${admin ? "admin" : "member"}). Token, shown only once:\n\n  ${token}\n`,
+			);
+			console.log(
+				`With Claude Code: ANTHROPIC_CUSTOM_HEADERS="${TOKEN_HEADER}: ${token}"`,
+			);
+		} else if (action === "remove" && name) {
+			console.log(
+				users.remove(name)
+					? `Developer "${name}" removed.`
+					: `No developer named "${name}".`,
+			);
+		} else if (action === "list") {
+			const all = users.list();
+			if (all.length === 0) console.log("No developer yet.");
+			for (const user of all)
+				console.log(
+					`${user.name.padEnd(20)} ${user.role.padEnd(7)} since ${new Date(user.createdAt).toLocaleDateString()}`,
+				);
+		} else {
+			console.error(
+				`Usage: free-context team add <name> [--admin] | team list | team remove <name>`,
+			);
+			process.exitCode = 2;
+		}
+	} finally {
+		users.close();
+	}
 }
