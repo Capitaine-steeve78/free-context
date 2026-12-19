@@ -15,6 +15,11 @@ export interface HookOptions {
 	maxReadBytes: number;
 	/** Protect rules (team, personal, default). */
 	protect: ProtectConfig;
+	/**
+	 * Size of a file the agent wants to read, as written in the action (relative to `cwd` or absolute).
+	 * Default: the local file system. The shared server receives the sizes from the developer's machine.
+	 */
+	fileSize?: (path: string, cwd: string) => number | undefined;
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
 	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
@@ -99,7 +104,7 @@ function checkFileRead(
 	const path = fileReadInFull(action);
 	if (path === undefined) return { type: "allow" };
 
-	const size = fileSize(isAbsolute(path) ? path : join(cwd, path));
+	const size = (options.fileSize ?? localFileSize)(path, cwd);
 	if (size === undefined || size <= options.maxReadBytes)
 		return { type: "allow" };
 
@@ -123,9 +128,9 @@ function fileReadInFull(action: ToolAction): string | undefined {
 	return undefined;
 }
 
-function fileSize(path: string): number | undefined {
+function localFileSize(path: string, cwd: string): number | undefined {
 	try {
-		return statSync(path).size;
+		return statSync(isAbsolute(path) ? path : join(cwd, path)).size;
 	} catch {
 		return undefined; // missing file: not ours to block, the agent will see the normal error
 	}

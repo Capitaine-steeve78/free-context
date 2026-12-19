@@ -105,16 +105,15 @@ words only and says so. Not yet tested with a real Ollama.
 
 ## Shared team server (optional)
 
-By default everything runs on your machine and nothing else is needed. A team can also put
-the shared part on one server:
+By default everything runs on your machine and nothing else is needed. A team can instead
+run Free-Context on one server and keep only a light client on each machine:
 
-| Stays on each developer's machine          | Can go on the shared server                          |
-| ------------------------------------------ | ---------------------------------------------------- |
-| `free-context serve` (stdio): `ctx_execute`, `ctx_batch_execute`, personal memory | `free-context serve --http`: index, `ctx_search`, `ctx_fetch_and_index`, team memory |
-| Hooks and Protect rules (they act on local tools) | `free-context gateway` and `free-context dashboard` |
+| On each developer's machine: the light client | On the server: everything else |
+| --------------------------------------------- | ------------------------------ |
+| Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
 
-Running code needs your files, so it never moves to the server. On the server, one command
-starts the shared server (port 8789), the gateway (8787) and the dashboard (8788):
+**On the server**, one command starts the shared server (port 8789), the gateway (8787) and the
+dashboard (8788):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
@@ -127,16 +126,31 @@ dashboard gets a new token at each start, printed in the output. The gateway onl
 this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
 `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
-On each developer's machine, keep the local install and add the shared server next to it:
+**On each developer's machine**, install as usual and give the server and your token:
 
 ```sh
-claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --connect http://<server>:8789 --token fc_...
 ```
 
-Every request needs a team token, even from the server itself. The shared server has its own
-index (`shared-index.sqlite`) and its team notes are in `shared/.free-context/memory.jsonl` in
-its data folder. Put it behind HTTPS (a reverse proxy) when it leaves your local network: the
-token travels in a header.
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Connect http://<server>:8789 -Token fc_...
+```
+
+(Already installed: `free-context install --connect http://<server>:8789 --token fc_...`.) The
+address and token are saved in `client.json` in the data folder; `free-context uninstall`
+removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file.
+
+**If the server does not answer** (at start within 5 seconds, or during a session), the client
+switches to the all-local mode for the rest of the session: same tools, with this machine's
+data. A command is never run twice when that happens. Restart the agent to use the server again.
+
+The project's team rules (`.free-context/protect.json`) still apply: the client sends them with
+each check. The server's own `protect.json` (editable in the dashboard) is the personal level.
+Command outputs travel to the server: put it behind HTTPS (a reverse proxy) when it leaves your
+local network.
+
+Other MCP clients can also use the server's index and memory directly, without running code:
+`claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."`.
 
 ## Protect rules
 
@@ -272,6 +286,7 @@ The core knows no agent and no model provider.
 | `src/web`       | Web page fetching (SSRF protection, robots.txt, HTML to text). |
 | `src/embeddings`| Optional semantic search through Ollama.                    |
 | `src/shared`    | The shared team server (MCP over HTTP).                     |
+| `src/client`    | The light client of a shared server.                        |
 
 `src/core` never imports `adapters` or `providers`, and only the folders above that need
 it may open or accept a network connection: tests check both. Details in [HOW-IT-WORKS.md](HOW-IT-WORKS.md).

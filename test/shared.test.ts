@@ -7,7 +7,6 @@ import {
 	StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, it } from "vitest";
-import { Memory } from "../src/core/memory.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { UserStore } from "../src/gateway/team.js";
@@ -24,8 +23,6 @@ const server = createSharedServer(
 		stats: new Stats(),
 		store: new Store(":memory:"),
 		dataDir,
-		memory: new Memory(dataDir, join(dataDir, "shared")),
-		shared: true,
 	},
 	users,
 );
@@ -74,18 +71,20 @@ describe("shared team server", () => {
 			text: "Releases go out on Tuesdays",
 		});
 		expect(saved.text).toMatch(/team/);
-		// Personal notes would be visible to everyone here: the scope is not offered.
-		expect(
-			(await call(alice, "memory_save", { text: "x", scope: "personal" }))
-				.isError,
-		).toBe(true);
+		// Personal notes are filed per team member: only their author sees them.
+		await call(alice, "memory_save", {
+			text: "Alice's own reminder",
+			scope: "personal",
+		});
 		await alice.close();
 
 		const bob = await connectAs(bobToken);
 		expect((await call(bob, "ctx_search", { query: "deploy" })).text).toContain(
 			"blue-green",
 		);
-		expect((await call(bob, "memory_list")).text).toContain("Tuesdays");
+		const bobNotes = (await call(bob, "memory_list")).text;
+		expect(bobNotes).toContain("Tuesdays");
+		expect(bobNotes).not.toContain("Alice's own reminder");
 		await bob.close();
 	});
 });

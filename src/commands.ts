@@ -1,0 +1,376 @@
+// Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
+// client (cli.ts → client/) never loads SQLite or the rest of this.
+import { randomBytes } from "node:crypto";
+import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { text } from "node:stream/consumers";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { adapters, getAdapter } from "./adapters/index.js";
+import { CLIENT_FILE } from "./client/config.js";
+import { connectToServer } from "./client/connect.js";
+import { loadConfig } from "./core/config.js";
+import { Memory } from "./core/memory.js";
+import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
+import { Stats } from "./core/stats.js";
+import { Store } from "./core/store.js";
+import { createDashboard, isLoopback } from "./dashboard/server.js";
+import { formatChecks, runDoctor } from "./doctor.js";
+import { embedderFromEnv } from "./embeddings/ollama.js";
+import { ActivityLog, loadPrices } from "./gateway/activity.js";
+import { createGateway } from "./gateway/server.js";
+import {
+	loadGatewayConfig,
+	TOKEN_HEADER,
+	teamMiddlewares,
+	UserStore,
+} from "./gateway/team.js";
+import { processHook } from "./hook-runner.js";
+import { providers } from "./providers/index.js";
+import { createServer, type Deps } from "./server.js";
+import { createSharedServer, MCP_PATH } from "./shared/http.js";
+
+const USAGE = `Usage :
+  free-context [serve]                 runs the MCP server on stdin/stdout
+  free-context serve --http [--host 127.0.0.1] [--port 8789]
+                                       runs the shared team server (MCP over HTTP, team tokens)
+  free-context hook --agent <id>       handles an agent hook (JSON on stdin)
+  free-context doctor                  checks the installation
+  free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
+                                       plugs Free-Context into an agent (default: claude-code, user)
+  free-context uninstall [--agent <id>] [--scope user|project]
+                                       undoes the installation
+  free-context server [--host 127.0.0.1] [--token <secret>]
+                                       runs the shared server, gateway and dashboard together
+  free-context gateway [--host 127.0.0.1] [--port 8787]
+                                       runs the gateway (proxy between agents and model APIs)
+  free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
+                                       opens the local dashboard to see and manage Free-Context
+  free-context team add <name> [--admin] | team list | team remove <name>
+                                       manages the gateway's developer accounts`;
+
+/** Runs one CLI command. `argv`: the arguments after "free-context". */
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+	const { positionals, values } = parseArgs({
+		args: argv,
+		allowPositionals: true,
+		options: {
+			agent: { type: "string" },
+			scope: { type: "string", default: "user" },
+			host: { type: "string", default: "127.0.0.1" },
+			port: { type: "string" },
+			token: { type: "string" },
+			admin: { type: "boolean", default: false },
+			http: { type: "boolean", default: false },
+			connect: { type: "string" },
+		},
+	});
+	const command = positionals[0] ?? "serve";
+
+	switch (command) {
+		case "serve": {
+			if (values.http) {
+				runSharedServer(values.host, Number(values.port ?? 8789));
+				break;
+			}
+			const deps = localDeps();
+			serveStdio(() => createServer(deps));
+			break;
+		}
+		case "doctor": {
+			const checks = await runDoctor(loadConfig().dataDir);
+			console.log(formatChecks(checks));
+			process.exitCode = checks.some((c) => c.status === "fail") ? 1 : 0;
+			break;
+		}
+		case "install":
+		case "uninstall":
+			if (command === "install" && values.connect !== undefined)
+				await connectToServer(values.connect, values.token);
+			if (command === "uninstall")
+				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
+			await runInstall(command, values.agent, values.scope);
+			break;
+		case "hook":
+			await runHook(values.agent);
+			break;
+		case "gateway":
+			try {
+				runGateway(values.host, Number(values.port ?? 8787));
+			} catch (error) {
+				console.error(error instanceof Error ? error.message : error);
+				process.exit(2);
+			}
+			break;
+		case "server":
+			runAll(
+				values.host,
+				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+			);
+			break;
+		case "team":
+			runTeam(positionals[1], positionals[2], values.admin);
+			break;
+		case "dashboard":
+			runDashboard(
+				values.host,
+				Number(values.port ?? 8788),
+				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+			);
+			break;
+		default:
+			console.error(`Unknown command: ${command}\n${USAGE}`);
+			process.exit(2);
+	}
+
+	/** Reads the agent's event from stdin, has the core process it, writes the response to stdout. */
+}
+
+async function runHook(agentId: string | undefined): Promise<void> {
+	if (!agentId) {
+		console.error(`Missing --agent.\n${USAGE}`);
+		process.exit(2);
+	}
+	try {
+		const output = processHook(agentId, JSON.parse(await text(process.stdin)), {
+			dataDir: loadConfig().dataDir,
+		});
+		if (output !== undefined) process.stdout.write(output);
+	} catch (error) {
+		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
+		console.error(
+			`free-context hook : ${error instanceof Error ? error.message : error}`,
+		);
+		process.exit(1);
+	}
+}
+
+async function runInstall(
+	command: "install" | "uninstall",
+	agentId: string | undefined,
+	scope: string,
+): Promise<void> {
+	if (scope !== "user" && scope !== "project") {
+		console.error(`--scope must be user or project.\n${USAGE}`);
+		process.exit(2);
+	}
+	// The agent calls the CLI entry point, not this module.
+	const cliPath = join(dirname(fileURLToPath(import.meta.url)), "cli.js");
+	// The agent will call this file at every hook: it must not live in npx's temporary cache.
+	if (command === "install" && /[\\/]_npx[\\/]/.test(cliPath)) {
+		console.error(
+			"Install Free-Context for good first, then run the install from it:\n" +
+				"  see https://github.com/Capitaine-steeve78/free-context#install",
+		);
+		process.exit(2);
+	}
+
+	// Without --agent: every agent found on this machine that supports automatic installation.
+	let targets = agentId ? [getAdapter(agentId)] : [];
+	if (!agentId) {
+		for (const adapter of adapters)
+			if (adapter[command] && (await adapter.detect()).installed)
+				targets.push(adapter);
+		if (targets.length === 0) {
+			console.error(
+				`No supported agent found (${adapters.map((a) => a.info.id).join(", ")}). Use --agent <id>.`,
+			);
+			process.exit(1);
+		}
+	}
+	targets = targets.filter((adapter) => {
+		if (adapter[command]) return true;
+		console.error(
+			`${adapter.info.name} does not support automatic installation yet: see its README in integrations/.`,
+		);
+		process.exitCode = 1;
+		return false;
+	});
+	for (const adapter of targets) {
+		const done = await adapter[command]?.({
+			scope,
+			projectDir: process.cwd(),
+			cliPath,
+		});
+		for (const line of done ?? [])
+			console.log(`✓ ${adapter.info.name}: ${line}`);
+	}
+	if (command === "install" && targets.length > 0)
+		console.log("Restart your agent, then check with: free-context doctor");
+}
+
+function runGateway(host: string, port: number): void {
+	const { dataDir } = loadConfig();
+	const pricesFile = join(dataDir, "prices.json");
+	const activity = new ActivityLog(
+		join(dataDir, "gateway.sqlite"),
+		loadPrices(pricesFile),
+	);
+
+	// Example: FREE_CONTEXT_OPENAI_UPSTREAM=http://localhost:11434 to go through Ollama.
+	const upstreams: Record<string, string> = {};
+	for (const provider of providers) {
+		const custom =
+			process.env[`FREE_CONTEXT_${provider.id.toUpperCase()}_UPSTREAM`];
+		upstreams[provider.id] = custom ?? provider.defaultUpstream;
+	}
+
+	const config = loadGatewayConfig(join(dataDir, "gateway.json"));
+	if (!isLoopback(host) && config.auth === "off")
+		throw new Error(
+			'Refusing to open the gateway beyond this machine without auth: set "auth": "required" in gateway.json.',
+		);
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	const middlewares = teamMiddlewares(config, users, activity);
+
+	const purge = () => activity.purgeOlderThan(config.retentionDays);
+	purge();
+	setInterval(purge, 24 * 3_600_000).unref();
+
+	createGateway({ activity, upstreams, middlewares }).listen(port, host, () => {
+		const base = `http://${host}:${port}`;
+		console.log(`Free-Context gateway listening on ${base}`);
+		for (const provider of providers)
+			console.log(
+				`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
+			);
+		console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
+		console.log(
+			`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
+		);
+	});
+}
+
+function runDashboard(
+	host: string,
+	port: number,
+	token: string | undefined,
+): void {
+	if (!isLoopback(host) && !token) {
+		console.error(
+			"Refusing to expose the dashboard beyond this machine without a token: add --token <secret>.",
+		);
+		process.exit(2);
+	}
+	const { dataDir } = loadConfig();
+	createDashboard({ dataDir, ...(token ? { token } : {}) }).listen(
+		port,
+		host,
+		() => {
+			const query = token ? "?token=<your token>" : "";
+			console.log(`Free-Context Insight: http://${host}:${port}/${query}`);
+		},
+	);
+}
+
+function runTeam(
+	action: string | undefined,
+	name: string | undefined,
+	admin: boolean,
+): void {
+	const users = new UserStore(join(loadConfig().dataDir, "gateway.sqlite"));
+	try {
+		if (action === "add" && name) {
+			const token = users.add(name, admin ? "admin" : "member");
+			console.log(
+				`Developer "${name}" created (${admin ? "admin" : "member"}). Token, shown only once:\n\n  ${token}\n`,
+			);
+			console.log(
+				`With Claude Code: ANTHROPIC_CUSTOM_HEADERS="${TOKEN_HEADER}: ${token}"`,
+			);
+		} else if (action === "remove" && name) {
+			console.log(
+				users.remove(name)
+					? `Developer "${name}" removed.`
+					: `No developer named "${name}".`,
+			);
+		} else if (action === "list") {
+			const all = users.list();
+			if (all.length === 0) console.log("No developer yet.");
+			for (const user of all)
+				console.log(
+					`${user.name.padEnd(20)} ${user.role.padEnd(7)} since ${new Date(user.createdAt).toLocaleDateString()}`,
+				);
+		} else {
+			console.error(
+				`Usage: free-context team add <name> [--admin] | team list | team remove <name>`,
+			);
+			process.exitCode = 2;
+		}
+	} finally {
+		users.close();
+	}
+}
+
+/** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
+function runSharedServer(host: string, port: number): void {
+	const { dataDir } = loadConfig();
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	const server = createSharedServer(
+		{
+			stats: new Stats(join(dataDir, "shared-stats.sqlite")),
+			// Separate from index.sqlite: a developer's local outputs never mix with the team's index.
+			store: new Store(join(dataDir, "shared-index.sqlite")),
+			dataDir,
+			embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
+		},
+		users,
+	);
+	server.listen(port, host, () => {
+		console.error(
+			`Free-Context shared server on http://${host}:${port}${MCP_PATH}`,
+		);
+		if (users.list().length === 0)
+			console.error(
+				"No team account yet: create one with `free-context team add <name>`.",
+			);
+	});
+}
+
+/**
+ * Everything a team server runs, in one process: shared MCP (8789), gateway (8787), dashboard (8788).
+ * Creates the first account and a dashboard token when missing, so it works on the first try.
+ */
+function runAll(host: string, token: string | undefined): void {
+	const { dataDir } = loadConfig();
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	if (users.list().length === 0)
+		console.log(
+			`First account "admin" created. Its token, shown only once: ${users.add("admin", "admin")}`,
+		);
+	users.close();
+
+	runSharedServer(host, 8789);
+	try {
+		runGateway(host, 8787);
+	} catch (error) {
+		console.error(
+			`Gateway not started: ${error instanceof Error ? error.message : error}`,
+		);
+	}
+	let dashboardToken = token;
+	if (!isLoopback(host) && !dashboardToken) {
+		// shortcut: a new token at each start; pass --token to keep the same one.
+		dashboardToken = randomBytes(18).toString("base64url");
+		console.log(`Dashboard token for this run: ${dashboardToken}`);
+	}
+	runDashboard(host, 8788, dashboardToken);
+}
+
+/** Everything the all-local MCP server needs (also the thin client's fallback). */
+export function localDeps(): Deps {
+	const { dataDir } = loadConfig();
+	return {
+		stats: new Stats(join(dataDir, "stats.sqlite")),
+		store: new Store(join(dataDir, "index.sqlite")),
+		dataDir,
+		// Claude Code starts MCP servers in the project folder.
+		memory: new Memory(dataDir, process.cwd()),
+		protect: buildProtectConfig(
+			loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
+			loadProtectFile(join(dataDir, "protect.json")),
+		),
+		embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
+	};
+}

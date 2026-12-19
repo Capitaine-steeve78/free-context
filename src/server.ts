@@ -12,7 +12,12 @@ import {
 	findRule,
 	type ProtectConfig,
 } from "./core/protect.js";
-import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
+import {
+	type ExecuteResult,
+	execute,
+	LANGUAGES,
+	type Language,
+} from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
@@ -50,6 +55,11 @@ export interface Deps {
 	 * memory only offers the team scope, since every developer reaches the same files.
 	 */
 	shared?: boolean;
+	/**
+	 * With `shared`: the caller is a Free-Context thin client. It runs the commands on the
+	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
+	 */
+	thinClient?: boolean;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
 }
@@ -72,13 +82,14 @@ export function createServer(
 ): McpServer {
 	const server = new McpServer({ name: "free-context", version: VERSION });
 
-	if (!deps.shared) registerExecutionTools(server, deps);
+	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
 	if (deps.memory)
 		registerMemoryTools(
 			server,
 			deps.memory,
-			deps.shared ? ["team"] : ["personal", "team"],
+			// On the shared server, personal notes are filed per team member (see shared/http.ts).
+			deps.shared ? ["team", "personal"] : ["personal", "team"],
 		);
 	if (!deps.shared) {
 		server.registerTool(
@@ -94,8 +105,60 @@ export function createServer(
 	return server;
 }
 
+/** What running one command gave: its output, a Protect refusal, or a failure to start it. */
+export type Outcome =
+	{ result: ExecuteResult } | { refused: string } | { error: string };
+
+const outcomeSchema = z.union([
+	z.object({
+		result: z.object({
+			exitCode: z.number().int().nullable(),
+			stdout: z.string(),
+			stderr: z.string(),
+			timedOut: z.boolean(),
+			truncated: z.boolean(),
+			durationMs: z.number(),
+		}),
+	}),
+	z.object({ refused: z.string() }),
+	z.object({ error: z.string() }),
+]);
+
+/** Checks Protect then runs the command on this machine. */
+async function runHere(
+	command: { language: Language; code: string },
+	cwd: string | undefined,
+	timeoutSeconds: number,
+	protect: ProtectConfig,
+): Promise<Outcome> {
+	// ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
+	if (command.language === "shell" || command.language === "powershell") {
+		const refusal = protectRefusal(command.code, cwd ?? process.cwd(), protect);
+		if (refusal) return { refused: refusal };
+	}
+	try {
+		return {
+			result: await execute({
+				...command,
+				timeoutMs: timeoutSeconds * 1000,
+				...(cwd === undefined ? {} : { cwd }),
+			}),
+		};
+	} catch (error) {
+		return { error: error instanceof Error ? error.message : String(error) };
+	}
+}
+
 function registerExecutionTools(server: McpServer, deps: Deps): void {
 	const { stats, store } = deps;
+	const protect = deps.protect ?? buildProtectConfig(undefined, undefined);
+	// Thin clients run the commands themselves and send what happened.
+	const precomputed = (schema: z.ZodType) =>
+		deps.thinClient
+			? {
+					precomputed: schema.describe("Filled in by the Free-Context client."),
+				}
+			: {};
 	server.registerTool(
 		"ctx_execute",
 		{
@@ -119,31 +182,22 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 						"Working directory. Default: an empty temporary directory.",
 					),
 				timeout_seconds: z.number().positive().max(600).default(30),
+				...precomputed(outcomeSchema),
 			}),
 		},
-		async ({ language, code, intent, cwd, timeout_seconds }) => {
-			// ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
-			if (language === "shell" || language === "powershell") {
-				const refusal = protectRefusal(
-					code,
-					cwd ?? process.cwd(),
-					deps.protect ?? buildProtectConfig(undefined, undefined),
-				);
-				if (refusal) return failure(refusal);
-			}
-			let result: ExecuteResult;
-			try {
-				result = await execute({
-					language,
-					code,
-					timeoutMs: timeout_seconds * 1000,
-					...(cwd === undefined ? {} : { cwd }),
-				});
-			} catch (error) {
-				return failure(
-					`Execution failed: ${error instanceof Error ? error.message : error}`,
-				);
-			}
+		async ({ language, code, intent, cwd, timeout_seconds, precomputed }) => {
+			const outcome =
+				(precomputed as Outcome | undefined) ??
+				(deps.thinClient
+					? {
+							error:
+								"This server cannot run code: use the Free-Context client.",
+						}
+					: await runHere({ language, code }, cwd, timeout_seconds, protect));
+			if ("refused" in outcome) return failure(outcome.refused);
+			if ("error" in outcome)
+				return failure(`Execution failed: ${outcome.error}`);
+			const { result } = outcome;
 
 			const output = formatOutput(result);
 			const outputBytes = Buffer.byteLength(output);
@@ -204,50 +258,51 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					.max(600)
 					.default(30)
 					.describe("Per command."),
+				...precomputed(z.array(outcomeSchema)),
 			}),
 		},
-		async ({ commands, queries, cwd, timeout_seconds }) => {
-			const protect = deps.protect ?? buildProtectConfig(undefined, undefined);
+		async ({ commands, queries, cwd, timeout_seconds, precomputed }) => {
+			const given = precomputed as Outcome[] | undefined;
+			if (deps.thinClient && given?.length !== commands.length)
+				return failure(
+					"This server cannot run code: use the Free-Context client.",
+				);
 			// One prefix per batch, so the queries only look at this batch's outputs.
 			const batch = `batch-${new Date().toISOString()}`;
 
 			const summaries = await mapWithConcurrency(
 				commands,
 				BATCH_CONCURRENCY,
-				async ({ label, language, code }) => {
-					if (language === "shell" || language === "powershell") {
-						const refusal = protectRefusal(code, cwd ?? process.cwd(), protect);
-						if (refusal)
-							return { line: `- ${label}: refused. ${refusal}`, rawBytes: 0 };
-					}
-					try {
-						const result = await execute({
-							language,
-							code,
-							timeoutMs: timeout_seconds * 1000,
-							...(cwd === undefined ? {} : { cwd }),
-						});
-						const output = formatOutput(result);
-						const { chunks } = store.index(`${batch}:${label}`, output, {
-							ttlMs: EXEC_OUTPUT_TTL_MS,
-						});
-						const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
-							0,
-							120,
-						);
-						const status = result.timedOut
-							? "timed out"
-							: `exit ${result.exitCode}`;
+				async ({ label, language, code }, index) => {
+					const outcome =
+						given?.[index] ??
+						(await runHere({ language, code }, cwd, timeout_seconds, protect));
+					if ("refused" in outcome)
 						return {
-							line: `- ${label}: ${status}, ${Buffer.byteLength(output)} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
-							rawBytes: Buffer.byteLength(output),
-						};
-					} catch (error) {
-						return {
-							line: `- ${label}: could not run (${error instanceof Error ? error.message : error})`,
+							line: `- ${label}: refused. ${outcome.refused}`,
 							rawBytes: 0,
 						};
-					}
+					if ("error" in outcome)
+						return {
+							line: `- ${label}: could not run (${outcome.error})`,
+							rawBytes: 0,
+						};
+					const { result } = outcome;
+					const output = formatOutput(result);
+					const { chunks } = store.index(`${batch}:${label}`, output, {
+						ttlMs: EXEC_OUTPUT_TTL_MS,
+					});
+					const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
+						0,
+						120,
+					);
+					const status = result.timedOut
+						? "timed out"
+						: `exit ${result.exitCode}`;
+					return {
+						line: `- ${label}: ${status}, ${Buffer.byteLength(output)} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
+						rawBytes: Buffer.byteLength(output),
+					};
 				},
 			);
 
@@ -466,7 +521,7 @@ function formatOutput(result: ExecuteResult): string {
 }
 
 /** Refusal message if a Protect rule applies to the script, otherwise undefined. */
-function protectRefusal(
+export function protectRefusal(
 	code: string,
 	cwd: string,
 	config: ProtectConfig,
@@ -497,9 +552,9 @@ function registerMemoryTools(
 			title: "Save a project note",
 			description:
 				"Remembers a short fact about this project for future sessions: a decision, a convention, a build command, a known pitfall. " +
-				(scopes.includes("personal")
+				(scopes[0] === "personal"
 					? "Scope `team` is stored in the project (.free-context/memory.jsonl) to be committed and shared; `personal` stays on this machine. "
-					: "Notes are stored on your team's shared server and seen by the whole team. ") +
+					: "Notes are stored on your team's shared server: `team` notes are seen by the whole team, `personal` ones only by you. ") +
 				"Notes containing a secret are refused.",
 			inputSchema: z.object({
 				text: z.string().min(1).max(MAX_NOTE_CHARS),
@@ -567,14 +622,14 @@ function registerMemoryTools(
 async function mapWithConcurrency<T, R>(
 	items: readonly T[],
 	limit: number,
-	work: (item: T) => Promise<R>,
+	work: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
 	const results: R[] = new Array(items.length);
 	let next = 0;
 	const worker = async () => {
 		while (next < items.length) {
 			const index = next++;
-			results[index] = await work(items[index] as T);
+			results[index] = await work(items[index] as T, index);
 		}
 	};
 	await Promise.all(

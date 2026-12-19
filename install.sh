@@ -3,6 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --server     # a team server: no agent setup
+#   curl -fsSL .../install.sh | sh -s -- --connect http://server:8789 --token fc_...
+#                                                      # a light client of a team server
 #
 # Where the code comes from, first that works:
 #   1. the prebuilt archive (free-context.tgz) of the latest GitHub release;
@@ -13,7 +15,7 @@ set -eu
 
 REPO="Capitaine-steeve78/free-context"
 SERVER=0
-[ "${1:-}" = "--server" ] && SERVER=1
+[ "${1:-}" = "--server" ] && SERVER=1 && shift
 
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 step() { printf '==> %s\n' "$1"; }
@@ -71,5 +73,5 @@ if [ "$SERVER" -eq 1 ]; then
 	step "Done. Start the team server with: free-context server --host 0.0.0.0"
 else
 	step "Plugging Free-Context into your agents"
-	free-context install
+	free-context install "$@"
 fi

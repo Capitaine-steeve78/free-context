@@ -1,0 +1,45 @@
+// Is this machine connected to a shared server? Read by cli.ts at every start, so it stays tiny.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadConfig } from "../core/config.js";
+
+export interface RemoteConfig {
+	/** Base address of the shared server, e.g. http://server:8789 */
+	server: string;
+	/** The developer's team token. */
+	token: string;
+}
+
+/** client.json in the data folder, written by `free-context install --connect`. */
+export const CLIENT_FILE = "client.json";
+
+/** The shared server to use, or undefined for the all-local mode (the default). */
+export function readClientConfig(
+	env: NodeJS.ProcessEnv = process.env,
+): RemoteConfig | undefined {
+	let config: Partial<RemoteConfig> = {};
+	try {
+		config = JSON.parse(
+			readFileSync(join(loadConfig(env).dataDir, CLIENT_FILE), "utf8"),
+		);
+	} catch {
+		// no file: all-local, unless the variables say otherwise
+	}
+	const server = env.FREE_CONTEXT_SERVER ?? config.server;
+	const token = env.FREE_CONTEXT_TOKEN ?? config.token;
+	if (!server || !token) return undefined;
+	// Accept the address with or without the /mcp path.
+	return { server: server.replace(/\/+$/, "").replace(/\/mcp$/, ""), token };
+}
+
+/** The project's team Protect rules as raw text, for the server to check. */
+export function readTeamProtect(projectDir: string): string | undefined {
+	try {
+		return readFileSync(
+			join(projectDir, ".free-context", "protect.json"),
+			"utf8",
+		);
+	} catch {
+		return undefined;
+	}
+}

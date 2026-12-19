@@ -106,16 +106,15 @@ continue sur les mots seuls et le signale. Pas encore testé avec un vrai Ollama
 
 ## Serveur d'équipe partagé (option)
 
-Par défaut tout tourne sur ta machine et rien d'autre n'est nécessaire. Une équipe peut aussi
-mettre la partie partagée sur un serveur :
+Par défaut tout tourne sur ta machine et rien d'autre n'est nécessaire. Une équipe peut à la
+place faire tourner Free-Context sur un serveur et ne garder qu'un client léger sur chaque machine :
 
-| Reste sur la machine de chaque développeur | Peut aller sur le serveur partagé                    |
-| ------------------------------------------ | ---------------------------------------------------- |
-| `free-context serve` (stdio) : `ctx_execute`, `ctx_batch_execute`, mémoire personnelle | `free-context serve --http` : index, `ctx_search`, `ctx_fetch_and_index`, mémoire d'équipe |
-| Hooks et règles Protect (ils agissent sur les outils locaux) | `free-context gateway` et `free-context dashboard` |
+| Sur la machine de chaque développeur : le client léger | Sur le serveur : tout le reste |
+| ------------------------------------------------------ | ------------------------------ |
+| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
 
-Exécuter du code demande tes fichiers, donc ça ne part jamais sur le serveur. Sur le serveur, une
-seule commande lance le serveur partagé (port 8789), le gateway (8787) et le dashboard (8788) :
+**Sur le serveur**, une seule commande lance le serveur partagé (port 8789), le gateway (8787) et
+le dashboard (8788) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
@@ -129,16 +128,34 @@ démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `ga
 partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
 `free-context dashboard`.
 
-Sur la machine de chaque développeur, garde l'installation locale et ajoute le serveur partagé à côté :
+**Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 
 ```sh
-claude mcp add --transport http free-context-team http://<serveur>:8789/mcp --header "Authorization: Bearer fc_..."
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --connect http://<serveur>:8789 --token fc_...
 ```
 
-Chaque requête demande un jeton d'équipe, même depuis le serveur lui-même. Le serveur partagé a
-son propre index (`shared-index.sqlite`) et ses notes d'équipe sont dans
-`shared/.free-context/memory.jsonl` dans son dossier de données. Mets-le derrière HTTPS (un
-reverse proxy) dès qu'il sort de ton réseau local : le jeton passe dans un en-tête.
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Connect http://<serveur>:8789 -Token fc_...
+```
+
+(Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
+L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
+`free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
+peuvent remplacer ce fichier.
+
+**Si le serveur ne répond pas** (au démarrage sous 5 secondes, ou pendant une session), le client
+bascule sur le mode tout-local pour le reste de la session : mêmes outils, avec les données de
+cette machine. Une commande n'est jamais lancée deux fois dans ce cas. Redémarre l'agent pour
+réutiliser le serveur.
+
+Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
+les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
+de niveau personnel. Les sorties des commandes partent vers le serveur : mets-le derrière HTTPS
+(un reverse proxy) dès qu'il sort de ton réseau local.
+
+D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
+exécuter de code :
+`claude mcp add --transport http free-context-team http://<serveur>:8789/mcp --header "Authorization: Bearer fc_..."`.
 
 ## Règles Protect
 
@@ -274,6 +291,7 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | `src/web`       | Téléchargement de pages web (SSRF, robots.txt, HTML en texte). |
 | `src/embeddings`| Recherche sémantique optionnelle via Ollama.                  |
 | `src/shared`    | Le serveur d'équipe partagé (MCP en HTTP).                    |
+| `src/client`    | Le client léger d'un serveur partagé.                         |
 
 `src/core` n'importe jamais `adapters` ni `providers`, et seuls les dossiers ci-dessus qui
 en ont besoin peuvent ouvrir ou accepter une connexion réseau : des tests vérifient les deux. Détails dans

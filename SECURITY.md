@@ -32,9 +32,11 @@ them, for example by building the command at run time.
   is this machine (against DNS rebinding). Every change needs a write key generated at each start
   and only embedded in its own page, and JSON bodies (against CSRF). Settings files are validated
   before they are written.
-- The shared team server (`serve --http`) refuses every request without a valid team token, and
-  does not offer code execution or personal notes. It speaks plain HTTP: put it behind HTTPS
-  outside a trusted network.
+- The shared team server (`serve --http`) refuses every request without a valid team token and
+  never runs code: commands always run on the developer's machine. Personal notes are filed per
+  member. Light clients send it their command outputs and hook events, so it speaks plain HTTP
+  only on a trusted network: put it behind HTTPS otherwise. The client keeps its token in
+  `client.json` (readable by its user only on Linux and macOS).
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
   search folders can open a network connection.

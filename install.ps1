@@ -2,13 +2,15 @@
 #
 #   irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Server     # a team server: no agent setup
+#   & ([scriptblock]::Create((irm .../install.ps1))) -Connect http://server:8789 -Token fc_...
+#                                                                # a light client of a team server
 #
 # Where the code comes from, first that works:
 #   1. the prebuilt archive (free-context.tgz) of the latest GitHub release;
 #   2. the source of the latest release, or of the main branch if there is no release;
 #   3. git clone, which uses your own git credentials (useful for a private repository).
 # Set $env:GITHUB_TOKEN to download from a private repository without git.
-param([switch]$Server)
+param([switch]$Server, [string]$Connect, [string]$Token)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads very slow
 
@@ -80,7 +82,8 @@ try {
         Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
     } else {
         Step 'Plugging Free-Context into your agents'
-        free-context install
+        if ($Connect) { free-context install --connect $Connect --token $Token }
+        else { free-context install }
     }
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue

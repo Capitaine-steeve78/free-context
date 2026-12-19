@@ -40,6 +40,8 @@ describe("architecture", () => {
 			if (file.startsWith(`embeddings${sep}`)) continue;
 			// The shared team server listens for team members; like the dashboard, it never opens a connection.
 			if (file.startsWith(`shared${sep}`)) continue;
+			// The thin client only talks to the shared server the user connected it to (client.json).
+			if (file.startsWith(`client${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);
