@@ -100,6 +100,11 @@
 				},
 				"result": {
 					"content": "abc"
+				},
+				"action": {
+					"kind": "read_file",
+					"path": "a.txt",
+					"partial": false
 				}
 			}
 		},
@@ -171,6 +176,36 @@
 				"type": "stop",
 				"sessionId": "s1",
 				"cwd": "/projet"
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PostToolUse",
+				"tool_name": "Edit",
+				"tool_input": {
+					"file_path": "/projet/src/a.ts",
+					"old_string": "a",
+					"new_string": "b"
+				},
+				"tool_response": {}
+			},
+			"event": {
+				"type": "post_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Edit",
+				"args": {
+					"file_path": "/projet/src/a.ts",
+					"old_string": "a",
+					"new_string": "b"
+				},
+				"action": {
+					"kind": "write_file",
+					"path": "/projet/src/a.ts"
+				},
+				"result": {}
 			}
 		}
 	],
@@ -250,7 +285,10 @@
 				"cwd": "/projet",
 				"tool": "Read",
 				"args": {},
-				"result": null
+				"result": null,
+				"action": {
+					"kind": "other"
+				}
 			},
 			"decision": {
 				"type": "deny",

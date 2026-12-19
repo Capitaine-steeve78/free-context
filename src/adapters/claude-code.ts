@@ -68,6 +68,7 @@ function parseEvent(raw: unknown): Event {
 				type: "post_tool_use",
 				tool: input.tool_name,
 				args: input.tool_input,
+				action: toolAction(input.tool_name, input.tool_input),
 				result: input.tool_response,
 			};
 		case "PreCompact":
@@ -84,6 +85,13 @@ function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
 	if (tool === "Read" && typeof args.file_path === "string") {
 		const partial = args.offset !== undefined || args.limit !== undefined;
 		return { kind: "read_file", path: args.file_path, partial };
+	}
+	const writesFile =
+		tool === "Write" || tool === "Edit" || tool === "MultiEdit";
+	if (writesFile && typeof args.file_path === "string")
+		return { kind: "write_file", path: args.file_path };
+	if (tool === "NotebookEdit" && typeof args.notebook_path === "string") {
+		return { kind: "write_file", path: args.notebook_path };
 	}
 	return { kind: "other" };
 }

@@ -29,6 +29,12 @@ describe("installation dans Claude Code", () => {
 	it("ne crée pas de doublon si on installe deux fois", () => {
 		const twice = addHooks(addHooks({}, command), command);
 		expect(twice.hooks?.PreToolUse).toHaveLength(1);
+		expect(Object.keys(twice.hooks ?? {})).toEqual([
+			"PreToolUse",
+			"UserPromptSubmit",
+			"PostToolUse",
+			"SessionStart",
+		]);
 	});
 
 	it("désinstalle sans toucher aux hooks des autres", () => {

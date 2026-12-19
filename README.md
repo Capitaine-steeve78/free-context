@@ -32,6 +32,10 @@ node dist/cli.js uninstall            # retire tout
 Le hook bloque la lecture complète d'un fichier de plus de 50 Ko (outil Read, `cat`, `type`,
 `Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis `ctx_search` à la place.
 
+D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
+Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
+reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
+
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
 `FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.

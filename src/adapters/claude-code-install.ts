@@ -16,8 +16,18 @@ import type { InstallOptions } from "./types.js";
 const MCP_NAME = "free-context";
 /** Fin de la commande de hook : sert aussi à reconnaître nos entrées dans settings.json. */
 const HOOK_SUFFIX = "hook --agent claude-code";
-/** Outils de Claude Code surveillés avant exécution (voir les règles dans core/hooks.ts). */
-const PRE_TOOL_MATCHER = "Bash|Read";
+/**
+ * Hooks installés. matcher filtre les outils (ou, pour SessionStart, la raison du démarrage).
+ * - PreToolUse : bloquer les lectures de gros fichiers (core/hooks.ts).
+ * - UserPromptSubmit, PostToolUse : noter la session (core/session.ts).
+ * - SessionStart après compaction : réinjecter le Session Guide.
+ */
+const HOOKS: { event: string; matcher?: string }[] = [
+	{ event: "PreToolUse", matcher: "Bash|Read" },
+	{ event: "UserPromptSubmit" },
+	{ event: "PostToolUse", matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit" },
+	{ event: "SessionStart", matcher: "compact" },
+];
 
 interface HookEntry {
 	matcher?: string;
@@ -57,13 +67,13 @@ export function removeHooks(settings: Settings): Settings {
 export function addHooks(settings: Settings, command: string): Settings {
 	const clean = removeHooks(settings);
 	const hooks = { ...clean.hooks };
-	hooks.PreToolUse = [
-		...(hooks.PreToolUse ?? []),
-		{
-			matcher: PRE_TOOL_MATCHER,
+	for (const { event, matcher } of HOOKS) {
+		const entry: HookEntry = {
 			hooks: [{ type: "command", command, timeout: 10 }],
-		},
-	];
+		};
+		if (matcher) entry.matcher = matcher;
+		hooks[event] = [...(hooks[event] ?? []), entry];
+	}
 	return { ...clean, hooks };
 }
 

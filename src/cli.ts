@@ -7,6 +7,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { getAdapter } from "./adapters/index.js";
 import { loadConfig } from "./core/config.js";
 import { handleEvent } from "./core/hooks.js";
+import { SessionLog } from "./core/session.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
@@ -68,8 +69,13 @@ async function runHook(agentId: string | undefined): Promise<void> {
 	try {
 		const adapter = getAdapter(agentId);
 		const event = adapter.parseEvent(JSON.parse(await text(process.stdin)));
-		const output = adapter.renderDecision(event, handleEvent(event));
-		if (output !== undefined) process.stdout.write(output);
+		const log = new SessionLog(join(loadConfig().dataDir, "sessions.sqlite"));
+		try {
+			const output = adapter.renderDecision(event, handleEvent(event, log));
+			if (output !== undefined) process.stdout.write(output);
+		} finally {
+			log.close();
+		}
 	} catch (error) {
 		// Code 1 : erreur non bloquante pour l'agent. On ne bloque jamais son travail à cause d'un bug chez nous.
 		console.error(

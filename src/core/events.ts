@@ -15,6 +15,7 @@ export type ToolAction =
 	| { kind: "shell"; command: string }
 	/** partial : l'agent ne lit qu'une partie du fichier (offset, limite…). */
 	| { kind: "read_file"; path: string; partial: boolean }
+	| { kind: "write_file"; path: string }
 	| { kind: "other" };
 
 export type Event =
@@ -33,6 +34,7 @@ export type Event =
 			type: "post_tool_use";
 			tool: string;
 			args: Record<string, unknown>;
+			action: ToolAction;
 			result: unknown;
 	  })
 	| (BaseEvent & { type: "pre_compact"; trigger: "manual" | "auto" })
