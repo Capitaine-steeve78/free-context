@@ -29,16 +29,21 @@ Warning: the sandbox is for now a simple subprocess (maximum delay, output cappe
 per stream, keeping its beginning and end, cleaned environment). It does not prevent access to files or the network. See
 [SECURITY.md](SECURITY.md).
 
-## Try it with Claude Code
+## Install
+
+Prerequisites: Node.js 24 or newer, and git access to this repository. No npm registry is
+involved: npm builds Free-Context straight from GitHub.
 
 ```sh
-npm install && npm run build
-node dist/cli.js install              # for all your projects (--scope project: only the current folder)
-node dist/cli.js doctor               # checks that everything is in place
-node dist/cli.js uninstall            # removes everything
+npm install -g github:Capitaine-steeve78/free-context && free-context install
 ```
 
-`install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
+`free-context install` finds the agents on your machine (Claude Code today) and plugs
+Free-Context into each one, for all your projects (`--scope project`: only the current folder).
+Then restart the agent. `free-context doctor` checks that everything is in place,
+`free-context uninstall` removes everything, and running the first command again updates it.
+
+For Claude Code, `install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `SessionStart`) to `~/.claude/settings.json`; your other
 hooks are left alone. A copy of the original is kept in `settings.json.free-context.bak`.
 The hook blocks full reads of a file larger than 50 KB (Read tool, `cat`, `type`,
@@ -72,7 +77,7 @@ match meaning (a search for "car" finds a passage about an "automobile"):
 
 ```sh
 ollama pull nomic-embed-text
-FREE_CONTEXT_EMBEDDINGS=ollama node dist/cli.js serve
+FREE_CONTEXT_EMBEDDINGS=ollama free-context serve
 ```
 
 | Variable                       | Default                  |
@@ -95,12 +100,18 @@ the shared part on one server:
 | `free-context serve` (stdio): `ctx_execute`, `ctx_batch_execute`, personal memory | `free-context serve --http`: index, `ctx_search`, `ctx_fetch_and_index`, team memory |
 | Hooks and Protect rules (they act on local tools) | `free-context gateway` and `free-context dashboard` |
 
-Running code needs your files, so it never moves to the server. On the server:
+Running code needs your files, so it never moves to the server. On the server, one command
+starts the shared server (port 8789), the gateway (8787) and the dashboard (8788):
 
 ```sh
-node dist/cli.js team add alice              # one token per developer, shown once
-node dist/cli.js serve --http --host 0.0.0.0 # http://<server>:8789/mcp
+npm install -g github:Capitaine-steeve78/free-context && free-context server --host 0.0.0.0
 ```
+
+On its first start it creates an `admin` account and prints its token; add one account per
+developer with `free-context team add <name>` or from the dashboard. Without `--token`, the
+dashboard gets a new token at each start, printed in the output. The gateway only starts beyond
+this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
+`free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
 On each developer's machine, keep the local install and add the shared server next to it:
 
@@ -163,7 +174,7 @@ A local proxy between your agents and the model APIs: each request goes through 
 the original API with your own key, which is never stored. Streaming is passed through as is.
 
 ```sh
-node dist/cli.js gateway                       # listens on http://127.0.0.1:8787
+free-context gateway                           # listens on http://127.0.0.1:8787
 ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code goes through the gateway
 ```
 
@@ -200,10 +211,10 @@ To share one gateway between several developers, create `gateway.json` in the da
 ```
 
 ```sh
-node dist/cli.js team add alice           # prints alice's token once (fc_...)
-node dist/cli.js team list
-node dist/cli.js team remove alice
-node dist/cli.js gateway --host 0.0.0.0   # refused while "auth" is "off"
+free-context team add alice           # prints alice's token once (fc_...)
+free-context team list
+free-context team remove alice
+free-context gateway --host 0.0.0.0   # refused while "auth" is "off"
 ```
 
 Each developer sends their token in the `x-free-context-token` header; the gateway removes it
@@ -213,7 +224,7 @@ The log is purged after `retentionDays`.
 ## Insight dashboard
 
 ```sh
-node dist/cli.js dashboard    # http://127.0.0.1:8788
+free-context dashboard    # http://127.0.0.1:8788
 ```
 
 A local page to see and manage Free-Context. It loads nothing from the internet.

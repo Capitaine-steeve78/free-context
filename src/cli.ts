@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { getAdapter } from "./adapters/index.js";
+import { adapters, getAdapter } from "./adapters/index.js";
 import { loadConfig } from "./core/config.js";
 import {
 	DEFAULT_HOOK_OPTIONS,
@@ -42,6 +43,8 @@ const USAGE = `Usage :
                                        plugs Free-Context into an agent (default: claude-code, user)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
+  free-context server [--host 127.0.0.1] [--token <secret>]
+                                       runs the shared server, gateway and dashboard together
   free-context gateway [--host 127.0.0.1] [--port 8787]
                                        runs the gateway (proxy between agents and model APIs)
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
@@ -93,13 +96,24 @@ switch (command) {
 	}
 	case "install":
 	case "uninstall":
-		await runInstall(command, values.agent ?? "claude-code", values.scope);
+		await runInstall(command, values.agent, values.scope);
 		break;
 	case "hook":
 		await runHook(values.agent);
 		break;
 	case "gateway":
-		runGateway(values.host, Number(values.port ?? 8787));
+		try {
+			runGateway(values.host, Number(values.port ?? 8787));
+		} catch (error) {
+			console.error(error instanceof Error ? error.message : error);
+			process.exit(2);
+		}
+		break;
+	case "server":
+		runAll(
+			values.host,
+			values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+		);
 		break;
 	case "team":
 		runTeam(positionals[1], positionals[2], values.admin);
@@ -161,27 +175,55 @@ async function runHook(agentId: string | undefined): Promise<void> {
 
 async function runInstall(
 	command: "install" | "uninstall",
-	agentId: string,
+	agentId: string | undefined,
 	scope: string,
 ): Promise<void> {
 	if (scope !== "user" && scope !== "project") {
 		console.error(`--scope must be user or project.\n${USAGE}`);
 		process.exit(2);
 	}
-	const adapter = getAdapter(agentId);
-	const action = adapter[command];
-	if (!action) {
+	const cliPath = fileURLToPath(import.meta.url);
+	// The agent will call this file at every hook: it must not live in npx's temporary cache.
+	if (command === "install" && /[\\/]_npx[\\/]/.test(cliPath)) {
 		console.error(
-			`${adapter.info.name} does not support automatic installation yet.`,
+			"Install Free-Context for good first, then run the install from it:\n" +
+				"  npm install -g github:Capitaine-steeve78/free-context\n  free-context install",
 		);
-		process.exit(1);
+		process.exit(2);
 	}
-	const done = await action({
-		scope,
-		projectDir: process.cwd(),
-		cliPath: fileURLToPath(import.meta.url),
+
+	// Without --agent: every agent found on this machine that supports automatic installation.
+	let targets = agentId ? [getAdapter(agentId)] : [];
+	if (!agentId) {
+		for (const adapter of adapters)
+			if (adapter[command] && (await adapter.detect()).installed)
+				targets.push(adapter);
+		if (targets.length === 0) {
+			console.error(
+				`No supported agent found (${adapters.map((a) => a.info.id).join(", ")}). Use --agent <id>.`,
+			);
+			process.exit(1);
+		}
+	}
+	targets = targets.filter((adapter) => {
+		if (adapter[command]) return true;
+		console.error(
+			`${adapter.info.name} does not support automatic installation yet: see its README in integrations/.`,
+		);
+		process.exitCode = 1;
+		return false;
 	});
-	for (const line of done) console.log(`✓ ${line}`);
+	for (const adapter of targets) {
+		const done = await adapter[command]?.({
+			scope,
+			projectDir: process.cwd(),
+			cliPath,
+		});
+		for (const line of done ?? [])
+			console.log(`✓ ${adapter.info.name}: ${line}`);
+	}
+	if (command === "install" && targets.length > 0)
+		console.log("Restart your agent, then check with: free-context doctor");
 }
 
 function runGateway(host: string, port: number): void {
@@ -201,12 +243,10 @@ function runGateway(host: string, port: number): void {
 	}
 
 	const config = loadGatewayConfig(join(dataDir, "gateway.json"));
-	if (!isLoopback(host) && config.auth === "off") {
-		console.error(
+	if (!isLoopback(host) && config.auth === "off")
+		throw new Error(
 			'Refusing to open the gateway beyond this machine without auth: set "auth": "required" in gateway.json.',
 		);
-		process.exit(2);
-	}
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	const middlewares = teamMiddlewares(config, users, activity);
 
@@ -314,4 +354,34 @@ function runSharedServer(host: string, port: number): void {
 				"No team account yet: create one with `free-context team add <name>`.",
 			);
 	});
+}
+
+/**
+ * Everything a team server runs, in one process: shared MCP (8789), gateway (8787), dashboard (8788).
+ * Creates the first account and a dashboard token when missing, so it works on the first try.
+ */
+function runAll(host: string, token: string | undefined): void {
+	const { dataDir } = loadConfig();
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	if (users.list().length === 0)
+		console.log(
+			`First account "admin" created. Its token, shown only once: ${users.add("admin", "admin")}`,
+		);
+	users.close();
+
+	runSharedServer(host, 8789);
+	try {
+		runGateway(host, 8787);
+	} catch (error) {
+		console.error(
+			`Gateway not started: ${error instanceof Error ? error.message : error}`,
+		);
+	}
+	let dashboardToken = token;
+	if (!isLoopback(host) && !dashboardToken) {
+		// shortcut: a new token at each start; pass --token to keep the same one.
+		dashboardToken = randomBytes(18).toString("base64url");
+		console.log(`Dashboard token for this run: ${dashboardToken}`);
+	}
+	runDashboard(host, 8788, dashboardToken);
 }

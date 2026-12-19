@@ -1,7 +1,7 @@
 {
 	"name": "free-context",
 	"version": "0.0.0",
-	"description": "Serveur MCP libre qui garde les grosses sorties d'outils hors du contexte des agents de code.",
+	"description": "Free, self-hostable MCP server that keeps large tool outputs out of coding agents' context.",
 	"license": "Apache-2.0",
 	"type": "module",
 	"private": true,
@@ -10,7 +10,10 @@
 	},
 	"files": [
 		"dist",
-		"NOTICE.md"
+		"integrations",
+		"NOTICE.md",
+		"NOTICE.fr.md",
+		"README.fr.md"
 	],
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
@@ -19,7 +22,8 @@
 		"format": "biome check --write .",
 		"test": "vitest run",
 		"check": "npm run lint && npm run typecheck && npm test",
-		"bench": "npm run build && node bench/bench.mjs"
+		"bench": "npm run build && node bench/bench.mjs",
+		"prepare": "npm run build"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",
@@ -34,5 +38,9 @@
 	},
 	"bin": {
 		"free-context": "dist/cli.js"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Capitaine-steeve78/free-context.git"
 	}
 }
