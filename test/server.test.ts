@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
@@ -9,7 +10,7 @@ describe("serveur MCP", () => {
 		const stats = new Stats();
 		stats.record("ctx_execute", 1000, 100);
 		const client = await connect(
-			createServer({ stats, store: new Store(":memory:") }),
+			createServer({ stats, store: new Store(":memory:"), dataDir: tmpdir() }),
 		);
 		const { tools } = await client.listTools();
 		expect(tools.map((t) => t.name)).toContain("ctx_stats");

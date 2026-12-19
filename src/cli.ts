@@ -8,11 +8,13 @@ import { loadConfig } from "./core/config.js";
 import { handleEvent } from "./core/hooks.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
+import { formatChecks, runDoctor } from "./doctor.js";
 import { createServer } from "./server.js";
 
 const USAGE = `Usage :
   free-context [serve]                 lance le serveur MCP sur stdin/stdout
-  free-context hook --agent <id>       traite un hook d'agent (JSON sur stdin)`;
+  free-context hook --agent <id>       traite un hook d'agent (JSON sur stdin)
+  free-context doctor                  vérifie l'installation`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
@@ -26,8 +28,15 @@ switch (command) {
 		const deps = {
 			stats: new Stats(),
 			store: new Store(join(dataDir, "index.sqlite")),
+			dataDir,
 		};
 		serveStdio(() => createServer(deps));
+		break;
+	}
+	case "doctor": {
+		const checks = await runDoctor(loadConfig().dataDir);
+		console.log(formatChecks(checks));
+		process.exitCode = checks.some((c) => c.status === "fail") ? 1 : 0;
 		break;
 	}
 	case "hook":

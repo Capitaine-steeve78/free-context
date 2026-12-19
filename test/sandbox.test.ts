@@ -92,3 +92,10 @@ describe("ctx_execute", () => {
 		expect(result.text).toContain("code de sortie : 3");
 	});
 });
+
+describe.runIf(detectRuntimes().python)("sandbox Python", () => {
+	it("exécute du Python", async () => {
+		const result = await execute({ language: "python", code: "print(6 * 7)" });
+		expect(result.stdout.trim()).toBe("42");
+	});
+});

@@ -31,7 +31,11 @@ const RUNTIMES: Record<Language, Runtime> = {
 	// Node 24 sait exécuter du TypeScript directement (suppression des types).
 	typescript: { commands: ["node"], extension: ".ts", args: (f) => [f] },
 	python: {
-		commands: ["python3", "python"],
+		// Sous Windows, « python3 » est souvent le raccourci du Microsoft Store, pas un vrai Python.
+		commands:
+			process.platform === "win32"
+				? ["python", "python3"]
+				: ["python3", "python"],
 		extension: ".py",
 		args: (f) => ["-I", f],
 	},

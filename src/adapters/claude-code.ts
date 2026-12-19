@@ -1,6 +1,6 @@
 // Adaptateur Claude Code, écrit d'après la documentation publique des hooks :
 // https://code.claude.com/docs/en/hooks
-import { execFile } from "node:child_process";
+import { exec } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { Decision, Event } from "../core/events.js";
@@ -141,9 +141,9 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 
 async function detect() {
 	try {
-		const { stdout } = await promisify(execFile)("claude", ["--version"], {
+		// Commande en une seule chaîne : sous Windows, « claude » est un script .cmd qui passe par le shell.
+		const { stdout } = await promisify(exec)("claude --version", {
 			timeout: 5000,
-			shell: true,
 		});
 		return { installed: true, version: stdout.trim() };
 	} catch {

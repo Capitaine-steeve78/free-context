@@ -8,12 +8,12 @@ agent, suivi de session. Aucune télémétrie.
 
 ## Outils MCP
 
-| Outil         | Rôle                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------- |
-| `ctx_execute` | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée.  |
-| `ctx_index`   | Range un texte ou un fichier dans la base de recherche locale.                         |
-| `ctx_search`  | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF).         |
-| `ctx_stats`   | Montre combien d'octets ont été gardés hors du contexte.                               |
+| Outil         | Rôle                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `ctx_execute` | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée. |
+| `ctx_index`   | Range un texte ou un fichier dans la base de recherche locale.                        |
+| `ctx_search`  | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF).        |
+| `ctx_stats`   | Montre combien d'octets ont été gardés hors du contexte.                              |
 
 Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée,
 environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau.
@@ -51,6 +51,8 @@ npm run check   # lint (Biome) + typecheck (tsc) + tests (Vitest)
 npm run build   # compile dans dist/
 npm run format  # corrige le formatage
 ```
+
+La CI GitHub Actions se lance à la main : onglet Actions, workflow CI, « Run workflow ».
 
 ## Contribuer
 

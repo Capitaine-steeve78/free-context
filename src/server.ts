@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
+import { formatChecks, runDoctor } from "./doctor.js";
 
 export const VERSION = "0.0.0";
 
@@ -17,6 +19,8 @@ const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
 export interface Deps {
 	stats: Stats;
 	store: Store;
+	/** Dossier de données, vérifié par ctx_doctor. */
+	dataDir: string;
 }
 
 function reply(text: string) {
@@ -29,7 +33,11 @@ function failure(text: string) {
 
 /** Construit le serveur MCP avec tous les outils Free-Context. */
 export function createServer(
-	deps: Deps = { stats: new Stats(), store: new Store(":memory:") },
+	deps: Deps = {
+		stats: new Stats(),
+		store: new Store(":memory:"),
+		dataDir: tmpdir(),
+	},
 ): McpServer {
 	const { stats, store } = deps;
 	const server = new McpServer({ name: "free-context", version: VERSION });
@@ -191,6 +199,16 @@ export function createServer(
 				"Montre combien d'octets les outils Free-Context ont gardés hors du contexte pendant cette session.",
 		},
 		async () => reply(JSON.stringify(stats.summary(), null, 2)),
+	);
+
+	server.registerTool(
+		"ctx_doctor",
+		{
+			title: "Diagnostic",
+			description:
+				"Vérifie que Free-Context est bien installé : Node.js, SQLite FTS5, dossier de données, langages et agents détectés.",
+		},
+		async () => reply(formatChecks(await runDoctor(deps.dataDir))),
 	);
 
 	return server;

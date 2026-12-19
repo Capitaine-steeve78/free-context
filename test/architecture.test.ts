@@ -18,4 +18,21 @@ describe("architecture", () => {
 			expect(source, file).not.toMatch(forbidden);
 		}
 	});
+
+	// Promesse « aucune télémétrie » : aucun module de src/ ne doit pouvoir ouvrir une connexion réseau.
+	// Si une future fonction en a besoin (idée 5, gateway), l'ajouter ici explicitement, avec sa raison.
+	it("aucun code source n'ouvre de connexion réseau", () => {
+		const srcDir = join(import.meta.dirname, "..", "src");
+		const files = readdirSync(srcDir, {
+			recursive: true,
+			encoding: "utf8",
+		}).filter((f) => f.endsWith(".ts"));
+		const network =
+			/\bfetch\(|["']node:(https?|http2|net|tls|dgram|dns)["']|new WebSocket\(|XMLHttpRequest/;
+		for (const file of files) {
+			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
+				network,
+			);
+		}
+	});
 });
