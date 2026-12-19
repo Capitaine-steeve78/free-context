@@ -1,9 +1,9 @@
 name: CI
 
+# Lancement manuel uniquement (onglet Actions > CI > Run workflow), pour ne pas consommer
+# les minutes GitHub Actions à chaque push.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
