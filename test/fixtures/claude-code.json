@@ -1,0 +1,169 @@
+{
+	"_comment": "Entrées écrites à la main d'après https://code.claude.com/docs/en/hooks. À remplacer par de vraies captures quand l'adaptateur sera installable (idée 8).",
+	"events": [
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PreToolUse",
+				"tool_name": "Bash",
+				"tool_input": { "command": "cat gros.log" },
+				"tool_use_id": "t1",
+				"permission_mode": "default"
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Bash",
+				"args": { "command": "cat gros.log" }
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PostToolUse",
+				"tool_name": "Read",
+				"tool_input": { "file_path": "a.txt" },
+				"tool_response": { "content": "abc" }
+			},
+			"event": {
+				"type": "post_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Read",
+				"args": { "file_path": "a.txt" },
+				"result": { "content": "abc" }
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "SessionStart",
+				"source": "compact"
+			},
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"source": "compact"
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "SessionStart",
+				"source": "fork"
+			},
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"source": "other"
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "UserPromptSubmit",
+				"prompt": "salut"
+			},
+			"event": {
+				"type": "user_prompt",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"prompt": "salut"
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PreCompact",
+				"trigger": "auto",
+				"custom_instructions": null
+			},
+			"event": {
+				"type": "pre_compact",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"trigger": "auto"
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "Stop",
+				"stop_hook_active": false
+			},
+			"event": { "type": "stop", "sessionId": "s1", "cwd": "/projet" }
+		}
+	],
+	"invalid": [
+		{ "session_id": "s1", "cwd": "/projet", "hook_event_name": "PreToolUse" },
+		{ "hook_event_name": "Inconnu" },
+		"pas un objet"
+	],
+	"decisions": [
+		{
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Bash",
+				"args": {}
+			},
+			"decision": { "type": "allow" },
+			"output": null
+		},
+		{
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Bash",
+				"args": {}
+			},
+			"decision": { "type": "deny", "message": "Utilise ctx_execute" },
+			"output": {
+				"hookSpecificOutput": {
+					"hookEventName": "PreToolUse",
+					"permissionDecision": "deny",
+					"permissionDecisionReason": "Utilise ctx_execute"
+				}
+			}
+		},
+		{
+			"event": {
+				"type": "session_start",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"source": "compact"
+			},
+			"decision": { "type": "inject", "text": "Session Guide" },
+			"output": {
+				"hookSpecificOutput": {
+					"hookEventName": "SessionStart",
+					"additionalContext": "Session Guide"
+				}
+			}
+		},
+		{
+			"event": {
+				"type": "post_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Read",
+				"args": {},
+				"result": null
+			},
+			"decision": { "type": "deny", "message": "Sortie trop grosse" },
+			"output": { "decision": "block", "reason": "Sortie trop grosse" }
+		}
+	]
+}

@@ -1,0 +1,171 @@
+// Adaptateur Claude Code, écrit d'après la documentation publique des hooks :
+// https://code.claude.com/docs/en/hooks
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { z } from "zod";
+import type { Decision, Event } from "../core/events.js";
+import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
+
+const base = { session_id: z.string(), cwd: z.string() };
+const toolInput = z.record(z.string(), z.unknown());
+
+const hookInput = z.discriminatedUnion("hook_event_name", [
+	z.object({
+		...base,
+		hook_event_name: z.literal("SessionStart"),
+		source: z.string(),
+	}),
+	z.object({
+		...base,
+		hook_event_name: z.literal("UserPromptSubmit"),
+		prompt: z.string(),
+	}),
+	z.object({
+		...base,
+		hook_event_name: z.literal("PreToolUse"),
+		tool_name: z.string(),
+		tool_input: toolInput,
+	}),
+	z.object({
+		...base,
+		hook_event_name: z.literal("PostToolUse"),
+		tool_name: z.string(),
+		tool_input: toolInput,
+		tool_response: z.unknown(),
+	}),
+	z.object({
+		...base,
+		hook_event_name: z.literal("PreCompact"),
+		trigger: z.enum(["manual", "auto"]),
+	}),
+	z.object({ ...base, hook_event_name: z.literal("Stop") }),
+]);
+
+const sessionSources = ["startup", "resume", "clear", "compact"] as const;
+
+function parseEvent(raw: unknown): Event {
+	const input = hookInput.parse(raw);
+	const common = { sessionId: input.session_id, cwd: input.cwd };
+	switch (input.hook_event_name) {
+		case "SessionStart": {
+			const known = sessionSources.find((s) => s === input.source);
+			return { ...common, type: "session_start", source: known ?? "other" };
+		}
+		case "UserPromptSubmit":
+			return { ...common, type: "user_prompt", prompt: input.prompt };
+		case "PreToolUse":
+			return {
+				...common,
+				type: "pre_tool_use",
+				tool: input.tool_name,
+				args: input.tool_input,
+			};
+		case "PostToolUse":
+			return {
+				...common,
+				type: "post_tool_use",
+				tool: input.tool_name,
+				args: input.tool_input,
+				result: input.tool_response,
+			};
+		case "PreCompact":
+			return { ...common, type: "pre_compact", trigger: input.trigger };
+		case "Stop":
+			return { ...common, type: "stop" };
+	}
+}
+
+/** Nom de l'événement tel que Claude Code l'attend dans hookSpecificOutput. */
+const hookEventName = {
+	session_start: "SessionStart",
+	user_prompt: "UserPromptSubmit",
+	pre_tool_use: "PreToolUse",
+	post_tool_use: "PostToolUse",
+	pre_compact: "PreCompact",
+	stop: "Stop",
+} as const;
+
+function renderDecision(event: Event, decision: Decision): string | undefined {
+	const json = (value: unknown) => JSON.stringify(value);
+
+	// « allow » ne doit rien écrire : un permissionDecision "allow" explicite ferait sauter
+	// les demandes de permission de l'utilisateur, ce que Free-Context ne doit jamais faire.
+	if (decision.type === "allow") return undefined;
+
+	if (event.type === "pre_tool_use") {
+		const output = { hookEventName: "PreToolUse" };
+		switch (decision.type) {
+			case "deny":
+			case "ask":
+				return json({
+					hookSpecificOutput: {
+						...output,
+						permissionDecision: decision.type,
+						permissionDecisionReason: decision.message,
+					},
+				});
+			case "rewrite":
+				// "ask" plutôt que "allow" : l'utilisateur garde la main sur la commande modifiée.
+				return json({
+					hookSpecificOutput: {
+						...output,
+						permissionDecision: "ask",
+						updatedInput: decision.args,
+					},
+				});
+			case "inject":
+				return json({
+					hookSpecificOutput: { ...output, additionalContext: decision.text },
+				});
+		}
+	}
+
+	if (decision.type === "deny")
+		return json({ decision: "block", reason: decision.message });
+
+	if (decision.type === "inject") {
+		// Pour PreCompact, Claude Code lit la sortie brute comme consignes de résumé.
+		if (event.type === "pre_compact") return decision.text;
+		return json({
+			hookSpecificOutput: {
+				hookEventName: hookEventName[event.type],
+				additionalContext: decision.text,
+			},
+		});
+	}
+
+	throw new Error(
+		`Claude Code ne sait pas appliquer « ${decision.type} » à l'événement ${event.type}`,
+	);
+}
+
+async function detect() {
+	try {
+		const { stdout } = await promisify(execFile)("claude", ["--version"], {
+			timeout: 5000,
+			shell: true,
+		});
+		return { installed: true, version: stdout.trim() };
+	} catch {
+		return { installed: false };
+	}
+}
+
+export const claudeCode: AgentAdapter = {
+	info: {
+		id: "claude-code",
+		name: "Claude Code",
+		apiVersion: ADAPTER_API_VERSION,
+	},
+	capabilities: {
+		hooks: true,
+		preToolHook: true,
+		compactionHook: true,
+		mcp: true,
+		instructionsFile: true,
+		baseUrlOverride: true,
+	},
+	detect,
+	parseEvent,
+	renderDecision,
+};
