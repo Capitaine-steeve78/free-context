@@ -19,6 +19,14 @@ export interface Capabilities {
 	baseUrlOverride: boolean;
 }
 
+export interface InstallOptions {
+	/** user : pour tous les projets ; project : seulement pour projectDir. */
+	scope: "user" | "project";
+	projectDir: string;
+	/** Chemin absolu de dist/cli.js, appelé par les hooks et par le serveur MCP. */
+	cliPath: string;
+}
+
 export interface AgentAdapter {
 	info: { id: string; name: string; apiVersion: number };
 	capabilities: Capabilities;
@@ -28,5 +36,8 @@ export interface AgentAdapter {
 	parseEvent(raw: unknown): Event;
 	/** Traduit une décision du core en texte à écrire sur la sortie du hook, ou undefined s'il n'y a rien à écrire. */
 	renderDecision(event: Event, decision: Decision): string | undefined;
-	// install(), uninstall() et doctor() arriveront avec l'idée 8 (premier adaptateur installable).
+	/** Branche Free-Context dans l'agent (MCP, hooks). Renvoie la liste de ce qui a été fait. Absent si l'agent ne le permet pas. */
+	install?(options: InstallOptions): Promise<string[]>;
+	/** Défait exactement ce que install() a fait. */
+	uninstall?(options: InstallOptions): Promise<string[]>;
 }

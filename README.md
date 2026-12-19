@@ -22,8 +22,15 @@ environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau.
 
 ```sh
 npm install && npm run build
-claude mcp add free-context -- node /chemin/vers/free-context/dist/cli.js
+node dist/cli.js install              # pour tous tes projets (--scope project : seulement le dossier courant)
+node dist/cli.js doctor               # vérifie que tout est en place
+node dist/cli.js uninstall            # retire tout
 ```
+
+`install` déclare le serveur MCP (via `claude mcp add`) et ajoute un hook `PreToolUse` dans
+`~/.claude/settings.json`. Une copie de l'original est gardée dans `settings.json.free-context.bak`.
+Le hook bloque la lecture complète d'un fichier de plus de 50 Ko (outil Read, `cat`, `type`,
+`Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis `ctx_search` à la place.
 
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable

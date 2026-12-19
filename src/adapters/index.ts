@@ -3,7 +3,7 @@
 import { claudeCode } from "./claude-code.js";
 import type { AgentAdapter } from "./types.js";
 
-export type { AgentAdapter, Capabilities } from "./types.js";
+export type { AgentAdapter, Capabilities, InstallOptions } from "./types.js";
 export { ADAPTER_API_VERSION } from "./types.js";
 
 export const adapters: readonly AgentAdapter[] = [claudeCode];

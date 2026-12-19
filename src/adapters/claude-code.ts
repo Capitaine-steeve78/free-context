@@ -4,6 +4,7 @@ import { exec } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { Decision, Event, ToolAction } from "../core/events.js";
+import { install, uninstall } from "./claude-code-install.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
 const base = { session_id: z.string(), cwd: z.string() };
@@ -180,4 +181,6 @@ export const claudeCode: AgentAdapter = {
 	detect,
 	parseEvent,
 	renderDecision,
+	install,
+	uninstall,
 };

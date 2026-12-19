@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { getAdapter } from "./adapters/index.js";
@@ -14,11 +15,18 @@ import { createServer } from "./server.js";
 const USAGE = `Usage :
   free-context [serve]                 lance le serveur MCP sur stdin/stdout
   free-context hook --agent <id>       traite un hook d'agent (JSON sur stdin)
-  free-context doctor                  vérifie l'installation`;
+  free-context doctor                  vérifie l'installation
+  free-context install [--agent <id>] [--scope user|project]
+                                       branche Free-Context dans un agent (par défaut : claude-code, user)
+  free-context uninstall [--agent <id>] [--scope user|project]
+                                       défait l'installation`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
-	options: { agent: { type: "string" } },
+	options: {
+		agent: { type: "string" },
+		scope: { type: "string", default: "user" },
+	},
 });
 const command = positionals[0] ?? "serve";
 
@@ -39,6 +47,10 @@ switch (command) {
 		process.exitCode = checks.some((c) => c.status === "fail") ? 1 : 0;
 		break;
 	}
+	case "install":
+	case "uninstall":
+		await runInstall(command, values.agent ?? "claude-code", values.scope);
+		break;
 	case "hook":
 		await runHook(values.agent);
 		break;
@@ -65,4 +77,29 @@ async function runHook(agentId: string | undefined): Promise<void> {
 		);
 		process.exit(1);
 	}
+}
+
+async function runInstall(
+	command: "install" | "uninstall",
+	agentId: string,
+	scope: string,
+): Promise<void> {
+	if (scope !== "user" && scope !== "project") {
+		console.error(`--scope doit valoir user ou project.\n${USAGE}`);
+		process.exit(2);
+	}
+	const adapter = getAdapter(agentId);
+	const action = adapter[command];
+	if (!action) {
+		console.error(
+			`${adapter.info.name} ne permet pas encore l'installation automatique.`,
+		);
+		process.exit(1);
+	}
+	const done = await action({
+		scope,
+		projectDir: process.cwd(),
+		cliPath: fileURLToPath(import.meta.url),
+	});
+	for (const line of done) console.log(`✓ ${line}`);
 }
