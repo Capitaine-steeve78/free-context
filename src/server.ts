@@ -1,10 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 
 export const VERSION = "0.0.0";
+
+/** Une sortie plus petite que ça revient telle quelle dans le contexte ; au-delà, elle est indexée. */
+const INLINE_LIMIT_BYTES = 4000;
+/** Taille de l'aperçu renvoyé quand la sortie est indexée. */
+const PREVIEW_CHARS = 1000;
+/** Les sorties d'exécution indexées sont purgées au bout d'un jour. */
+const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
 
 export interface Deps {
 	stats: Stats;
@@ -25,6 +33,66 @@ export function createServer(
 ): McpServer {
 	const { stats, store } = deps;
 	const server = new McpServer({ name: "free-context", version: VERSION });
+
+	server.registerTool(
+		"ctx_execute",
+		{
+			title: "Exécuter du code",
+			description:
+				"Exécute un script dans un sous-processus séparé. Une petite sortie revient telle quelle ; " +
+				"une grosse sortie est indexée et seul un aperçu revient, avec les passages liés à `intent` si tu le donnes.",
+			inputSchema: z.object({
+				language: z.enum(LANGUAGES),
+				code: z.string().min(1).describe("Le script à exécuter."),
+				intent: z
+					.string()
+					.optional()
+					.describe(
+						"Ce que tu cherches dans la sortie (sert à filtrer une grosse sortie).",
+					),
+				cwd: z
+					.string()
+					.optional()
+					.describe(
+						"Dossier de travail. Par défaut : un dossier temporaire vide.",
+					),
+				timeout_seconds: z.number().positive().max(600).default(30),
+			}),
+		},
+		async ({ language, code, intent, cwd, timeout_seconds }) => {
+			let result: ExecuteResult;
+			try {
+				result = await execute({
+					language,
+					code,
+					timeoutMs: timeout_seconds * 1000,
+					...(cwd === undefined ? {} : { cwd }),
+				});
+			} catch (error) {
+				return failure(
+					`Exécution impossible : ${error instanceof Error ? error.message : error}`,
+				);
+			}
+
+			const output = formatOutput(result);
+			const outputBytes = Buffer.byteLength(output);
+			let answer = output;
+			if (outputBytes > INLINE_LIMIT_BYTES) {
+				const source = `exec-${new Date().toISOString()}`;
+				store.index(source, output, { ttlMs: EXEC_OUTPUT_TTL_MS });
+				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nSortie de ${outputBytes} octets indexée sous « ${source} ». Cherche dedans avec ctx_search.`;
+				if (intent) {
+					const passages = store
+						.search(intent, 3)
+						.filter((r) => r.source === source);
+					if (passages.length > 0)
+						answer += `\n\nPassages liés à « ${intent} » :\n\n${passages.map((p) => p.body).join("\n\n---\n\n")}`;
+				}
+			}
+			stats.record("ctx_execute", outputBytes, Buffer.byteLength(answer));
+			return result.exitCode === 0 ? reply(answer) : failure(answer);
+		},
+	);
 
 	server.registerTool(
 		"ctx_index",
@@ -126,4 +194,17 @@ export function createServer(
 	);
 
 	return server;
+}
+
+function formatOutput(result: ExecuteResult): string {
+	const notes = [
+		`code de sortie : ${result.exitCode ?? "aucun"}`,
+		`${result.durationMs} ms`,
+	];
+	if (result.timedOut) notes.push("délai dépassé, processus arrêté");
+	if (result.truncated) notes.push("sortie coupée");
+	let text = `[${notes.join(", ")}]`;
+	if (result.stdout) text += `\n${result.stdout}`;
+	if (result.stderr) text += `\n--- stderr ---\n${result.stderr}`;
+	return text;
 }

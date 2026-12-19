@@ -4,7 +4,30 @@ Serveur MCP libre (Apache-2.0) qui garde les grosses sorties d'outils hors de la
 contexte des agents de code : exécution isolée, indexation SQLite FTS5 et recherche, hooks par
 agent, suivi de session. Aucune télémétrie.
 
-> Projet en démarrage : seule la structure est en place pour l'instant.
+> Projet en démarrage : premier MVP utilisable, pas encore publié sur npm.
+
+## Outils MCP
+
+| Outil         | Rôle                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `ctx_execute` | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée.  |
+| `ctx_index`   | Range un texte ou un fichier dans la base de recherche locale.                         |
+| `ctx_search`  | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF).         |
+| `ctx_stats`   | Montre combien d'octets ont été gardés hors du contexte.                               |
+
+Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée,
+environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau.
+
+## Essayer avec Claude Code
+
+```sh
+npm install && npm run build
+claude mcp add free-context -- node /chemin/vers/free-context/dist/cli.js
+```
+
+Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
+(Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
+`FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.
 
 ## Architecture
 
