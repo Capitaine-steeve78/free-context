@@ -1,0 +1,29 @@
+{
+	"name": "free-context",
+	"version": "0.0.0",
+	"description": "Serveur MCP libre qui garde les grosses sorties d'outils hors du contexte des agents de code.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"private": true,
+	"engines": {
+		"node": ">=24"
+	},
+	"files": [
+		"dist",
+		"NOTICE.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"test": "vitest run",
+		"check": "npm run lint && npm run typecheck && npm test"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.11",
+		"@types/node": "^26.6.12",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
+	}
+}
