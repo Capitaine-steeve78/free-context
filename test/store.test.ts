@@ -13,6 +13,10 @@ describe("chunking", () => {
 		const chunks = chunkText("x".repeat(3500), 1000);
 		expect(chunks.map((c) => c.body.length)).toEqual([1000, 1000, 1000, 500]);
 	});
+	it("never leaves a heading alone before a long paragraph", () => {
+		const chunks = chunkText(`## Retry policy\n\n${"word ".repeat(400)}`, 1000);
+		expect(chunks[0]?.body).toMatch(/^## Retry policy\n\nword/);
+	});
 });
 
 describe("FTS5 index", () => {

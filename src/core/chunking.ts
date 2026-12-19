@@ -39,7 +39,13 @@ function splitBySize(text: string, maxChars: number): string[] {
 	const parts: string[] = [];
 	let current = "";
 	for (const paragraph of text.split(/\n{2,}/)) {
-		if (current && current.length + paragraph.length + 2 > maxChars) {
+		// Start a new chunk only if the paragraph fits in one: a too-long paragraph is cut anyway,
+		// and flushing first would leave a useless chunk holding just a heading.
+		if (
+			current &&
+			current.length + paragraph.length + 2 > maxChars &&
+			paragraph.length <= maxChars
+		) {
 			parts.push(current);
 			current = "";
 		}

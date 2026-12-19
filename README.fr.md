@@ -10,15 +10,24 @@ agent, suivi de session. Aucune télémétrie.
 
 ## Outils MCP
 
-| Outil         | Rôle                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `ctx_execute` | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée. |
-| `ctx_index`   | Range un texte ou un fichier dans la base de recherche locale.                        |
-| `ctx_search`  | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF).        |
-| `ctx_stats`   | Montre combien d'octets ont été gardés hors du contexte.                              |
+| Outil                 | Rôle                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `ctx_execute`         | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée.      |
+| `ctx_batch_execute`   | Lance jusqu'à 20 scripts (4 à la fois), indexe les sorties et répond à des requêtes dessus. |
+| `ctx_index`           | Range un texte ou un fichier dans la base de recherche locale.                             |
+| `ctx_fetch_and_index` | Télécharge une page web, la convertit en texte et l'indexe (cache, protection SSRF).       |
+| `ctx_search`          | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF ; en option, par le sens). |
+| `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte.                                   |
+| `ctx_doctor`          | Vérifie l'installation (Node.js, SQLite FTS5, dossier de données, langages, agents).       |
+| `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Notes courtes sur le projet, gardées d'une session à l'autre. |
 
-Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée,
-environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau.
+Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
+log de 930 Ko, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
+contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
+
+Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée
+à 1 Mo, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
+[SECURITY.fr.md](SECURITY.fr.md).
 
 ## Essayer avec Claude Code
 
@@ -29,14 +38,51 @@ node dist/cli.js doctor               # vérifie que tout est en place
 node dist/cli.js uninstall            # retire tout
 ```
 
-`install` déclare le serveur MCP (via `claude mcp add`) et ajoute un hook `PreToolUse` dans
-`~/.claude/settings.json`. Une copie de l'original est gardée dans `settings.json.free-context.bak`.
+`install` déclare le serveur MCP (via `claude mcp add`) et ajoute des hooks (`PreToolUse`,
+`PostToolUse`, `UserPromptSubmit`, `SessionStart`) dans `~/.claude/settings.json` ; tes autres
+hooks ne sont pas touchés. Une copie de l'original est gardée dans `settings.json.free-context.bak`.
 Le hook bloque la lecture complète d'un fichier de plus de 50 Ko (outil Read, `cat`, `type`,
 `Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis `ctx_search` à la place.
 
 D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
 Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
 reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
+
+## Mémoire de projet
+
+Les outils `memory_*` gardent des faits courts sur un projet d'une session à l'autre : une
+décision, une commande de build, un piège connu. Un résumé est injecté au début de chaque session.
+
+- les notes `personal` restent sur ta machine (`memory.jsonl` dans le dossier de données) ;
+- les notes `team` vont dans `.free-context/memory.jsonl` dans le projet, pour être commitées et partagées.
+
+Une note fait au plus 1 000 caractères, et une note qui ressemble à un secret (clé d'API, clé
+privée, mot de passe) est refusée.
+
+## Autres agents : OpenClaw
+
+[integrations/openclaw](integrations/openclaw/README.fr.md) contient un plugin qui transmet les
+hooks d'OpenClaw à `free-context hook --agent openclaw` : mêmes règles Protect, même garde sur
+les gros fichiers, même suivi de session. Pas encore testé sur un vrai OpenClaw.
+
+## Recherche sémantique (option)
+
+Par défaut, `ctx_search` cherche des mots. Avec un [Ollama](https://ollama.com) local, il peut
+aussi chercher par le sens (chercher « voiture » trouve un passage qui parle d'« automobile ») :
+
+```sh
+ollama pull nomic-embed-text
+FREE_CONTEXT_EMBEDDINGS=ollama node dist/cli.js serve
+```
+
+| Variable                       | Défaut                   |
+| ------------------------------ | ------------------------ |
+| `FREE_CONTEXT_EMBEDDINGS`      | `off` (ou `ollama`)      |
+| `FREE_CONTEXT_OLLAMA_URL`      | `http://127.0.0.1:11434` |
+| `FREE_CONTEXT_EMBEDDING_MODEL` | `nomic-embed-text`       |
+
+Les vecteurs sont rangés dans le même fichier SQLite. Si Ollama ne répond pas, la recherche
+continue sur les mots seuls et le signale. Pas encore testé avec un vrai Ollama.
 
 ## Règles Protect
 
@@ -84,7 +130,7 @@ Avec `"mode": "audit"`, rien n'est bloqué mais chaque action visée est notée 
 ## Gateway self-host
 
 Un proxy local entre tes agents et les API de modèles : chaque requête passe par des middlewares
-(règles, mémoire, quotas : à venir), est journalisée (modèle, tokens, coût estimé) et repart vers
+(comptes, quotas, limite de débit), est journalisée (modèle, tokens, coût estimé) et repart vers
 l'API d'origine avec ta propre clé, qui n'est jamais stockée. Le streaming est transmis tel quel.
 
 ```sh
@@ -111,6 +157,41 @@ données (dollars par million de tokens) ; aucun prix n'est fourni par défaut c
 }
 ```
 
+### Équipes
+
+Pour partager un gateway entre plusieurs développeurs, crée `gateway.json` dans le dossier de données :
+
+```json
+{
+	"auth": "required",
+	"quota": { "monthlyRequests": 5000, "mode": "hard", "overage": 500 },
+	"requestsPerMinute": 60,
+	"retentionDays": 30
+}
+```
+
+```sh
+node dist/cli.js team add alice           # affiche le jeton d'alice une seule fois (fc_...)
+node dist/cli.js team list
+node dist/cli.js team remove alice
+node dist/cli.js gateway --host 0.0.0.0   # refusé tant que "auth" vaut "off"
+```
+
+Chaque développeur envoie son jeton dans l'en-tête `x-free-context-token` ; le gateway le retire
+avant de transmettre. Un quota `soft` prévient seulement, `hard` refuse au-delà de
+`monthlyRequests + overage`. Le journal est purgé après `retentionDays` jours.
+
+## Dashboard Insight
+
+```sh
+node dist/cli.js dashboard    # http://127.0.0.1:8788
+```
+
+Une page locale avec les octets économisés par jour et par outil, les requêtes, tokens et coûts
+du gateway par jour et par modèle, les sources indexées et les sessions récentes. Elle ne charge
+rien depuis internet. Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou
+`FREE_CONTEXT_DASHBOARD_TOKEN`).
+
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
 `FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.
@@ -122,10 +203,16 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | Dossier         | Rôle                                                          |
 | --------------- | ------------------------------------------------------------- |
 | `src/core`      | Logique pure : sandbox, index, mémoire, règles, statistiques. |
-| `src/adapters`  | Un module par agent (Claude Code, OpenCode, Codex CLI…).      |
+| `src/adapters`  | Un module par agent (Claude Code, OpenClaw).                  |
 | `src/providers` | Un module par API de modèle, utilisé par le gateway.          |
+| `src/gateway`   | Le proxy self-host, ses comptes et ses quotas.                |
+| `src/dashboard` | Le dashboard Insight local.                                   |
+| `src/web`       | Téléchargement de pages web (SSRF, robots.txt, HTML en texte). |
+| `src/embeddings`| Recherche sémantique optionnelle via Ollama.                  |
 
-`src/core` n'importe jamais `adapters` ni `providers` : un test le vérifie.
+`src/core` n'importe jamais `adapters` ni `providers`, et seuls les quatre dossiers ci-dessus qui
+en ont besoin peuvent ouvrir une connexion réseau : des tests vérifient les deux. Détails dans
+[HOW-IT-WORKS.fr.md](HOW-IT-WORKS.fr.md).
 
 ## Développement
 
@@ -136,14 +223,16 @@ npm install
 npm run check   # lint (Biome) + typecheck (tsc) + tests (Vitest)
 npm run build   # compile dans dist/
 npm run format  # corrige le formatage
+npm run bench   # banc d'essai reproductible (BENCHMARKS.fr.md)
 ```
 
 La CI GitHub Actions se lance à la main : onglet Actions, workflow CI, « Run workflow ».
 
 ## Contribuer
 
-Lire d'abord [CLEAN-ROOM.md](CLEAN-ROOM.fr.md) : aucune ligne de code, de texte ou de test ne doit
-venir de context-mode.
+Lire d'abord [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) et [CLEAN-ROOM.fr.md](CLEAN-ROOM.fr.md) :
+aucune ligne de code, de texte ou de test ne doit venir de context-mode. Failles de sécurité :
+[SECURITY.fr.md](SECURITY.fr.md).
 
 ## Licence
 

@@ -10,15 +10,24 @@ and session tracking. No telemetry.
 
 ## MCP tools
 
-| Tool          | Role                                                                          |
-| ------------- | ----------------------------------------------------------------------------- |
-| `ctx_execute` | Runs a script (JS, TS, Python, shell, PowerShell). A large output is indexed. |
-| `ctx_index`   | Stores a text or a file in the local search database.                         |
-| `ctx_search`  | Finds the relevant passages (SQLite FTS5, words + trigrams, RRF fusion).      |
-| `ctx_stats`   | Shows how many bytes were kept out of the context.                            |
+| Tool                  | Role                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `ctx_execute`         | Runs a script (JS, TS, Python, shell, PowerShell). A large output is indexed.         |
+| `ctx_batch_execute`   | Runs up to 20 scripts (4 at a time), indexes the outputs, answers queries on them.    |
+| `ctx_index`           | Stores a text or a file in the local search database.                                 |
+| `ctx_fetch_and_index` | Downloads a web page, converts it to text and indexes it (cached, SSRF-protected).    |
+| `ctx_search`          | Finds the relevant passages (SQLite FTS5, words + trigrams, RRF fusion; optionally meaning). |
+| `ctx_stats`           | Shows how many bytes were kept out of the context.                                    |
+| `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
+| `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
 
-Warning: the sandbox is for now a simple subprocess (maximum delay, capped output, cleaned
-environment). It does not prevent access to files or the network.
+Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 930 KB log,
+a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
+line the agent was looking for is still in the answer.
+
+Warning: the sandbox is for now a simple subprocess (maximum delay, output capped at 1 MB,
+cleaned environment). It does not prevent access to files or the network. See
+[SECURITY.md](SECURITY.md).
 
 ## Try it with Claude Code
 
@@ -29,14 +38,51 @@ node dist/cli.js doctor               # checks that everything is in place
 node dist/cli.js uninstall            # removes everything
 ```
 
-`install` declares the MCP server (via `claude mcp add`) and adds a `PreToolUse` hook to
-`~/.claude/settings.json`. A copy of the original is kept in `settings.json.free-context.bak`.
+`install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
+`PostToolUse`, `UserPromptSubmit`, `SessionStart`) to `~/.claude/settings.json`; your other
+hooks are left alone. A copy of the original is kept in `settings.json.free-context.bak`.
 The hook blocks full reads of a file larger than 50 KB (Read tool, `cat`, `type`,
 `Get-Content`) and suggests the agent use `ctx_index` then `ctx_search` instead.
 
 Other hooks record the session (user requests, modified files, commands run). When Claude Code
 compacts its context, a short "Session Guide" is re-injected so it can resume without losing the
 thread. This log stays local and is erased after 7 days.
+
+## Project memory
+
+The `memory_*` tools keep short facts about a project between sessions: a decision, a build
+command, a known pitfall. A summary is injected at the start of each session.
+
+- `personal` notes stay on your machine (`memory.jsonl` in the data folder);
+- `team` notes go to `.free-context/memory.jsonl` in the project, to be committed and shared.
+
+Notes are limited to 1,000 characters, and a note that looks like a secret (API key, private
+key, password) is refused.
+
+## Other agents: OpenClaw
+
+[integrations/openclaw](integrations/openclaw/README.md) contains a plugin that forwards
+OpenClaw's hooks to `free-context hook --agent openclaw`: same Protect rules, same large-file
+guard, same session tracking. Not yet tested on a real OpenClaw.
+
+## Semantic search (optional)
+
+By default `ctx_search` matches words. With a local [Ollama](https://ollama.com), it can also
+match meaning (a search for "car" finds a passage about an "automobile"):
+
+```sh
+ollama pull nomic-embed-text
+FREE_CONTEXT_EMBEDDINGS=ollama node dist/cli.js serve
+```
+
+| Variable                       | Default                  |
+| ------------------------------ | ------------------------ |
+| `FREE_CONTEXT_EMBEDDINGS`      | `off` (or `ollama`)      |
+| `FREE_CONTEXT_OLLAMA_URL`      | `http://127.0.0.1:11434` |
+| `FREE_CONTEXT_EMBEDDING_MODEL` | `nomic-embed-text`       |
+
+Vectors are stored in the same SQLite file. If Ollama does not answer, the search falls back to
+words only and says so. Not yet tested with a real Ollama.
 
 ## Protect rules
 
@@ -84,7 +130,7 @@ With `"mode": "audit"`, nothing is blocked, but each targeted action is logged i
 ## Self-hosted gateway
 
 A local proxy between your agents and the model APIs: each request goes through middlewares
-(rules, memory, quotas: coming soon), is logged (model, tokens, estimated cost), and is sent on to
+(accounts, quotas, rate limit), is logged (model, tokens, estimated cost), and is sent on to
 the original API with your own key, which is never stored. Streaming is passed through as is.
 
 ```sh
@@ -111,6 +157,40 @@ million tokens). No prices are provided by default because they change often:
 }
 ```
 
+### Teams
+
+To share one gateway between several developers, create `gateway.json` in the data folder:
+
+```json
+{
+	"auth": "required",
+	"quota": { "monthlyRequests": 5000, "mode": "hard", "overage": 500 },
+	"requestsPerMinute": 60,
+	"retentionDays": 30
+}
+```
+
+```sh
+node dist/cli.js team add alice           # prints alice's token once (fc_...)
+node dist/cli.js team list
+node dist/cli.js team remove alice
+node dist/cli.js gateway --host 0.0.0.0   # refused while "auth" is "off"
+```
+
+Each developer sends their token in the `x-free-context-token` header; the gateway removes it
+before forwarding. Quota `soft` only warns, `hard` refuses beyond `monthlyRequests + overage`.
+The log is purged after `retentionDays`.
+
+## Insight dashboard
+
+```sh
+node dist/cli.js dashboard    # http://127.0.0.1:8788
+```
+
+A local page with the bytes saved per day and per tool, the gateway's requests, tokens and costs
+per day and per model, the indexed sources and the recent sessions. It loads nothing from the internet.
+To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
+
 Data is stored in `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux), or `~/Library/Application Support/free-context` (macOS). The variable
 `FREE_CONTEXT_DATA_DIR` changes this folder.
@@ -122,10 +202,15 @@ The core knows no agent and no model provider.
 | Folder          | Role                                                        |
 | --------------- | ----------------------------------------------------------- |
 | `src/core`      | Pure logic: sandbox, index, memory, rules, statistics.      |
-| `src/adapters`  | One module per agent (Claude Code, OpenCode, Codex CLI...). |
+| `src/adapters`  | One module per agent (Claude Code, OpenClaw).                |
 | `src/providers` | One module per model API, used by the gateway.              |
+| `src/gateway`   | The self-hosted proxy, its accounts and quotas.             |
+| `src/dashboard` | The local Insight dashboard.                                |
+| `src/web`       | Web page fetching (SSRF protection, robots.txt, HTML to text). |
+| `src/embeddings`| Optional semantic search through Ollama.                    |
 
-`src/core` never imports `adapters` or `providers`: a test checks this.
+`src/core` never imports `adapters` or `providers`, and only the four folders above that need
+it may open a network connection: tests check both. Details in [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 ## Development
 
@@ -136,13 +221,15 @@ npm install
 npm run check   # lint (Biome) + typecheck (tsc) + tests (Vitest)
 npm run build   # compiles into dist/
 npm run format  # fixes formatting
+npm run bench   # reproducible benchmark (BENCHMARKS.md)
 ```
 
 The GitHub Actions CI runs manually: Actions tab, CI workflow, "Run workflow".
 
 ## Contributing
 
-Read [CLEAN-ROOM.md](CLEAN-ROOM.md) first: no line of code, text or test may come from context-mode.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CLEAN-ROOM.md](CLEAN-ROOM.md) first: no line of
+code, text or test may come from context-mode. Security issues: [SECURITY.md](SECURITY.md).
 
 ## License
 

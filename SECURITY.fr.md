@@ -1,0 +1,36 @@
+🇬🇧 [English version](SECURITY.md)
+
+# Politique de sécurité
+
+## Signaler une faille
+
+Merci de ne pas ouvrir d'issue publique. Utilise plutôt le signalement privé de GitHub : onglet
+**Security** du dépôt, puis **Report a vulnerability**. Dis ce qui est touché, comment le
+reproduire et ce qu'un attaquant pourrait faire. Tu devrais avoir une réponse sous une semaine.
+
+## Ce que Free-Context protège, et ce qu'il ne protège pas
+
+**Le sandbox n'est pas une barrière de sécurité.** `ctx_execute` lance les scripts sous ton
+utilisateur, dans un sous-processus avec un délai maximal, une sortie plafonnée (1 Mo) et un
+environnement débarrassé des secrets (seule une liste de variables comme `PATH` est transmise). Il
+n'empêche pas un script de lire tes fichiers, d'écrire hors de son dossier ni d'utiliser le
+réseau. Considère ce que l'agent y lance exactement comme ce qu'il lance dans son propre shell.
+
+**Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
+courantes (`rm -rf ~`, un push forcé, la lecture d'un `.env`) avec des expressions régulières et
+des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande à
+l'exécution.
+
+**Ce qui est conçu pour résister aux attaques :**
+
+- `ctx_fetch_and_index` refuse les adresses privées, de bouclage, link-local et multicast, vérifie
+  chaque redirection, respecte `robots.txt` et limite le temps (20 s) et la taille (5 Mo). Faille
+  connue : une réponse DNS peut changer entre la vérification et la connexion (DNS rebinding).
+- Le gateway n'écoute au-delà de cette machine que si les comptes sont obligatoires. Les jetons
+  sont stockés sous forme d'empreinte SHA-256 et retirés avant la transmission de la requête. Les
+  clés d'API ne sont jamais stockées.
+- Le dashboard n'écoute au-delà de cette machine qu'avec un jeton, comparé en temps constant, et
+  envoie une Content Security Policy stricte.
+- Les notes de mémoire qui ressemblent à des secrets sont refusées.
+- Aucune télémétrie : un test échoue si du code hors des dossiers gateway, dashboard, téléchargement
+  web et recherche sémantique peut ouvrir une connexion réseau.
