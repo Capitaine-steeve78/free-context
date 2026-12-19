@@ -29,7 +29,7 @@ const HOOKS: { event: string; matcher?: string }[] = [
 	},
 	{ event: "UserPromptSubmit" },
 	{ event: "PostToolUse", matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit" },
-	{ event: "SessionStart", matcher: "compact" },
+	{ event: "SessionStart" }, // every start: project memory; after a compaction: Session Guide too
 ];
 
 interface HookEntry {

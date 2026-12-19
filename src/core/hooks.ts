@@ -6,6 +6,7 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
+import type { Memory } from "./memory.js";
 import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
 
@@ -15,6 +16,8 @@ export interface HookOptions {
 	/** Règles Protect (équipe, personnel, défaut). */
 	protect: ProtectConfig;
 	/** Appelé en mode audit pour chaque action qui aurait été bloquée ou soumise à confirmation. */
+	/** Project memory, summarised when a session starts. */
+	memory?: Memory;
 	onAudit?: (entry: {
 		rule: string;
 		level: string;
@@ -46,9 +49,12 @@ export function handleEvent(
 
 	switch (event.type) {
 		case "session_start": {
-			if (event.source !== "compact" || !log) return { type: "allow" };
-			const guide = buildSessionGuide(log.entries(event.sessionId));
-			return guide ? { type: "inject", text: guide } : { type: "allow" };
+			// Project memory on every start; the Session Guide only after a compaction.
+			const parts = [options.memory?.summary()];
+			if (event.source === "compact" && log)
+				parts.push(buildSessionGuide(log.entries(event.sessionId)));
+			const text = parts.filter((p) => p !== undefined).join("\n\n");
+			return text ? { type: "inject", text } : { type: "allow" };
 		}
 		case "pre_tool_use": {
 			// Les règles Protect passent d'abord : la sécurité prime sur l'économie de contexte.

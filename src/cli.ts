@@ -12,6 +12,7 @@ import {
 	type HookOptions,
 	handleEvent,
 } from "./core/hooks.js";
+import { Memory } from "./core/memory.js";
 import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
 import { Stats } from "./core/stats.js";
@@ -51,6 +52,8 @@ switch (command) {
 			stats: new Stats(),
 			store: new Store(join(dataDir, "index.sqlite")),
 			dataDir,
+			// Claude Code starts MCP servers in the project folder.
+			memory: new Memory(dataDir, process.cwd()),
 			protect: buildProtectConfig(
 				loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
 				loadProtectFile(join(dataDir, "protect.json")),
@@ -92,6 +95,7 @@ async function runHook(agentId: string | undefined): Promise<void> {
 		const { dataDir } = loadConfig();
 		const options: HookOptions = {
 			...DEFAULT_HOOK_OPTIONS,
+			memory: new Memory(dataDir, event.cwd),
 			// Règles d'équipe : versionnées dans le projet. Règles personnelles : dans le dossier de données.
 			protect: buildProtectConfig(
 				loadProtectFile(join(event.cwd, ".free-context", "protect.json")),

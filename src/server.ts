@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { MAX_NOTE_CHARS, type Memory } from "./core/memory.js";
 import {
 	buildProtectConfig,
 	findRule,
@@ -28,6 +29,8 @@ export interface Deps {
 	dataDir: string;
 	/** Règles Protect appliquées aux scripts shell de ctx_execute. Par défaut : les règles par défaut. */
 	protect?: ProtectConfig;
+	/** Project memory (memory_* tools). Without it, those tools are not offered. */
+	memory?: Memory;
 }
 
 function reply(text: string) {
@@ -217,6 +220,8 @@ export function createServer(
 		async () => reply(JSON.stringify(stats.summary(), null, 2)),
 	);
 
+	if (deps.memory) registerMemoryTools(server, deps.memory);
+
 	server.registerTool(
 		"ctx_doctor",
 		{
@@ -258,4 +263,79 @@ function protectRefusal(
 	return match.rule.action === "ask"
 		? `${reason}\nCette action demande une confirmation : lance-la avec ton outil shell habituel.`
 		: reason;
+}
+
+function registerMemoryTools(server: McpServer, memory: Memory): void {
+	const scope = z.enum(["personal", "team"]);
+	const format = (notes: { id: string; scope: string; text: string }[]) =>
+		notes.map((n) => `[${n.id} · ${n.scope}] ${n.text}`).join("\n");
+
+	server.registerTool(
+		"memory_save",
+		{
+			title: "Save a project note",
+			description:
+				"Remembers a short fact about this project for future sessions: a decision, a convention, a build command, a known pitfall. " +
+				"Scope `team` is stored in the project (.free-context/memory.jsonl) to be committed and shared; `personal` stays on this machine. " +
+				"Notes containing a secret are refused.",
+			inputSchema: z.object({
+				text: z.string().min(1).max(MAX_NOTE_CHARS),
+				scope: scope.default("personal"),
+			}),
+		},
+		async ({ text, scope }) => {
+			try {
+				const note = memory.save(text, scope);
+				return reply(`Saved (${note.scope}, id ${note.id}).`);
+			} catch (error) {
+				return failure(error instanceof Error ? error.message : String(error));
+			}
+		},
+	);
+
+	server.registerTool(
+		"memory_search",
+		{
+			title: "Search project notes",
+			description:
+				"Full-text search in this project's notes (team and personal).",
+			inputSchema: z.object({
+				query: z.string().min(1),
+				limit: z.number().int().min(1).max(20).default(5),
+			}),
+		},
+		async ({ query, limit }) => {
+			const notes = memory.search(query, limit);
+			return reply(
+				notes.length > 0 ? format(notes) : `No note matches "${query}".`,
+			);
+		},
+	);
+
+	server.registerTool(
+		"memory_list",
+		{
+			title: "List project notes",
+			description: "Lists this project's notes, newest first.",
+			inputSchema: z.object({ scope: scope.optional() }),
+		},
+		async ({ scope }) => {
+			const notes = memory.list(scope);
+			return reply(notes.length > 0 ? format(notes) : "No note yet.");
+		},
+	);
+
+	server.registerTool(
+		"memory_delete",
+		{
+			title: "Delete a project note",
+			description:
+				"Deletes a note by its id (shown by memory_list and memory_search).",
+			inputSchema: z.object({ id: z.string().min(1), scope }),
+		},
+		async ({ id, scope }) =>
+			memory.delete(id, scope)
+				? reply(`Note ${id} deleted.`)
+				: failure(`No ${scope} note with id ${id}.`),
+	);
 }
