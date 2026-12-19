@@ -7,7 +7,9 @@
 				"cwd": "/projet",
 				"hook_event_name": "PreToolUse",
 				"tool_name": "Bash",
-				"tool_input": { "command": "cat gros.log" },
+				"tool_input": {
+					"command": "cat gros.log"
+				},
 				"tool_use_id": "t1",
 				"permission_mode": "default"
 			},
@@ -16,7 +18,63 @@
 				"sessionId": "s1",
 				"cwd": "/projet",
 				"tool": "Bash",
-				"args": { "command": "cat gros.log" }
+				"args": {
+					"command": "cat gros.log"
+				},
+				"action": {
+					"kind": "shell",
+					"command": "cat gros.log"
+				}
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PreToolUse",
+				"tool_name": "Read",
+				"tool_input": {
+					"file_path": "/projet/a.log",
+					"limit": 100
+				}
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Read",
+				"args": {
+					"file_path": "/projet/a.log",
+					"limit": 100
+				},
+				"action": {
+					"kind": "read_file",
+					"path": "/projet/a.log",
+					"partial": true
+				}
+			}
+		},
+		{
+			"raw": {
+				"session_id": "s1",
+				"cwd": "/projet",
+				"hook_event_name": "PreToolUse",
+				"tool_name": "Grep",
+				"tool_input": {
+					"pattern": "x"
+				}
+			},
+			"event": {
+				"type": "pre_tool_use",
+				"sessionId": "s1",
+				"cwd": "/projet",
+				"tool": "Grep",
+				"args": {
+					"pattern": "x"
+				},
+				"action": {
+					"kind": "other"
+				}
 			}
 		},
 		{
@@ -25,16 +83,24 @@
 				"cwd": "/projet",
 				"hook_event_name": "PostToolUse",
 				"tool_name": "Read",
-				"tool_input": { "file_path": "a.txt" },
-				"tool_response": { "content": "abc" }
+				"tool_input": {
+					"file_path": "a.txt"
+				},
+				"tool_response": {
+					"content": "abc"
+				}
 			},
 			"event": {
 				"type": "post_tool_use",
 				"sessionId": "s1",
 				"cwd": "/projet",
 				"tool": "Read",
-				"args": { "file_path": "a.txt" },
-				"result": { "content": "abc" }
+				"args": {
+					"file_path": "a.txt"
+				},
+				"result": {
+					"content": "abc"
+				}
 			}
 		},
 		{
@@ -101,12 +167,22 @@
 				"hook_event_name": "Stop",
 				"stop_hook_active": false
 			},
-			"event": { "type": "stop", "sessionId": "s1", "cwd": "/projet" }
+			"event": {
+				"type": "stop",
+				"sessionId": "s1",
+				"cwd": "/projet"
+			}
 		}
 	],
 	"invalid": [
-		{ "session_id": "s1", "cwd": "/projet", "hook_event_name": "PreToolUse" },
-		{ "hook_event_name": "Inconnu" },
+		{
+			"session_id": "s1",
+			"cwd": "/projet",
+			"hook_event_name": "PreToolUse"
+		},
+		{
+			"hook_event_name": "Inconnu"
+		},
 		"pas un objet"
 	],
 	"decisions": [
@@ -116,9 +192,14 @@
 				"sessionId": "s1",
 				"cwd": "/projet",
 				"tool": "Bash",
-				"args": {}
+				"args": {},
+				"action": {
+					"kind": "other"
+				}
 			},
-			"decision": { "type": "allow" },
+			"decision": {
+				"type": "allow"
+			},
 			"output": null
 		},
 		{
@@ -127,9 +208,15 @@
 				"sessionId": "s1",
 				"cwd": "/projet",
 				"tool": "Bash",
-				"args": {}
+				"args": {},
+				"action": {
+					"kind": "other"
+				}
 			},
-			"decision": { "type": "deny", "message": "Utilise ctx_execute" },
+			"decision": {
+				"type": "deny",
+				"message": "Utilise ctx_execute"
+			},
 			"output": {
 				"hookSpecificOutput": {
 					"hookEventName": "PreToolUse",
@@ -145,7 +232,10 @@
 				"cwd": "/projet",
 				"source": "compact"
 			},
-			"decision": { "type": "inject", "text": "Session Guide" },
+			"decision": {
+				"type": "inject",
+				"text": "Session Guide"
+			},
 			"output": {
 				"hookSpecificOutput": {
 					"hookEventName": "SessionStart",
@@ -162,8 +252,14 @@
 				"args": {},
 				"result": null
 			},
-			"decision": { "type": "deny", "message": "Sortie trop grosse" },
-			"output": { "decision": "block", "reason": "Sortie trop grosse" }
+			"decision": {
+				"type": "deny",
+				"message": "Sortie trop grosse"
+			},
+			"output": {
+				"decision": "block",
+				"reason": "Sortie trop grosse"
+			}
 		}
 	]
 }

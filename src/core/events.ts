@@ -7,6 +7,16 @@ interface BaseEvent {
 	cwd: string;
 }
 
+/**
+ * Ce que fait un appel d'outil, dans un vocabulaire commun à tous les agents.
+ * Le core décide à partir de ça, sans connaître les noms d'outils propres à chaque agent.
+ */
+export type ToolAction =
+	| { kind: "shell"; command: string }
+	/** partial : l'agent ne lit qu'une partie du fichier (offset, limite…). */
+	| { kind: "read_file"; path: string; partial: boolean }
+	| { kind: "other" };
+
 export type Event =
 	| (BaseEvent & {
 			type: "session_start";
@@ -17,6 +27,7 @@ export type Event =
 			type: "pre_tool_use";
 			tool: string;
 			args: Record<string, unknown>;
+			action: ToolAction;
 	  })
 	| (BaseEvent & {
 			type: "post_tool_use";

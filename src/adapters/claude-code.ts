@@ -3,7 +3,7 @@
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
-import type { Decision, Event } from "../core/events.js";
+import type { Decision, Event, ToolAction } from "../core/events.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
 const base = { session_id: z.string(), cwd: z.string() };
@@ -59,6 +59,7 @@ function parseEvent(raw: unknown): Event {
 				type: "pre_tool_use",
 				tool: input.tool_name,
 				args: input.tool_input,
+				action: toolAction(input.tool_name, input.tool_input),
 			};
 		case "PostToolUse":
 			return {
@@ -73,6 +74,17 @@ function parseEvent(raw: unknown): Event {
 		case "Stop":
 			return { ...common, type: "stop" };
 	}
+}
+
+/** Traduit un appel d'outil Claude Code vers le vocabulaire commun du core. */
+function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
+	if (tool === "Bash" && typeof args.command === "string")
+		return { kind: "shell", command: args.command };
+	if (tool === "Read" && typeof args.file_path === "string") {
+		const partial = args.offset !== undefined || args.limit !== undefined;
+		return { kind: "read_file", path: args.file_path, partial };
+	}
+	return { kind: "other" };
 }
 
 /** Nom de l'événement tel que Claude Code l'attend dans hookSpecificOutput. */
