@@ -34,6 +34,8 @@ describe("architecture", () => {
 			if (file.startsWith(`gateway${sep}`)) continue;
 			// The dashboard (idea 11) is a local web server: it accepts connections but never opens any.
 			if (file.startsWith(`dashboard${sep}`)) continue;
+			// Web fetching (idea 5) only runs when the agent asks for a URL, behind SSRF protection.
+			if (file.startsWith(`web${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);

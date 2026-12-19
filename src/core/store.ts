@@ -145,6 +145,15 @@ export class Store {
 			.run(now);
 	}
 
+	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
+	hasSource(source: string): boolean {
+		this.purgeExpired();
+		return (
+			this.#db.prepare("SELECT 1 FROM sources WHERE label = ?").get(source) !==
+			undefined
+		);
+	}
+
 	close(): void {
 		this.#db.close();
 	}

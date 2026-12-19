@@ -1,0 +1,165 @@
+// Fetching a web page for indexing, with the protections a tool driven by an AI agent needs:
+// - SSRF: never reach private networks, this machine or cloud metadata endpoints;
+// - redirects followed by hand (at most 5), each one checked again;
+// - robots.txt respected, clear User-Agent, size and content-type limits.
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+
+// Generic name on purpose: no information about the user or their project leaves the machine.
+export const USER_AGENT = "Free-Context/0.0 (local documentation indexer)";
+const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+const TIMEOUT_MS = 20_000;
+const TEXT_TYPES = [
+	"text/html",
+	"text/plain",
+	"text/markdown",
+	"application/json",
+	"application/xhtml+xml",
+];
+
+/** Addresses an agent must never make us reach. */
+const BLOCKED = new BlockList();
+for (const [network, prefix] of [
+	["0.0.0.0", 8], // "this" network
+	["10.0.0.0", 8], // private
+	["100.64.0.0", 10], // carrier-grade NAT
+	["127.0.0.0", 8], // loopback
+	["169.254.0.0", 16], // link-local, including cloud metadata (169.254.169.254)
+	["172.16.0.0", 12], // private
+	["192.168.0.0", 16], // private
+	["224.0.0.0", 4], // multicast
+	["240.0.0.0", 4], // reserved
+] as const) {
+	BLOCKED.addSubnet(network, prefix, "ipv4");
+}
+for (const [network, prefix] of [
+	["::", 128], // unspecified
+	["::1", 128], // loopback
+	["fc00::", 7], // unique local (private)
+	["fe80::", 10], // link-local
+	["ff00::", 8], // multicast
+] as const) {
+	BLOCKED.addSubnet(network, prefix, "ipv6");
+}
+
+export function isBlockedAddress(address: string): boolean {
+	const family = isIP(address);
+	if (family === 0) return true;
+	// IPv4 written as IPv6 (::ffff:127.0.0.1) must be judged as IPv4.
+	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+	if (mapped) return BLOCKED.check(mapped, "ipv4");
+	return BLOCKED.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+/** Refuses URLs that are not http(s) or whose host resolves to a blocked address. */
+async function assertPublicUrl(url: URL): Promise<void> {
+	if (url.protocol !== "http:" && url.protocol !== "https:")
+		throw new Error(`Only http and https URLs are allowed (${url.protocol}).`);
+	if (url.username || url.password)
+		throw new Error("URLs with credentials are not allowed.");
+	const host = url.hostname.replace(/^\[|\]$/g, "");
+	const addresses = isIP(host)
+		? [host]
+		: (await lookup(host, { all: true })).map((a) => a.address);
+	// shortcut: the address is checked here and resolved again by fetch (DNS rebinding window).
+	// Pin the checked address with a custom connect lookup if this tool is exposed to untrusted users.
+	const blocked = addresses.find(isBlockedAddress);
+	if (blocked)
+		throw new Error(
+			`Refused: ${url.hostname} points to a private or local address (${blocked}).`,
+		);
+}
+
+/** robots.txt rules for every crawler ("*"): is this path allowed? Missing or unreadable robots.txt: allowed. */
+export function robotsAllows(robotsTxt: string, path: string): boolean {
+	let appliesToUs = false;
+	const disallowed: string[] = [];
+	const allowed: string[] = [];
+	for (const rawLine of robotsTxt.split(/\r?\n/)) {
+		const line = rawLine.replace(/#.*/, "").trim();
+		const [field = "", ...rest] = line.split(":");
+		const value = rest.join(":").trim();
+		const key = field.trim().toLowerCase();
+		if (key === "user-agent")
+			appliesToUs =
+				value === "*" ||
+				USER_AGENT.toLowerCase().startsWith(value.toLowerCase());
+		else if (appliesToUs && key === "disallow" && value) disallowed.push(value);
+		else if (appliesToUs && key === "allow" && value) allowed.push(value);
+	}
+	// The longest matching rule wins, as in the robots.txt standard (RFC 9309).
+	const longest = (rules: string[]) =>
+		Math.max(
+			-1,
+			...rules.filter((r) => path.startsWith(r)).map((r) => r.length),
+		);
+	return longest(allowed) >= longest(disallowed);
+}
+
+async function fetchChecked(url: URL): Promise<Response> {
+	await assertPublicUrl(url);
+	return fetch(url, {
+		redirect: "manual",
+		headers: { "user-agent": USER_AGENT, accept: TEXT_TYPES.join(", ") },
+		signal: AbortSignal.timeout(TIMEOUT_MS),
+	});
+}
+
+async function checkRobots(url: URL): Promise<void> {
+	try {
+		const response = await fetchChecked(new URL("/robots.txt", url.origin));
+		if (
+			response.ok &&
+			robotsAllows(await response.text(), url.pathname + url.search) === false
+		) {
+			throw new Error(`Refused by ${url.origin}/robots.txt.`);
+		}
+	} catch (error) {
+		if (error instanceof Error && error.message.startsWith("Refused by"))
+			throw error;
+		// robots.txt unreachable: treated as "no rules", like crawlers do.
+	}
+}
+
+export interface FetchedPage {
+	/** Final URL, after redirects. */
+	url: string;
+	contentType: string;
+	body: string;
+}
+
+export async function fetchPage(address: string): Promise<FetchedPage> {
+	let url = new URL(address);
+	await checkRobots(url);
+	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+		const response = await fetchChecked(url);
+		const location = response.headers.get("location");
+		if (response.status >= 300 && response.status < 400 && location) {
+			url = new URL(location, url);
+			continue;
+		}
+		if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}.`);
+		const contentType = response.headers.get("content-type") ?? "";
+		if (!TEXT_TYPES.some((type) => contentType.includes(type)))
+			throw new Error(`Not a text page (${contentType || "unknown type"}).`);
+		return {
+			url: url.toString(),
+			contentType,
+			body: await readLimited(response),
+		};
+	}
+	throw new Error(`Too many redirects (more than ${MAX_REDIRECTS}).`);
+}
+
+async function readLimited(response: Response): Promise<string> {
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for await (const chunk of response.body ?? []) {
+		size += chunk.length;
+		if (size > MAX_BYTES)
+			throw new Error(`Page too large (over ${MAX_BYTES / 1024 / 1024} MB).`);
+		chunks.push(chunk);
+	}
+	return Buffer.concat(chunks).toString("utf8");
+}

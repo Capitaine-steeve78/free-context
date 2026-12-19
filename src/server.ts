@@ -12,6 +12,8 @@ import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { type FetchedPage, fetchPage } from "./web/fetch.js";
+import { extractTitle, htmlToText } from "./web/html.js";
 
 export const VERSION = "0.0.0";
 
@@ -31,6 +33,8 @@ export interface Deps {
 	protect?: ProtectConfig;
 	/** Project memory (memory_* tools). Without it, those tools are not offered. */
 	memory?: Memory;
+	/** Downloads a web page for ctx_fetch_and_index. Default: the real, SSRF-protected fetcher (tests replace it). */
+	fetchPage?: (url: string) => Promise<FetchedPage>;
 }
 
 function reply(text: string) {
@@ -168,6 +172,62 @@ export function createServer(
 			stats.record(
 				"ctx_index",
 				Buffer.byteLength(text),
+				Buffer.byteLength(answer),
+			);
+			return reply(answer);
+		},
+	);
+
+	server.registerTool(
+		"ctx_fetch_and_index",
+		{
+			title: "Fetch and index a web page",
+			description:
+				"Downloads a web page (documentation, changelog…), converts it to text and indexes it without returning it. " +
+				"Returns a short outline; then use ctx_search to read only the relevant passages. " +
+				"Pages are cached: fetching the same URL again within its lifetime does nothing.",
+			inputSchema: z.object({
+				url: z.string().url(),
+				ttl_hours: z
+					.number()
+					.positive()
+					.default(24)
+					.describe("How long the page stays indexed."),
+				force: z
+					.boolean()
+					.default(false)
+					.describe("Fetch again even if the page is cached."),
+			}),
+		},
+		async ({ url, ttl_hours, force }) => {
+			if (!force && store.hasSource(url))
+				return reply(`Already indexed: ${url}. Search it with ctx_search.`);
+			let page: FetchedPage;
+			try {
+				page = await (deps.fetchPage ?? fetchPage)(url);
+			} catch (error) {
+				return failure(
+					`Could not fetch ${url}: ${error instanceof Error ? error.message : error}`,
+				);
+			}
+			const isHtml = page.contentType.includes("html");
+			const text = isHtml ? htmlToText(page.body) : page.body;
+			const title = (isHtml ? extractTitle(page.body) : undefined) ?? url;
+			// The source is the requested URL, so the cache check above finds it next time.
+			const { chunks } = store.index(url, `# ${title}\n\n${text}`, {
+				ttlMs: ttl_hours * 3_600_000,
+			});
+			const headings = [...text.matchAll(/^#{1,3} (.+)$/gm)]
+				.slice(0, 8)
+				.map((m) => `- ${m[1]}`);
+			const answer = [
+				`Indexed "${title}" (${chunks} chunks) from ${page.url}.`,
+				...(headings.length > 0 ? ["Outline:", ...headings] : []),
+				"Search it with ctx_search.",
+			].join("\n");
+			stats.record(
+				"ctx_fetch_and_index",
+				Buffer.byteLength(page.body),
 				Buffer.byteLength(answer),
 			);
 			return reply(answer);
