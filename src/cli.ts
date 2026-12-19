@@ -1,10 +1,13 @@
 #!/usr/bin/env node
+import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { getAdapter } from "./adapters/index.js";
+import { loadConfig } from "./core/config.js";
 import { handleEvent } from "./core/hooks.js";
 import { Stats } from "./core/stats.js";
+import { Store } from "./core/store.js";
 import { createServer } from "./server.js";
 
 const USAGE = `Usage :
@@ -19,7 +22,11 @@ const command = positionals[0] ?? "serve";
 
 switch (command) {
 	case "serve": {
-		const deps = { stats: new Stats() };
+		const { dataDir } = loadConfig();
+		const deps = {
+			stats: new Stats(),
+			store: new Store(join(dataDir, "index.sqlite")),
+		};
 		serveStdio(() => createServer(deps));
 		break;
 	}
