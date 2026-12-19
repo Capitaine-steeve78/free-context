@@ -79,7 +79,7 @@ describe("priorities and modes", () => {
 		expect(
 			findRule(shell("git push -f"), cwd, buildProtectConfig(team, undefined))
 				?.level,
-		).toBe("équipe");
+		).toBe("team");
 	});
 
 	it("a personal rule is added to the default rules", () => {

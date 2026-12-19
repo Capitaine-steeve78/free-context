@@ -33,7 +33,7 @@ export const protectFileSchema = z.object({
 
 export type ProtectRule = z.infer<typeof ruleSchema>;
 export type ProtectFile = z.infer<typeof protectFileSchema>;
-export type ProtectLevel = "équipe" | "personnel" | "défaut";
+export type ProtectLevel = "team" | "personal" | "default";
 
 export interface ProtectConfig {
 	mode: "enforce" | "audit";
@@ -109,9 +109,9 @@ export function buildProtectConfig(
 	return {
 		mode: audit ? "audit" : "enforce",
 		levels: [
-			{ level: "équipe", rules: team?.rules ?? [] },
-			{ level: "personnel", rules: personal?.rules ?? [] },
-			{ level: "défaut", rules: DEFAULT_RULES },
+			{ level: "team", rules: team?.rules ?? [] },
+			{ level: "personal", rules: personal?.rules ?? [] },
+			{ level: "default", rules: DEFAULT_RULES },
 		],
 	};
 }
