@@ -10,6 +10,7 @@
 	},
 	"files": [
 		"dist",
+		"assets",
 		"integrations",
 		"NOTICE.md",
 		"NOTICE.fr.md",

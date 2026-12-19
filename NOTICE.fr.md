@@ -7,6 +7,11 @@ Copyright 2026 Capitaine-steeve78 et les contributeurs de Free-Context.
 
 Ce logiciel est distribué sous la licence Apache, version 2.0 (voir `LICENSE`).
 
+## Police incluse
+
+Le dashboard utilise la police JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors,
+sous licence SIL Open Font License 1.1 (voir `assets/JetBrains-Mono-OFL.txt`).
+
 ## Projet indépendant
 
 Free-Context est un projet indépendant, écrit de zéro. Il n'est ni affilié, ni approuvé,

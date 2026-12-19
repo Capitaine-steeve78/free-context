@@ -7,6 +7,11 @@ Copyright 2026 Capitaine-steeve78 and the Free-Context contributors.
 
 This software is distributed under the Apache License, version 2.0 (see `LICENSE`).
 
+## Bundled font
+
+The dashboard uses the JetBrains Mono font, Copyright 2020 The JetBrains Mono Project Authors,
+under the SIL Open Font License 1.1 (see `assets/JetBrains-Mono-OFL.txt`).
+
 ## Independent project
 
 Free-Context is an independent project, written from scratch. It is not affiliated with,

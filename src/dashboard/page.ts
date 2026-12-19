@@ -5,33 +5,68 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
 <meta name="write-key" content="{{WRITE_KEY}}">
 <title>Free-Context Insight</title>
 <style>
-	:root { color-scheme: light dark; --accent: #2f6fdf; --muted: #888; font-family: system-ui, sans-serif; }
-	body { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
-	h1 { margin-bottom: 0; }
-	.subtitle { color: var(--muted); margin-top: .25rem; }
-	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
-	.card { border: 1px solid #8884; border-radius: 8px; padding: 1rem; }
-	.card .value { font-size: 1.6rem; font-weight: 600; }
-	.card .label { color: var(--muted); font-size: .9rem; }
-	table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; font-size: .95rem; }
-	th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #8883; }
+	/* JetBrains Mono (SIL OFL 1.1, assets/JetBrains-Mono-OFL.txt), inlined at start: no request leaves the page. */
+	@font-face { font-family: "JetBrains Mono"; src: url(data:font/woff2;base64,{{FONT}}) format("woff2"); font-weight: 100 800; font-display: swap; }
+	:root {
+		color-scheme: dark;
+		--bg: #000000; --text: #d6d6d6; --bright: #ffffff; --dim: #7c7c7c; --line: #222222;
+		--accent: #e3b341; --ok: #7bc47f; --error: #f0706a;
+		font: 14px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
+	}
+	body { background: var(--bg); color: var(--text); max-width: 1040px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+	::selection { background: var(--accent); color: #000; }
+	a, code { color: var(--bright); }
+	h1 { font-size: 1rem; font-weight: 700; color: var(--bright); margin: 0; }
+	h1::before { content: "$ "; color: var(--accent); }
+	.subtitle { color: var(--dim); margin: .2rem 0 0; }
+	h2 { font-size: .78rem; font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 2.5rem 0 .6rem; }
+	h2::before { content: "# "; color: var(--accent); }
+
+	nav { display: flex; gap: 1.5rem; margin: 1.8rem 0 0; border-bottom: 1px solid var(--line); }
+	nav button { border: 0; border-bottom: 2px solid transparent; padding: .5rem 0; margin-bottom: -1px; color: var(--dim); }
+	nav button:hover { color: var(--text); background: none; }
+	nav button.active { color: var(--bright); border-bottom-color: var(--accent); }
+
+	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 2rem 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+	.card { padding: 1rem 1.2rem 1rem 0; }
+	.card + .card { border-left: 1px solid var(--line); padding-left: 1.2rem; }
+	.card .value { font-size: 1.6rem; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
+	.card .label { color: var(--dim); font-size: .8rem; }
+
+	table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+	th { font-weight: 500; color: var(--dim); text-align: left; padding: .35rem .8rem .35rem 0; border-bottom: 1px solid var(--line); }
+	td { padding: .35rem .8rem .35rem 0; border-bottom: 1px solid #111; vertical-align: top; overflow-wrap: anywhere; }
+	tbody tr:hover td { background: #0c0c0c; }
 	td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-	.bar { height: .6rem; background: var(--accent); border-radius: 3px; min-width: 2px; }
-	.empty { color: var(--muted); font-style: italic; }
-	nav { display: flex; gap: .5rem; margin: 1rem 0; }
-	nav button.active { background: var(--accent); color: white; }
-	button { font: inherit; padding: .3rem .8rem; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-	button.danger { color: #d33; }
-	input, textarea { font: inherit; padding: .3rem .5rem; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; }
-	textarea { width: 100%; min-height: 12rem; font-family: ui-monospace, monospace; font-size: .85rem; box-sizing: border-box; }
-	.status { margin: .5rem 0; white-space: pre-wrap; position: sticky; top: 0; background: Canvas; }
-	.status.error { color: #d33; }
-	.status.ok { color: #2a2; }
-	.hint { color: var(--muted); font-size: .9rem; }
-	code.secret { user-select: all; padding: .2rem .4rem; border: 1px dashed var(--accent); }
+	td:has(> .bar) { width: 40%; }
+	.bar { height: .5rem; background: var(--accent); min-width: 2px; margin-top: .45rem; }
+	.empty, .hint { color: var(--dim); }
+	.empty::before { content: "-- "; }
+
+	button { font: inherit; color: var(--text); background: none; border: 1px solid #3a3a3a; padding: .2rem .8rem; cursor: pointer; }
+	button:hover { border-color: var(--text); color: var(--bright); }
+	button.danger { color: var(--error); border-color: transparent; padding: .2rem .4rem; }
+	button.danger:hover { border-color: var(--error); }
+	:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+	input, textarea { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
+	input:focus, textarea:focus { border-color: var(--accent); outline: none; }
+	input[type="checkbox"] { accent-color: var(--accent); }
+	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .82rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
+	details { margin: .8rem 0; color: var(--dim); }
+	summary { cursor: pointer; }
+	pre { font: inherit; font-size: .8rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
+
+	.status { position: sticky; top: 0; z-index: 1; background: var(--bg); white-space: pre-wrap; margin: 0; padding: .4rem 0; }
+	.status:empty { padding: 0; }
+	.status.ok { color: var(--ok); }
+	.status.error { color: var(--error); }
+	.status:not(:empty)::before { content: "> "; }
+	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
 </style>
 </head>
 <body>

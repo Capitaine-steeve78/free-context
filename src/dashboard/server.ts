@@ -82,6 +82,9 @@ class HttpError extends Error {
 	}
 }
 
+/** Same relative path from src/dashboard (tests) and dist/dashboard (installed). */
+const FONT_FILE = new URL("../../assets/jetbrains-mono.woff2", import.meta.url);
+
 export function isLoopback(host: string): boolean {
 	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
@@ -89,7 +92,10 @@ export function isLoopback(host: string): boolean {
 export function createDashboard(options: DashboardOptions): Server {
 	// New at each start: only the page served by this process knows it.
 	const writeKey = randomBytes(24).toString("base64url");
-	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey);
+	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey).replace(
+		"{{FONT}}",
+		readFileSync(FONT_FILE).toString("base64"),
+	);
 
 	return createServer((req, res) => {
 		handle(req, res, options, writeKey, page).catch((error: unknown) => {
@@ -137,7 +143,7 @@ async function handle(
 				"content-type": "text/html; charset=utf-8",
 				// The page loads nothing from outside, so it can forbid it outright.
 				"content-security-policy":
-					"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+					"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'",
 				"referrer-policy": "no-referrer",
 			})
 			.end(page);
