@@ -17,6 +17,11 @@ import { extractTitle, htmlToText } from "./web/html.js";
 
 export const VERSION = "0.0.0";
 
+/** Most commands accepted in one ctx_batch_execute call. */
+const MAX_BATCH_COMMANDS = 20;
+/** Commands of a batch running at the same time (keeps the machine responsive). */
+const BATCH_CONCURRENCY = 4;
+
 /** Output smaller than this is returned as-is into the context; beyond that, it is indexed. */
 const INLINE_LIMIT_BYTES = 4000;
 /** Size of the preview returned when the output is indexed. */
@@ -122,6 +127,120 @@ export function createServer(
 			}
 			stats.record("ctx_execute", outputBytes, Buffer.byteLength(answer));
 			return result.exitCode === 0 ? reply(answer) : failure(answer);
+		},
+	);
+
+	server.registerTool(
+		"ctx_batch_execute",
+		{
+			title: "Run several commands, then search their outputs",
+			description:
+				"Runs several scripts in parallel (at most 4 at a time), indexes every output, then runs your search queries " +
+				"on those outputs. Returns one summary line per command and the best passages per query, in a single call. " +
+				"Use it instead of many ctx_execute calls when you explore (logs, git history, test runs…).",
+			inputSchema: z.object({
+				commands: z
+					.array(
+						z.object({
+							label: z
+								.string()
+								.min(1)
+								.describe("Short name for this command, e.g. 'git-log'."),
+							language: z.enum(LANGUAGES),
+							code: z.string().min(1),
+						}),
+					)
+					.min(1)
+					.max(MAX_BATCH_COMMANDS),
+				queries: z
+					.array(z.string().min(1))
+					.max(10)
+					.default([])
+					.describe("What to look for in the outputs."),
+				cwd: z
+					.string()
+					.optional()
+					.describe(
+						"Working directory for every command. Default: a temporary directory each.",
+					),
+				timeout_seconds: z
+					.number()
+					.positive()
+					.max(600)
+					.default(30)
+					.describe("Per command."),
+			}),
+		},
+		async ({ commands, queries, cwd, timeout_seconds }) => {
+			const protect = deps.protect ?? buildProtectConfig(undefined, undefined);
+			// One prefix per batch, so the queries only look at this batch's outputs.
+			const batch = `batch-${new Date().toISOString()}`;
+
+			const summaries = await mapWithConcurrency(
+				commands,
+				BATCH_CONCURRENCY,
+				async ({ label, language, code }) => {
+					if (language === "shell" || language === "powershell") {
+						const refusal = protectRefusal(code, cwd ?? process.cwd(), protect);
+						if (refusal)
+							return { line: `- ${label}: refused. ${refusal}`, rawBytes: 0 };
+					}
+					try {
+						const result = await execute({
+							language,
+							code,
+							timeoutMs: timeout_seconds * 1000,
+							...(cwd === undefined ? {} : { cwd }),
+						});
+						const output = formatOutput(result);
+						const { chunks } = store.index(`${batch}:${label}`, output, {
+							ttlMs: EXEC_OUTPUT_TTL_MS,
+						});
+						const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
+							0,
+							120,
+						);
+						const status = result.timedOut
+							? "timed out"
+							: `exit ${result.exitCode}`;
+						return {
+							line: `- ${label}: ${status}, ${Buffer.byteLength(output)} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
+							rawBytes: Buffer.byteLength(output),
+						};
+					} catch (error) {
+						return {
+							line: `- ${label}: could not run (${error instanceof Error ? error.message : error})`,
+							rawBytes: 0,
+						};
+					}
+				},
+			);
+
+			const sections = ["Commands:", ...summaries.map((s) => s.line)];
+			for (const query of queries) {
+				const passages = store
+					.search(query, 20)
+					.filter((r) => r.source.startsWith(`${batch}:`))
+					.slice(0, 3);
+				sections.push(
+					"",
+					`Query "${query}":`,
+					passages.length > 0
+						? passages
+								.map((p) => `[${p.source.slice(batch.length + 1)}]\n${p.body}`)
+								.join("\n---\n")
+						: "no match.",
+				);
+			}
+			sections.push(
+				"",
+				`All outputs are indexed under "${batch}:<label>": use ctx_search for more.`,
+			);
+
+			const answer = sections.join("\n");
+			const rawBytes = summaries.reduce((sum, s) => sum + s.rawBytes, 0);
+			stats.record("ctx_batch_execute", rawBytes, Buffer.byteLength(answer));
+			return reply(answer);
 		},
 	);
 
@@ -396,4 +515,24 @@ function registerMemoryTools(server: McpServer, memory: Memory): void {
 				? reply(`Note ${id} deleted.`)
 				: failure(`No ${scope} note with id ${id}.`),
 	);
+}
+
+/** Like Promise.all over items.map(work), but with at most `limit` tasks running at once. Keeps the order. */
+async function mapWithConcurrency<T, R>(
+	items: readonly T[],
+	limit: number,
+	work: (item: T) => Promise<R>,
+): Promise<R[]> {
+	const results: R[] = new Array(items.length);
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const index = next++;
+			results[index] = await work(items[index] as T);
+		}
+	};
+	await Promise.all(
+		Array.from({ length: Math.min(limit, items.length) }, worker),
+	);
+	return results;
 }
