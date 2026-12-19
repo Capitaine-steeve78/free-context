@@ -31,17 +31,30 @@ Attention : le sandbox est pour l'instant un simple sous-processus (délai maxim
 
 ## Installation
 
-Prérequis : Node.js 24 ou plus récent, et un accès git à ce dépôt. Aucun registre npm n'est
-utilisé : npm compile Free-Context directement depuis GitHub.
+Prérequis : Node.js 24 ou plus récent. Aucun registre npm n'est utilisé.
 
 ```sh
-npm install -g github:Capitaine-steeve78/free-context && free-context install
+# Linux, macOS
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh
 ```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
+```
+
+Le script prend l'archive compilée de la dernière release GitHub ; s'il n'y en a pas, il compile
+le code de la dernière release, ou de la branche `main` s'il n'y a aucune release. Il installe
+ensuite la commande `free-context` et lance `free-context install`.
+
+Tant que le dépôt est privé, les commandes ci-dessus ne peuvent pas télécharger le script : clone
+le dépôt et lance `sh install.sh` ou `.\install.ps1` depuis celui-ci. Le script télécharge alors
+avec tes identifiants git, ou avec un jeton dans `GITHUB_TOKEN`.
 
 `free-context install` trouve les agents présents sur ta machine (Claude Code aujourd'hui) et y
 branche Free-Context, pour tous tes projets (`--scope project` : seulement le dossier courant).
 Redémarre ensuite l'agent. `free-context doctor` vérifie que tout est en place,
-`free-context uninstall` retire tout, et relancer la première commande fait la mise à jour.
+`free-context uninstall` retire tout, et relancer le script fait la mise à jour.
 
 Pour Claude Code, `install` déclare le serveur MCP (via `claude mcp add`) et ajoute des hooks (`PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `SessionStart`) dans `~/.claude/settings.json` ; tes autres
@@ -105,7 +118,8 @@ Exécuter du code demande tes fichiers, donc ça ne part jamais sur le serveur. 
 seule commande lance le serveur partagé (port 8789), le gateway (8787) et le dashboard (8788) :
 
 ```sh
-npm install -g github:Capitaine-steeve78/free-context && free-context server --host 0.0.0.0
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
+free-context server --host 0.0.0.0
 ```
 
 Au premier démarrage, elle crée un compte `admin` et affiche son jeton ; ajoute un compte par

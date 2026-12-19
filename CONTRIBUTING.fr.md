@@ -35,6 +35,12 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 2. Ajoute de vrais exemples de hooks, tirés de la doc publique de l'agent, dans `test/fixtures/<agent>.json`.
 3. Déclare-le dans `src/adapters/index.ts` ; `test/adapter-contract.ts` le vérifie alors.
 
+## Publier une release
+
+Les scripts d'installation cherchent un fichier `free-context.tgz` sur la dernière release
+GitHub. Pour le créer : `npm pack`, renomme le fichier en `free-context.tgz` et attache-le à la
+release. Sans lui, les scripts compilent le code de la release.
+
 ## Pull requests
 
 Un sujet par pull request, avec ce qui change et comment tu l'as vérifié. La CI se lance à la

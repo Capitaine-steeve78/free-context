@@ -70,7 +70,6 @@ export function createServer(
 		dataDir: tmpdir(),
 	},
 ): McpServer {
-	const { stats, store } = deps;
 	const server = new McpServer({ name: "free-context", version: VERSION });
 
 	if (!deps.shared) registerExecutionTools(server, deps);

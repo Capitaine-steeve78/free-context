@@ -35,6 +35,12 @@ npm run bench   # if you touch search, chunking or the tools' output
 2. Add real hook payloads, taken from the agent's public docs, in `test/fixtures/<agent>.json`.
 3. Register it in `src/adapters/index.ts`; `test/adapter-contract.ts` then checks it.
 
+## Publishing a release
+
+The install scripts look for an asset named `free-context.tgz` on the latest GitHub release.
+To make one: `npm pack`, rename the file to `free-context.tgz`, and attach it to the release.
+Without it, the scripts build from the release's source.
+
 ## Pull requests
 
 One topic per pull request, with what changed and how you checked it. The CI runs by hand

@@ -1,0 +1,87 @@
+# Free-Context installer for Windows (PowerShell 5.1 or 7).
+#
+#   irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
+#   & ([scriptblock]::Create((irm .../install.ps1))) -Server     # a team server: no agent setup
+#
+# Where the code comes from, first that works:
+#   1. the prebuilt archive (free-context.tgz) of the latest GitHub release;
+#   2. the source of the latest release, or of the main branch if there is no release;
+#   3. git clone, which uses your own git credentials (useful for a private repository).
+# Set $env:GITHUB_TOKEN to download from a private repository without git.
+param([switch]$Server)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads very slow
+
+$Repo = 'Capitaine-steeve78/free-context'
+
+# throw, not exit: with "irm | iex", exit would close the PowerShell window.
+function Fail($message) { throw "Free-Context install failed: $message" }
+function Step($message) { Write-Host "==> $message" }
+
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js 24 or newer is required: https://nodejs.org' }
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Fail 'npm is required (it comes with Node.js).' }
+$nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
+if ($nodeMajor -lt 24) { Fail "Node.js 24 or newer is required (found $(node -v))." }
+
+$headers = @{ 'User-Agent' = 'free-context-installer' }
+if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
+
+# Downloads to a file; returns $false on any HTTP error instead of stopping.
+function Fetch($url, $file) {
+    try { Invoke-WebRequest -Uri $url -Headers $headers -OutFile $file -UseBasicParsing; return $true }
+    catch { return $false }
+}
+
+$work = Join-Path ([IO.Path]::GetTempPath()) "free-context-install-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory $work | Out-Null
+try {
+    Step 'Looking for the latest release'
+    $package = Join-Path $work 'free-context.tgz'
+    if (Fetch "https://github.com/$Repo/releases/latest/download/free-context.tgz" $package) {
+        Step 'Using the prebuilt archive of the latest release'
+    } else {
+        # The tag of the latest release, or main when there is none.
+        $ref = 'main'
+        try { $ref = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers).tag_name } catch {}
+        Step "No prebuilt archive: building from source ($ref)"
+        $src = Join-Path $work 'src'
+        New-Item -ItemType Directory $src | Out-Null
+        $archive = Join-Path $work 'source.tgz'
+        if (Fetch "https://api.github.com/repos/$Repo/tarball/$ref" $archive) {
+            tar -xzf $archive -C $src --strip-components=1
+            if ($LASTEXITCODE -ne 0) { Fail 'could not extract the source archive.' }
+        } else {
+            $cloned = $false
+            if (Get-Command git -ErrorAction SilentlyContinue) {
+                git clone --quiet --depth 1 --branch $ref "https://github.com/$Repo.git" $src 2>$null
+                $cloned = $LASTEXITCODE -eq 0
+            }
+            if (-not $cloned) {
+                Fail ("cannot download $Repo. If the repository is private, either set `$env:GITHUB_TOKEN " +
+                    "(a token that can read it) or make sure 'git clone https://github.com/$Repo.git' works.")
+            }
+        }
+        Step 'Building'
+        Push-Location $src
+        try {
+            npm install --silent --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { Fail 'the build failed (see the messages above).' }
+            npm pack --silent --pack-destination $work | Out-Null
+            if ($LASTEXITCODE -ne 0) { Fail 'packing failed (see the messages above).' }
+        } finally { Pop-Location }
+        $package = (Get-ChildItem $work -Filter 'free-context-*.tgz' | Select-Object -First 1).FullName
+    }
+
+    Step 'Installing the free-context command'
+    npm install -g --silent --no-audit --no-fund $package
+    if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
+
+    if ($Server) {
+        Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
+    } else {
+        Step 'Plugging Free-Context into your agents'
+        free-context install
+    }
+} finally {
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+}

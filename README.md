@@ -31,17 +31,30 @@ per stream, keeping its beginning and end, cleaned environment). It does not pre
 
 ## Install
 
-Prerequisites: Node.js 24 or newer, and git access to this repository. No npm registry is
-involved: npm builds Free-Context straight from GitHub.
+Prerequisite: Node.js 24 or newer. No npm registry is involved.
 
 ```sh
-npm install -g github:Capitaine-steeve78/free-context && free-context install
+# Linux, macOS
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh
 ```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
+```
+
+The script takes the prebuilt archive of the latest GitHub release; if there is none, it builds
+the latest release's source, or the `main` branch when there is no release at all. It then
+installs the `free-context` command and runs `free-context install`.
+
+While the repository is private, the one-liners above cannot download the script: clone the
+repository and run `sh install.sh` or `.\install.ps1` from it. The script then downloads with
+your git credentials, or with a token in `GITHUB_TOKEN`.
 
 `free-context install` finds the agents on your machine (Claude Code today) and plugs
 Free-Context into each one, for all your projects (`--scope project`: only the current folder).
 Then restart the agent. `free-context doctor` checks that everything is in place,
-`free-context uninstall` removes everything, and running the first command again updates it.
+`free-context uninstall` removes everything, and running the script again updates it.
 
 For Claude Code, `install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `SessionStart`) to `~/.claude/settings.json`; your other
@@ -104,7 +117,8 @@ Running code needs your files, so it never moves to the server. On the server, o
 starts the shared server (port 8789), the gateway (8787) and the dashboard (8788):
 
 ```sh
-npm install -g github:Capitaine-steeve78/free-context && free-context server --host 0.0.0.0
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
+free-context server --host 0.0.0.0
 ```
 
 On its first start it creates an `admin` account and prints its token; add one account per

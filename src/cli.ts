@@ -187,7 +187,7 @@ async function runInstall(
 	if (command === "install" && /[\\/]_npx[\\/]/.test(cliPath)) {
 		console.error(
 			"Install Free-Context for good first, then run the install from it:\n" +
-				"  npm install -g github:Capitaine-steeve78/free-context\n  free-context install",
+				"  see https://github.com/Capitaine-steeve78/free-context#install",
 		);
 		process.exit(2);
 	}
