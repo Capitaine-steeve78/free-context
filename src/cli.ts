@@ -30,9 +30,12 @@ import {
 } from "./gateway/team.js";
 import { providers } from "./providers/index.js";
 import { createServer } from "./server.js";
+import { createSharedServer, MCP_PATH } from "./shared/http.js";
 
 const USAGE = `Usage :
   free-context [serve]                 runs the MCP server on stdin/stdout
+  free-context serve --http [--host 127.0.0.1] [--port 8789]
+                                       runs the shared team server (MCP over HTTP, team tokens)
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
   free-context doctor                  checks the installation
   free-context install [--agent <id>] [--scope user|project]
@@ -55,12 +58,17 @@ const { positionals, values } = parseArgs({
 		port: { type: "string" },
 		token: { type: "string" },
 		admin: { type: "boolean", default: false },
+		http: { type: "boolean", default: false },
 	},
 });
 const command = positionals[0] ?? "serve";
 
 switch (command) {
 	case "serve": {
+		if (values.http) {
+			runSharedServer(values.host, Number(values.port ?? 8789));
+			break;
+		}
 		const { dataDir } = loadConfig();
 		const deps = {
 			stats: new Stats(join(dataDir, "stats.sqlite")),
@@ -279,4 +287,31 @@ function runTeam(
 	} finally {
 		users.close();
 	}
+}
+
+/** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
+function runSharedServer(host: string, port: number): void {
+	const { dataDir } = loadConfig();
+	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	const server = createSharedServer(
+		{
+			stats: new Stats(join(dataDir, "shared-stats.sqlite")),
+			// Separate from index.sqlite: a developer's local outputs never mix with the team's index.
+			store: new Store(join(dataDir, "shared-index.sqlite")),
+			dataDir,
+			memory: new Memory(dataDir, join(dataDir, "shared")),
+			embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
+			shared: true,
+		},
+		users,
+	);
+	server.listen(port, host, () => {
+		console.error(
+			`Free-Context shared server on http://${host}:${port}${MCP_PATH}`,
+		);
+		if (users.list().length === 0)
+			console.error(
+				"No team account yet: create one with `free-context team add <name>`.",
+			);
+	});
 }

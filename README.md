@@ -85,6 +85,34 @@ The same settings can be saved in `embeddings.json` in the data folder (from the
 the variables win when both are set. Vectors are stored in the same SQLite file. If Ollama does not answer, the search falls back to
 words only and says so. Not yet tested with a real Ollama.
 
+## Shared team server (optional)
+
+By default everything runs on your machine and nothing else is needed. A team can also put
+the shared part on one server:
+
+| Stays on each developer's machine          | Can go on the shared server                          |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `free-context serve` (stdio): `ctx_execute`, `ctx_batch_execute`, personal memory | `free-context serve --http`: index, `ctx_search`, `ctx_fetch_and_index`, team memory |
+| Hooks and Protect rules (they act on local tools) | `free-context gateway` and `free-context dashboard` |
+
+Running code needs your files, so it never moves to the server. On the server:
+
+```sh
+node dist/cli.js team add alice              # one token per developer, shown once
+node dist/cli.js serve --http --host 0.0.0.0 # http://<server>:8789/mcp
+```
+
+On each developer's machine, keep the local install and add the shared server next to it:
+
+```sh
+claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."
+```
+
+Every request needs a team token, even from the server itself. The shared server has its own
+index (`shared-index.sqlite`) and its team notes are in `shared/.free-context/memory.jsonl` in
+its data folder. Put it behind HTTPS (a reverse proxy) when it leaves your local network: the
+token travels in a header.
+
 ## Protect rules
 
 Before each shell command, read, or file write by the agent, Free-Context checks rules that
@@ -218,9 +246,10 @@ The core knows no agent and no model provider.
 | `src/dashboard` | The local Insight dashboard.                                |
 | `src/web`       | Web page fetching (SSRF protection, robots.txt, HTML to text). |
 | `src/embeddings`| Optional semantic search through Ollama.                    |
+| `src/shared`    | The shared team server (MCP over HTTP).                     |
 
-`src/core` never imports `adapters` or `providers`, and only the four folders above that need
-it may open a network connection: tests check both. Details in [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+`src/core` never imports `adapters` or `providers`, and only the folders above that need
+it may open or accept a network connection: tests check both. Details in [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 ## Development
 

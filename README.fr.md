@@ -86,6 +86,34 @@ Les mêmes réglages peuvent être enregistrés dans `embeddings.json` dans le d
 rangés dans le même fichier SQLite. Si Ollama ne répond pas, la recherche
 continue sur les mots seuls et le signale. Pas encore testé avec un vrai Ollama.
 
+## Serveur d'équipe partagé (option)
+
+Par défaut tout tourne sur ta machine et rien d'autre n'est nécessaire. Une équipe peut aussi
+mettre la partie partagée sur un serveur :
+
+| Reste sur la machine de chaque développeur | Peut aller sur le serveur partagé                    |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `free-context serve` (stdio) : `ctx_execute`, `ctx_batch_execute`, mémoire personnelle | `free-context serve --http` : index, `ctx_search`, `ctx_fetch_and_index`, mémoire d'équipe |
+| Hooks et règles Protect (ils agissent sur les outils locaux) | `free-context gateway` et `free-context dashboard` |
+
+Exécuter du code demande tes fichiers, donc ça ne part jamais sur le serveur. Sur le serveur :
+
+```sh
+node dist/cli.js team add alice              # un jeton par développeur, affiché une seule fois
+node dist/cli.js serve --http --host 0.0.0.0 # http://<serveur>:8789/mcp
+```
+
+Sur la machine de chaque développeur, garde l'installation locale et ajoute le serveur partagé à côté :
+
+```sh
+claude mcp add --transport http free-context-team http://<serveur>:8789/mcp --header "Authorization: Bearer fc_..."
+```
+
+Chaque requête demande un jeton d'équipe, même depuis le serveur lui-même. Le serveur partagé a
+son propre index (`shared-index.sqlite`) et ses notes d'équipe sont dans
+`shared/.free-context/memory.jsonl` dans son dossier de données. Mets-le derrière HTTPS (un
+reverse proxy) dès qu'il sort de ton réseau local : le jeton passe dans un en-tête.
+
 ## Règles Protect
 
 Avant chaque commande shell, lecture ou écriture de fichier de l'agent, Free-Context vérifie des
@@ -219,9 +247,10 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | `src/dashboard` | Le dashboard Insight local.                                   |
 | `src/web`       | Téléchargement de pages web (SSRF, robots.txt, HTML en texte). |
 | `src/embeddings`| Recherche sémantique optionnelle via Ollama.                  |
+| `src/shared`    | Le serveur d'équipe partagé (MCP en HTTP).                    |
 
-`src/core` n'importe jamais `adapters` ni `providers`, et seuls les quatre dossiers ci-dessus qui
-en ont besoin peuvent ouvrir une connexion réseau : des tests vérifient les deux. Détails dans
+`src/core` n'importe jamais `adapters` ni `providers`, et seuls les dossiers ci-dessus qui
+en ont besoin peuvent ouvrir ou accepter une connexion réseau : des tests vérifient les deux. Détails dans
 [HOW-IT-WORKS.fr.md](HOW-IT-WORKS.fr.md).
 
 ## Développement

@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { MAX_NOTE_CHARS, type Memory } from "./core/memory.js";
+import {
+	MAX_NOTE_CHARS,
+	type Memory,
+	type MemoryScope,
+} from "./core/memory.js";
 import {
 	buildProtectConfig,
 	findRule,
@@ -40,6 +44,12 @@ export interface Deps {
 	memory?: Memory;
 	/** Downloads a web page for ctx_fetch_and_index. Default: the real, SSRF-protected fetcher (tests replace it). */
 	fetchPage?: (url: string) => Promise<FetchedPage>;
+	/**
+	 * Shared team server (`serve --http`): only the tools that make sense on a remote machine.
+	 * Running code needs the developer's files, so ctx_execute and ctx_batch_execute stay local;
+	 * memory only offers the team scope, since every developer reaches the same files.
+	 */
+	shared?: boolean;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
 }
@@ -63,6 +73,30 @@ export function createServer(
 	const { stats, store } = deps;
 	const server = new McpServer({ name: "free-context", version: VERSION });
 
+	if (!deps.shared) registerExecutionTools(server, deps);
+	registerIndexTools(server, deps);
+	if (deps.memory)
+		registerMemoryTools(
+			server,
+			deps.memory,
+			deps.shared ? ["team"] : ["personal", "team"],
+		);
+	if (!deps.shared) {
+		server.registerTool(
+			"ctx_doctor",
+			{
+				title: "Diagnostics",
+				description:
+					"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
+			},
+			async () => reply(formatChecks(await runDoctor(deps.dataDir))),
+		);
+	}
+	return server;
+}
+
+function registerExecutionTools(server: McpServer, deps: Deps): void {
+	const { stats, store } = deps;
 	server.registerTool(
 		"ctx_execute",
 		{
@@ -245,7 +279,10 @@ export function createServer(
 			return reply(answer);
 		},
 	);
+}
 
+function registerIndexTools(server: McpServer, deps: Deps): void {
+	const { stats, store } = deps;
 	server.registerTool(
 		"ctx_index",
 		{
@@ -414,20 +451,6 @@ export function createServer(
 		},
 		async () => reply(JSON.stringify(stats.summary(), null, 2)),
 	);
-
-	if (deps.memory) registerMemoryTools(server, deps.memory);
-
-	server.registerTool(
-		"ctx_doctor",
-		{
-			title: "Diagnostics",
-			description:
-				"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
-		},
-		async () => reply(formatChecks(await runDoctor(deps.dataDir))),
-	);
-
-	return server;
 }
 
 function formatOutput(result: ExecuteResult): string {
@@ -460,8 +483,12 @@ function protectRefusal(
 		: reason;
 }
 
-function registerMemoryTools(server: McpServer, memory: Memory): void {
-	const scope = z.enum(["personal", "team"]);
+function registerMemoryTools(
+	server: McpServer,
+	memory: Memory,
+	scopes: [MemoryScope, ...MemoryScope[]],
+): void {
+	const scope = z.enum(scopes);
 	const format = (notes: { id: string; scope: string; text: string }[]) =>
 		notes.map((n) => `[${n.id} · ${n.scope}] ${n.text}`).join("\n");
 
@@ -471,11 +498,13 @@ function registerMemoryTools(server: McpServer, memory: Memory): void {
 			title: "Save a project note",
 			description:
 				"Remembers a short fact about this project for future sessions: a decision, a convention, a build command, a known pitfall. " +
-				"Scope `team` is stored in the project (.free-context/memory.jsonl) to be committed and shared; `personal` stays on this machine. " +
+				(scopes.includes("personal")
+					? "Scope `team` is stored in the project (.free-context/memory.jsonl) to be committed and shared; `personal` stays on this machine. "
+					: "Notes are stored on your team's shared server and seen by the whole team. ") +
 				"Notes containing a secret are refused.",
 			inputSchema: z.object({
 				text: z.string().min(1).max(MAX_NOTE_CHARS),
-				scope: scope.default("personal"),
+				scope: scope.default(scopes[0]),
 			}),
 		},
 		async ({ text, scope }) => {

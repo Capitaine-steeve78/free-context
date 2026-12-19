@@ -32,6 +32,9 @@ them, for example by building the command at run time.
   is this machine (against DNS rebinding). Every change needs a write key generated at each start
   and only embedded in its own page, and JSON bodies (against CSRF). Settings files are validated
   before they are written.
+- The shared team server (`serve --http`) refuses every request without a valid team token, and
+  does not offer code execution or personal notes. It speaks plain HTTP: put it behind HTTPS
+  outside a trusted network.
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
   search folders can open a network connection.

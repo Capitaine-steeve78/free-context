@@ -34,6 +34,9 @@ l'exécution.
   `Host` est cette machine (contre le DNS rebinding). Chaque modification demande une clé
   d'écriture générée à chaque démarrage et présente seulement dans sa propre page, et un corps
   JSON (contre le CSRF). Les fichiers de réglages sont vérifiés avant d'être écrits.
+- Le serveur d'équipe partagé (`serve --http`) refuse toute requête sans jeton d'équipe valide,
+  et ne propose ni exécution de code ni notes personnelles. Il parle en HTTP simple : mets-le
+  derrière HTTPS hors d'un réseau de confiance.
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers gateway, dashboard, téléchargement
   web et recherche sémantique peut ouvrir une connexion réseau.

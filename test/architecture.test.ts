@@ -38,6 +38,8 @@ describe("architecture", () => {
 			if (file.startsWith(`web${sep}`)) continue;
 			// Semantic search (idea 13) calls the local Ollama server, only when the user turns it on.
 			if (file.startsWith(`embeddings${sep}`)) continue;
+			// The shared team server listens for team members; like the dashboard, it never opens a connection.
+			if (file.startsWith(`shared${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);
