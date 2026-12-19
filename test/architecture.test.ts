@@ -32,6 +32,8 @@ describe("architecture", () => {
 		for (const file of files) {
 			// Exception voulue : le gateway (idée 9) est un proxy, il doit joindre l'API de modèle choisie par l'utilisateur.
 			if (file.startsWith(`gateway${sep}`)) continue;
+			// The dashboard (idea 11) is a local web server: it accepts connections but never opens any.
+			if (file.startsWith(`dashboard${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);

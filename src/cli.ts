@@ -17,6 +17,7 @@ import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
+import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { createGateway } from "./gateway/server.js";
@@ -32,7 +33,9 @@ const USAGE = `Usage :
   free-context uninstall [--agent <id>] [--scope user|project]
                                        défait l'installation
   free-context gateway [--host 127.0.0.1] [--port 8787]
-                                       lance le gateway (proxy entre agents et API de modèles)`;
+                                       lance le gateway (proxy entre agents et API de modèles)
+  free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
+                                       opens the local Insight dashboard`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
@@ -40,7 +43,8 @@ const { positionals, values } = parseArgs({
 		agent: { type: "string" },
 		scope: { type: "string", default: "user" },
 		host: { type: "string", default: "127.0.0.1" },
-		port: { type: "string", default: "8787" },
+		port: { type: "string" },
+		token: { type: "string" },
 	},
 });
 const command = positionals[0] ?? "serve";
@@ -49,7 +53,7 @@ switch (command) {
 	case "serve": {
 		const { dataDir } = loadConfig();
 		const deps = {
-			stats: new Stats(),
+			stats: new Stats(join(dataDir, "stats.sqlite")),
 			store: new Store(join(dataDir, "index.sqlite")),
 			dataDir,
 			// Claude Code starts MCP servers in the project folder.
@@ -76,7 +80,14 @@ switch (command) {
 		await runHook(values.agent);
 		break;
 	case "gateway":
-		runGateway(values.host, Number(values.port));
+		runGateway(values.host, Number(values.port ?? 8787));
+		break;
+	case "dashboard":
+		runDashboard(
+			values.host,
+			Number(values.port ?? 8788),
+			values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+		);
 		break;
 	default:
 		console.error(`Commande inconnue : ${command}\n${USAGE}`);
@@ -179,4 +190,26 @@ function runGateway(host: string, port: number): void {
 			`Journal : ${join(dataDir, "gateway.sqlite")} · Prix : ${pricesFile}`,
 		);
 	});
+}
+
+function runDashboard(
+	host: string,
+	port: number,
+	token: string | undefined,
+): void {
+	if (!isLoopback(host) && !token) {
+		console.error(
+			"Refusing to expose the dashboard beyond this machine without a token: add --token <secret>.",
+		);
+		process.exit(2);
+	}
+	const { dataDir } = loadConfig();
+	createDashboard({ dataDir, ...(token ? { token } : {}) }).listen(
+		port,
+		host,
+		() => {
+			const query = token ? "?token=<your token>" : "";
+			console.log(`Free-Context Insight: http://${host}:${port}/${query}`);
+		},
+	);
 }
