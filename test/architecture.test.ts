@@ -36,6 +36,8 @@ describe("architecture", () => {
 			if (file.startsWith(`dashboard${sep}`)) continue;
 			// Web fetching (idea 5) only runs when the agent asks for a URL, behind SSRF protection.
 			if (file.startsWith(`web${sep}`)) continue;
+			// Semantic search (idea 13) calls the local Ollama server, only when the user turns it on.
+			if (file.startsWith(`embeddings${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);

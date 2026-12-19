@@ -3,6 +3,19 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { chunkText } from "./chunking.js";
 
+/**
+ * Turns texts into vectors that are close when the meanings are close.
+ * Core only knows this interface: the real implementation (src/embeddings/) does the networking.
+ */
+export interface Embedder {
+	/** Model name, stored with each vector so that a model change re-embeds everything. */
+	readonly model: string;
+	embed(texts: string[]): Promise<Float32Array[]>;
+}
+
+/** Texts sent to the embedder in one request. */
+const EMBED_BATCH = 32;
+
 export interface SearchResult {
 	source: string;
 	title: string;
@@ -31,6 +44,13 @@ const SCHEMA = `
 	-- of code identifiers (function names, paths) that stemming mangles.
 	CREATE VIRTUAL TABLE IF NOT EXISTS chunks_words USING fts5(title, body, tokenize = 'porter unicode61');
 	CREATE VIRTUAL TABLE IF NOT EXISTS chunks_trigram USING fts5(title, body, tokenize = 'trigram');
+
+	-- Optional semantic search (idea 13): one normalized vector per chunk.
+	CREATE TABLE IF NOT EXISTS chunk_vectors (
+		chunk_id  INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+		model     TEXT NOT NULL,
+		vector    BLOB NOT NULL      -- Float32Array bytes
+	);
 
 	CREATE TRIGGER IF NOT EXISTS chunks_after_delete AFTER DELETE ON chunks BEGIN
 		DELETE FROM chunks_words WHERE rowid = old.id;
@@ -97,11 +117,18 @@ export class Store {
 		return { chunks: chunks.length };
 	}
 
-	/** Searches the whole index and returns the best chunks, from most to least relevant. */
-	search(query: string, limit = 5): SearchResult[] {
+	/**
+	 * Searches the whole index and returns the best chunks, from most to least relevant.
+	 * With `semantic` (the query's vector, see embedPending), a third ranking by meaning joins the fusion.
+	 */
+	search(
+		query: string,
+		limit = 5,
+		semantic?: { model: string; vector: Float32Array },
+	): SearchResult[] {
 		this.purgeExpired();
 		const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
-		if (terms.length === 0) return [];
+		if (terms.length === 0 && !semantic) return [];
 
 		// Each term is quoted so that FTS5 syntax (AND, NEAR, *...) is never interpreted.
 		const quote = (t: string) => `"${t}"`;
@@ -109,7 +136,13 @@ export class Store {
 		const longTerms = terms.filter((t) => t.length >= 3); // trigram cannot do anything under 3 characters
 		const candidates = limit * 4;
 
-		const rankings = [this.#rankedIds("chunks_words", wordsQuery, candidates)];
+		const rankings: number[][] = [];
+		if (terms.length > 0)
+			rankings.push(this.#rankedIds("chunks_words", wordsQuery, candidates));
+		if (semantic)
+			rankings.push(
+				this.#semanticIds(semantic.model, semantic.vector, candidates),
+			);
 		if (longTerms.length > 0) {
 			rankings.push(
 				this.#rankedIds(
@@ -154,6 +187,46 @@ export class Store {
 		);
 	}
 
+	/**
+	 * Computes the vectors of the chunks that have none yet for this model.
+	 * Vectors of another model are dropped: two models' vectors cannot be compared.
+	 */
+	async embedPending(embedder: Embedder): Promise<{ embedded: number }> {
+		this.purgeExpired(); // no point embedding what is about to expire
+		this.#db
+			.prepare("DELETE FROM chunk_vectors WHERE model <> ?")
+			.run(embedder.model);
+		const pending = this.#db
+			.prepare(
+				"SELECT c.id, c.title, c.body FROM chunks c LEFT JOIN chunk_vectors v ON v.chunk_id = c.id WHERE v.chunk_id IS NULL",
+			)
+			.all() as { id: number; title: string; body: string }[];
+		const insert = this.#db.prepare(
+			"INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vector) VALUES (?, ?, ?)",
+		);
+		for (let i = 0; i < pending.length; i += EMBED_BATCH) {
+			const batch = pending.slice(i, i + EMBED_BATCH);
+			const vectors = await embedder.embed(
+				batch.map((c) => `${c.title}\n${c.body}`),
+			);
+			if (vectors.length !== batch.length)
+				throw new Error(
+					`The embedder returned ${vectors.length} vectors for ${batch.length} texts.`,
+				);
+			// The chunk may have been deleted while we were waiting: the foreign key refuses it, skip it.
+			for (const [j, chunk] of batch.entries()) {
+				try {
+					insert.run(
+						chunk.id,
+						embedder.model,
+						toBytes(normalize(vectors[j] as Float32Array)),
+					);
+				} catch {}
+			}
+		}
+		return { embedded: pending.length };
+	}
+
 	close(): void {
 		this.#db.close();
 	}
@@ -171,6 +244,32 @@ export class Store {
 		return rows.map((row) => Number(row.id));
 	}
 
+	/**
+	 * Chunk ids ranked by cosine similarity to the query vector.
+	 * shortcut: brute force over every vector, fine up to ~100k chunks; beyond that use a vector index (sqlite-vec).
+	 */
+	#semanticIds(model: string, query: Float32Array, limit: number): number[] {
+		const q = normalize(query);
+		const rows = this.#db
+			.prepare(
+				"SELECT chunk_id AS id, vector FROM chunk_vectors WHERE model = ?",
+			)
+			.all(model) as { id: number; vector: Uint8Array }[];
+		const scored: [number, number][] = [];
+		for (const row of rows) {
+			const v = fromBytes(row.vector);
+			if (v.length !== q.length) continue;
+			let dot = 0;
+			for (let i = 0; i < v.length; i++)
+				dot += (v[i] as number) * (q[i] as number);
+			scored.push([Number(row.id), dot]);
+		}
+		return scored
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, limit)
+			.map(([id]) => id);
+	}
+
 	#transaction(work: () => void): void {
 		this.#db.exec("BEGIN");
 		try {
@@ -181,4 +280,21 @@ export class Store {
 			throw error;
 		}
 	}
+}
+
+/** Scales a vector to length 1, so that cosine similarity is a plain dot product. */
+function normalize(vector: Float32Array): Float32Array {
+	let norm = 0;
+	for (const x of vector) norm += x * x;
+	norm = Math.sqrt(norm);
+	return norm === 0 ? vector : vector.map((x) => x / norm);
+}
+
+function toBytes(vector: Float32Array): Uint8Array {
+	return new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
+}
+
+function fromBytes(bytes: Uint8Array): Float32Array {
+	// Copy: the SQLite buffer is not guaranteed to be 4-byte aligned.
+	return new Float32Array(bytes.slice().buffer);
 }

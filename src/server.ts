@@ -10,7 +10,7 @@ import {
 } from "./core/protect.js";
 import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
-import { Store } from "./core/store.js";
+import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
 import { extractTitle, htmlToText } from "./web/html.js";
@@ -40,6 +40,8 @@ export interface Deps {
 	memory?: Memory;
 	/** Downloads a web page for ctx_fetch_and_index. Default: the real, SSRF-protected fetcher (tests replace it). */
 	fetchPage?: (url: string) => Promise<FetchedPage>;
+	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
+	embedder?: Embedder | undefined;
 }
 
 function reply(text: string) {
@@ -358,7 +360,8 @@ export function createServer(
 		{
 			title: "Search the index",
 			description:
-				"Full-text search across everything that has been indexed. Returns only the most relevant passages.",
+				"Search across everything that has been indexed (full-text, plus meaning when semantic search is on). " +
+				"Returns only the most relevant passages.",
 			inputSchema: z.object({
 				query: z
 					.string()
@@ -374,15 +377,30 @@ export function createServer(
 			}),
 		},
 		async ({ query, limit }) => {
-			const results = store.search(query, limit);
-			if (results.length === 0) return reply(`No results for '${query}'.`);
+			let semantic: { model: string; vector: Float32Array } | undefined;
+			let note = "";
+			if (deps.embedder) {
+				// shortcut: chunks are embedded lazily here, so the first search after indexing a big
+				// output waits for it; move it to a background queue if that becomes annoying.
+				try {
+					await store.embedPending(deps.embedder);
+					const [vector] = await deps.embedder.embed([query]);
+					if (vector) semantic = { model: deps.embedder.model, vector };
+				} catch (error) {
+					// The embedding server being down must not break search: fall back to full-text.
+					note = `\n\n(Semantic search unavailable, full-text only: ${error instanceof Error ? error.message : error})`;
+				}
+			}
+			const results = store.search(query, limit, semantic);
+			if (results.length === 0)
+				return reply(`No results for '${query}'.${note}`);
 			return reply(
 				results
 					.map(
 						(r) =>
 							`### ${r.source}${r.title ? ` > ${r.title}` : ""}\n${r.body}`,
 					)
-					.join("\n\n"),
+					.join("\n\n") + note,
 			);
 		},
 	);

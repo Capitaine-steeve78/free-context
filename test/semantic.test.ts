@@ -1,0 +1,157 @@
+import { createServer as createHttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { Stats } from "../src/core/stats.js";
+import { type Embedder, Store } from "../src/core/store.js";
+import { embedderFromEnv, ollamaEmbedder } from "../src/embeddings/ollama.js";
+import { createServer } from "../src/server.js";
+import { call, connect } from "./helpers.js";
+
+/** Fake model: one dimension per concept, synonyms share a dimension. */
+const CONCEPTS = [
+	["car", "automobile", "vehicle"],
+	["soup", "recipe", "cooking"],
+	["error", "failure", "crash"],
+];
+function fakeEmbedder(model = "fake"): Embedder & { calls: number } {
+	return {
+		model,
+		calls: 0,
+		async embed(texts) {
+			this.calls += texts.length;
+			return texts.map((text) => {
+				const words = text.toLowerCase().split(/\W+/);
+				return Float32Array.from(CONCEPTS, (synonyms) =>
+					words.some((w) => synonyms.includes(w)) ? 1 : 0.01,
+				);
+			});
+		},
+	};
+}
+
+const DOC =
+	"# Garage\nThe automobile needs fuel every week.\n\n# Kitchen\nA soup is easy to make.";
+
+describe("semantic search in the store", () => {
+	it("finds a passage by meaning when no word matches", async () => {
+		const store = new Store(":memory:");
+		store.index("doc", DOC);
+		expect(store.search("car")).toEqual([]); // full-text alone finds nothing
+		const embedder = fakeEmbedder();
+		expect(await store.embedPending(embedder)).toEqual({ embedded: 2 });
+		const [vector] = await embedder.embed(["car"]);
+		const results = store.search("car", 1, {
+			model: "fake",
+			vector: vector as Float32Array,
+		});
+		expect(results[0]?.title).toBe("Garage");
+	});
+
+	it("only embeds new chunks, and everything again after a model change", async () => {
+		const store = new Store(":memory:");
+		store.index("doc", DOC);
+		const first = fakeEmbedder("a");
+		await store.embedPending(first);
+		expect(await store.embedPending(first)).toEqual({ embedded: 0 });
+		expect(await store.embedPending(fakeEmbedder("b"))).toEqual({
+			embedded: 2,
+		});
+	});
+
+	it("drops vectors with the source", async () => {
+		const store = new Store(":memory:");
+		store.index("doc", DOC);
+		await store.embedPending(fakeEmbedder());
+		store.index("doc", "# Other\nnothing related");
+		expect(await store.embedPending(fakeEmbedder())).toEqual({ embedded: 1 });
+	});
+});
+
+describe("ctx_search with an embedder", () => {
+	const deps = () => ({
+		stats: new Stats(),
+		store: new Store(":memory:"),
+		dataDir: tmpdir(),
+	});
+
+	it("uses meaning", async () => {
+		const client = await connect(
+			createServer({ ...deps(), embedder: fakeEmbedder() }),
+		);
+		await call(client, "ctx_index", { source: "doc", content: DOC });
+		const found = await call(client, "ctx_search", { query: "car", limit: 1 });
+		expect(found.text).toContain("Garage");
+	});
+
+	it("falls back to full-text when the embedder fails", async () => {
+		const broken: Embedder = {
+			model: "broken",
+			embed: () => Promise.reject(new Error("connection refused")),
+		};
+		const client = await connect(createServer({ ...deps(), embedder: broken }));
+		await call(client, "ctx_index", { source: "doc", content: DOC });
+		const found = await call(client, "ctx_search", { query: "automobile" });
+		expect(found.isError).toBe(false);
+		expect(found.text).toContain("Garage");
+		expect(found.text).toContain("Semantic search unavailable");
+	});
+});
+
+describe("Ollama embedder", () => {
+	it("speaks the /api/embed format", async () => {
+		let received: unknown;
+		const server = createHttpServer((req, res) => {
+			let body = "";
+			req.on("data", (c) => {
+				body += c;
+			});
+			req.on("end", () => {
+				received = { path: req.url, ...JSON.parse(body) };
+				res.setHeader("content-type", "application/json");
+				res.end(
+					JSON.stringify({
+						model: "m",
+						embeddings: [
+							[1, 2],
+							[3, 4],
+						],
+					}),
+				);
+			});
+		});
+		await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+		const { port } = server.address() as AddressInfo;
+		try {
+			const vectors = await ollamaEmbedder(
+				`http://127.0.0.1:${port}`,
+				"m",
+			).embed(["a", "b"]);
+			expect(received).toEqual({
+				path: "/api/embed",
+				model: "m",
+				input: ["a", "b"],
+			});
+			expect(vectors.map((v) => [...v])).toEqual([
+				[1, 2],
+				[3, 4],
+			]);
+		} finally {
+			server.close();
+		}
+	});
+
+	it("is off unless asked for", () => {
+		expect(embedderFromEnv({})).toBeUndefined();
+		expect(embedderFromEnv({ FREE_CONTEXT_EMBEDDINGS: "off" })).toBeUndefined();
+		expect(
+			embedderFromEnv({
+				FREE_CONTEXT_EMBEDDINGS: "ollama",
+				FREE_CONTEXT_EMBEDDING_MODEL: "bge-m3",
+			})?.model,
+		).toBe("bge-m3");
+		expect(() =>
+			embedderFromEnv({ FREE_CONTEXT_EMBEDDINGS: "magic" }),
+		).toThrow();
+	});
+});

@@ -19,6 +19,7 @@ import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { embedderFromEnv } from "./embeddings/ollama.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { createGateway } from "./gateway/server.js";
 import {
@@ -71,6 +72,7 @@ switch (command) {
 				loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
 				loadProtectFile(join(dataDir, "protect.json")),
 			),
+			embedder: embedderFromEnv(),
 		};
 		serveStdio(() => createServer(deps));
 		break;
