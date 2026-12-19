@@ -1,19 +1,32 @@
-// Règles d'interception : avant qu'un agent ne déverse un gros contenu dans son contexte,
-// on le bloque avec un message qui lui indique l'outil Free-Context à utiliser à la place.
+// Traitement des hooks d'agents :
+// - règles Protect (protect.ts) : bloquer ou faire confirmer les actions dangereuses ;
+// - interception : avant qu'un agent ne déverse un gros fichier dans son contexte, on le bloque
+//   avec un message qui lui indique l'outil Free-Context à utiliser à la place ;
+// - continuité de session (session.ts).
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
+import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
 
 export interface HookOptions {
 	/** Au-delà de cette taille, lire un fichier en entier est redirigé vers l'index. */
 	maxReadBytes: number;
+	/** Règles Protect (équipe, personnel, défaut). */
+	protect: ProtectConfig;
+	/** Appelé en mode audit pour chaque action qui aurait été bloquée ou soumise à confirmation. */
+	onAudit?: (entry: {
+		rule: string;
+		level: string;
+		action: ToolAction;
+		decision: "deny" | "ask";
+	}) => void;
 }
 
-export const DEFAULT_HOOK_OPTIONS: HookOptions = { maxReadBytes: 50_000 };
-
-// shortcut: seuil fixe et règles écrites en dur. Ajouter un fichier de règles modifiable
-// par l'utilisateur quand les règles Protect arriveront (idée 9 bis).
+export const DEFAULT_HOOK_OPTIONS: HookOptions = {
+	maxReadBytes: 50_000,
+	protect: buildProtectConfig(undefined, undefined),
+};
 
 /** Commandes shell qui affichent un fichier entier : cat, type, more, less, Get-Content (gc), avec un seul fichier. */
 const DUMP_FILE_COMMAND =
@@ -37,11 +50,38 @@ export function handleEvent(
 			const guide = buildSessionGuide(log.entries(event.sessionId));
 			return guide ? { type: "inject", text: guide } : { type: "allow" };
 		}
-		case "pre_tool_use":
-			return checkFileRead(event.action, event.cwd, options);
+		case "pre_tool_use": {
+			// Les règles Protect passent d'abord : la sécurité prime sur l'économie de contexte.
+			const protect = checkProtect(event.action, event.cwd, options);
+			return protect.type === "allow"
+				? checkFileRead(event.action, event.cwd, options)
+				: protect;
+		}
 		default:
 			return { type: "allow" };
 	}
+}
+
+function checkProtect(
+	action: ToolAction,
+	cwd: string,
+	options: HookOptions,
+): Decision {
+	const match = findRule(action, cwd, options.protect);
+	if (!match || match.rule.action === "allow") return { type: "allow" };
+
+	const decision = match.rule.action;
+	if (options.protect.mode === "audit") {
+		options.onAudit?.({
+			rule: match.rule.id,
+			level: match.level,
+			action,
+			decision,
+		});
+		return { type: "allow" };
+	}
+	const message = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
+	return { type: decision, message };
 }
 
 /** Bloque la lecture complète d'un fichier trop gros et propose l'index à la place. */

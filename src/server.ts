@@ -2,6 +2,11 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import {
+	buildProtectConfig,
+	findRule,
+	type ProtectConfig,
+} from "./core/protect.js";
 import { type ExecuteResult, execute, LANGUAGES } from "./core/sandbox.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
@@ -21,6 +26,8 @@ export interface Deps {
 	store: Store;
 	/** Dossier de données, vérifié par ctx_doctor. */
 	dataDir: string;
+	/** Règles Protect appliquées aux scripts shell de ctx_execute. Par défaut : les règles par défaut. */
+	protect?: ProtectConfig;
 }
 
 function reply(text: string) {
@@ -68,6 +75,15 @@ export function createServer(
 			}),
 		},
 		async ({ language, code, intent, cwd, timeout_seconds }) => {
+			// ctx_execute ne doit pas servir à contourner les règles Protect du hook shell de l'agent.
+			if (language === "shell" || language === "powershell") {
+				const refusal = protectRefusal(
+					code,
+					cwd ?? process.cwd(),
+					deps.protect ?? buildProtectConfig(undefined, undefined),
+				);
+				if (refusal) return failure(refusal);
+			}
 			let result: ExecuteResult;
 			try {
 				result = await execute({
@@ -225,4 +241,21 @@ function formatOutput(result: ExecuteResult): string {
 	if (result.stdout) text += `\n${result.stdout}`;
 	if (result.stderr) text += `\n--- stderr ---\n${result.stderr}`;
 	return text;
+}
+
+/** Message de refus si une règle Protect s'applique au script, sinon undefined. */
+function protectRefusal(
+	code: string,
+	cwd: string,
+	config: ProtectConfig,
+): string | undefined {
+	const match = findRule({ kind: "shell", command: code }, cwd, config);
+	if (!match || match.rule.action === "allow" || config.mode === "audit")
+		return undefined;
+	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
+	// ctx_execute ne peut pas poser de question à l'utilisateur : une règle « ask » devient un refus
+	// avec la marche à suivre, pour que la confirmation passe par l'outil shell de l'agent.
+	return match.rule.action === "ask"
+		? `${reason}\nCette action demande une confirmation : lance-la avec ton outil shell habituel.`
+		: reason;
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
@@ -6,7 +7,12 @@ import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { getAdapter } from "./adapters/index.js";
 import { loadConfig } from "./core/config.js";
-import { handleEvent } from "./core/hooks.js";
+import {
+	DEFAULT_HOOK_OPTIONS,
+	type HookOptions,
+	handleEvent,
+} from "./core/hooks.js";
+import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
@@ -45,6 +51,10 @@ switch (command) {
 			stats: new Stats(),
 			store: new Store(join(dataDir, "index.sqlite")),
 			dataDir,
+			protect: buildProtectConfig(
+				loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
+				loadProtectFile(join(dataDir, "protect.json")),
+			),
 		};
 		serveStdio(() => createServer(deps));
 		break;
@@ -79,9 +89,26 @@ async function runHook(agentId: string | undefined): Promise<void> {
 	try {
 		const adapter = getAdapter(agentId);
 		const event = adapter.parseEvent(JSON.parse(await text(process.stdin)));
-		const log = new SessionLog(join(loadConfig().dataDir, "sessions.sqlite"));
+		const { dataDir } = loadConfig();
+		const options: HookOptions = {
+			...DEFAULT_HOOK_OPTIONS,
+			// Règles d'équipe : versionnées dans le projet. Règles personnelles : dans le dossier de données.
+			protect: buildProtectConfig(
+				loadProtectFile(join(event.cwd, ".free-context", "protect.json")),
+				loadProtectFile(join(dataDir, "protect.json")),
+			),
+			onAudit: (entry) =>
+				appendFileSync(
+					join(dataDir, "protect-audit.jsonl"),
+					`${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`,
+				),
+		};
+		const log = new SessionLog(join(dataDir, "sessions.sqlite"));
 		try {
-			const output = adapter.renderDecision(event, handleEvent(event, log));
+			const output = adapter.renderDecision(
+				event,
+				handleEvent(event, log, options),
+			);
 			if (output !== undefined) process.stdout.write(output);
 		} finally {
 			log.close();

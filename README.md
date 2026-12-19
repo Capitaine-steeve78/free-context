@@ -36,6 +36,39 @@ D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés,
 Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
 reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
 
+## Règles Protect
+
+Avant chaque commande shell, lecture ou écriture de fichier de l'agent, Free-Context vérifie des
+règles qui laissent passer (`allow`), bloquent (`deny`) ou demandent confirmation (`ask`). Les mêmes
+règles s'appliquent aux scripts shell lancés par `ctx_execute`.
+
+Règles par défaut : `rm -rf` sur la racine, le dossier personnel ou un joker (bloqué) ;
+`git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un `.env` (confirmation) ;
+écriture hors du dossier du projet (confirmation).
+
+Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
+
+1. `.free-context/protect.json` dans le projet : règles d'équipe, versionnées avec le code ;
+2. `protect.json` dans le dossier de données : tes règles personnelles.
+
+```json
+{
+  "mode": "enforce",
+  "rules": [
+    { "id": "pas-de-prod", "kind": "shell", "command": "kubectl .*--context=prod", "action": "deny",
+      "message": "Pas de commande sur la prod depuis un agent." },
+    { "id": "migrations", "kind": "write_file", "path": "**/migrations/**", "action": "ask",
+      "message": "Modification d'une migration de base de données." }
+  ]
+}
+```
+
+`kind` vaut `shell`, `read_file` ou `write_file` ; `command` est une expression régulière, `path` un
+motif glob, `outsideProject: true` vise les fichiers hors du projet. Le premier niveau qui contient
+une règle correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut.
+Avec `"mode": "audit"`, rien n'est bloqué mais chaque action visée est notée dans
+`protect-audit.jsonl`, pour tester des règles avant de les activer.
+
 ## Gateway self-host
 
 Un proxy local entre tes agents et les API de modèles : chaque requête passe par des middlewares
@@ -47,16 +80,23 @@ node dist/cli.js gateway                       # écoute sur http://127.0.0.1:87
 ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code passe par le gateway
 ```
 
-| Route                         | API d'origine par défaut      | Variable pour la changer           |
-| ----------------------------- | ----------------------------- | ---------------------------------- |
-| `/v1/messages`                | `https://api.anthropic.com`   | `FREE_CONTEXT_ANTHROPIC_UPSTREAM`  |
-| `/v1/chat/completions`        | `https://api.openai.com`      | `FREE_CONTEXT_OPENAI_UPSTREAM`     |
+| Route                  | API d'origine par défaut    | Variable pour la changer          |
+| ---------------------- | --------------------------- | --------------------------------- |
+| `/v1/messages`         | `https://api.anthropic.com` | `FREE_CONTEXT_ANTHROPIC_UPSTREAM` |
+| `/v1/chat/completions` | `https://api.openai.com`    | `FREE_CONTEXT_OPENAI_UPSTREAM`    |
 
 Le journal est dans `gateway.sqlite`. Pour avoir les coûts, crée `prices.json` dans le dossier de
 données (dollars par million de tokens) ; aucun prix n'est fourni par défaut car ils changent souvent :
 
 ```json
-{ "nom-exact-du-modele": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
+{
+	"nom-exact-du-modele": {
+		"input": 3,
+		"output": 15,
+		"cacheRead": 0.3,
+		"cacheWrite": 3.75
+	}
+}
 ```
 
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`

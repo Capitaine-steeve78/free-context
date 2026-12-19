@@ -18,12 +18,15 @@ const MCP_NAME = "free-context";
 const HOOK_SUFFIX = "hook --agent claude-code";
 /**
  * Hooks installés. matcher filtre les outils (ou, pour SessionStart, la raison du démarrage).
- * - PreToolUse : bloquer les lectures de gros fichiers (core/hooks.ts).
+ * - PreToolUse : règles Protect et lectures de gros fichiers (core/hooks.ts).
  * - UserPromptSubmit, PostToolUse : noter la session (core/session.ts).
  * - SessionStart après compaction : réinjecter le Session Guide.
  */
 const HOOKS: { event: string; matcher?: string }[] = [
-	{ event: "PreToolUse", matcher: "Bash|Read" },
+	{
+		event: "PreToolUse",
+		matcher: "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
+	},
 	{ event: "UserPromptSubmit" },
 	{ event: "PostToolUse", matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit" },
 	{ event: "SessionStart", matcher: "compact" },
