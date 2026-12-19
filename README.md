@@ -36,6 +36,29 @@ D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés,
 Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
 reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
 
+## Gateway self-host
+
+Un proxy local entre tes agents et les API de modèles : chaque requête passe par des middlewares
+(règles, mémoire, quotas : à venir), est journalisée (modèle, tokens, coût estimé) et repart vers
+l'API d'origine avec ta propre clé, qui n'est jamais stockée. Le streaming est transmis tel quel.
+
+```sh
+node dist/cli.js gateway                       # écoute sur http://127.0.0.1:8787
+ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code passe par le gateway
+```
+
+| Route                         | API d'origine par défaut      | Variable pour la changer           |
+| ----------------------------- | ----------------------------- | ---------------------------------- |
+| `/v1/messages`                | `https://api.anthropic.com`   | `FREE_CONTEXT_ANTHROPIC_UPSTREAM`  |
+| `/v1/chat/completions`        | `https://api.openai.com`      | `FREE_CONTEXT_OPENAI_UPSTREAM`     |
+
+Le journal est dans `gateway.sqlite`. Pour avoir les coûts, crée `prices.json` dans le dossier de
+données (dollars par million de tokens) ; aucun prix n'est fourni par défaut car ils changent souvent :
+
+```json
+{ "nom-exact-du-modele": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
+```
+
 Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
 `FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.

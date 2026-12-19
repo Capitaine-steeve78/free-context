@@ -11,6 +11,9 @@ import { SessionLog } from "./core/session.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { ActivityLog, loadPrices } from "./gateway/activity.js";
+import { createGateway } from "./gateway/server.js";
+import { providers } from "./providers/index.js";
 import { createServer } from "./server.js";
 
 const USAGE = `Usage :
@@ -20,13 +23,17 @@ const USAGE = `Usage :
   free-context install [--agent <id>] [--scope user|project]
                                        branche Free-Context dans un agent (par défaut : claude-code, user)
   free-context uninstall [--agent <id>] [--scope user|project]
-                                       défait l'installation`;
+                                       défait l'installation
+  free-context gateway [--host 127.0.0.1] [--port 8787]
+                                       lance le gateway (proxy entre agents et API de modèles)`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
 	options: {
 		agent: { type: "string" },
 		scope: { type: "string", default: "user" },
+		host: { type: "string", default: "127.0.0.1" },
+		port: { type: "string", default: "8787" },
 	},
 });
 const command = positionals[0] ?? "serve";
@@ -54,6 +61,9 @@ switch (command) {
 		break;
 	case "hook":
 		await runHook(values.agent);
+		break;
+	case "gateway":
+		runGateway(values.host, Number(values.port));
 		break;
 	default:
 		console.error(`Commande inconnue : ${command}\n${USAGE}`);
@@ -108,4 +118,34 @@ async function runInstall(
 		cliPath: fileURLToPath(import.meta.url),
 	});
 	for (const line of done) console.log(`✓ ${line}`);
+}
+
+function runGateway(host: string, port: number): void {
+	const { dataDir } = loadConfig();
+	const pricesFile = join(dataDir, "prices.json");
+	const activity = new ActivityLog(
+		join(dataDir, "gateway.sqlite"),
+		loadPrices(pricesFile),
+	);
+
+	// Exemple : FREE_CONTEXT_OPENAI_UPSTREAM=http://localhost:11434 pour passer par Ollama.
+	const upstreams: Record<string, string> = {};
+	for (const provider of providers) {
+		const custom =
+			process.env[`FREE_CONTEXT_${provider.id.toUpperCase()}_UPSTREAM`];
+		upstreams[provider.id] = custom ?? provider.defaultUpstream;
+	}
+
+	createGateway({ activity, upstreams }).listen(port, host, () => {
+		const base = `http://${host}:${port}`;
+		console.log(`Gateway Free-Context à l'écoute sur ${base}`);
+		for (const provider of providers)
+			console.log(
+				`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
+			);
+		console.log(`Pour Claude Code : ANTHROPIC_BASE_URL=${base}`);
+		console.log(
+			`Journal : ${join(dataDir, "gateway.sqlite")} · Prix : ${pricesFile}`,
+		);
+	});
 }

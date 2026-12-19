@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const coreDir = join(import.meta.dirname, "..", "src", "core");
@@ -30,6 +30,8 @@ describe("architecture", () => {
 		const network =
 			/\bfetch\(|["']node:(https?|http2|net|tls|dgram|dns)["']|new WebSocket\(|XMLHttpRequest/;
 		for (const file of files) {
+			// Exception voulue : le gateway (idée 9) est un proxy, il doit joindre l'API de modèle choisie par l'utilisateur.
+			if (file.startsWith(`gateway${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);
