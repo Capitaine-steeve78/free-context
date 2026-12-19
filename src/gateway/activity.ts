@@ -1,5 +1,5 @@
-// Journal d'activité du gateway : une ligne par requête vers un modèle.
-// On n'y écrit jamais de clé d'API ni le contenu des conversations.
+// Gateway activity log: one line per request to a model.
+// API keys and conversation content are never written here.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,7 +10,7 @@ export interface ActivityEntry {
 	model: string | null;
 	status: number;
 	durationMs: number;
-	/** Client qui a fait la requête, d'après son User-Agent. */
+	/** Client that made the request, from its User-Agent. */
 	agent: string | null;
 	/** Developer identified by the gateway token, if auth is on. */
 	user?: string | null;
@@ -18,9 +18,9 @@ export interface ActivityEntry {
 }
 
 /**
- * Prix en dollars par million de tokens, par modèle. Fichier prices.json modifiable par l'utilisateur,
- * par exemple : { "claude-sonnet-x": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
- * Free-Context ne fournit pas de prix par défaut : ils changent trop souvent pour être codés en dur.
+ * Price in dollars per million tokens, per model. The prices.json file is user-editable,
+ * for example: { "claude-sonnet-x": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
+ * Free-Context ships no default prices: they change too often to be hard-coded.
  */
 export type PriceTable = Record<
 	string,
@@ -33,7 +33,7 @@ export function loadPrices(file: string): PriceTable {
 		: {};
 }
 
-/** Coût estimé en dollars, ou null si le modèle n'a pas de prix dans la table. */
+/** Estimated cost in dollars, or null if the model has no price in the table. */
 export function estimateCost(
 	usage: Usage | undefined,
 	prices: PriceTable,
@@ -108,7 +108,7 @@ export class ActivityLog {
 			);
 	}
 
-	/** Totaux par jour et par modèle, du plus récent au plus ancien. */
+	/** Totals per day and per model, from most recent to oldest. */
 	dailyTotals() {
 		return this.#db
 			.prepare(

@@ -1,9 +1,9 @@
-// Exécution de code dans un sous-processus séparé, avec délai maximal, sortie plafonnée,
-// dossier temporaire jetable et environnement nettoyé.
+// Runs code in a separate subprocess, with a maximum timeout, capped output,
+// a disposable temporary folder and a cleaned environment.
 //
-// shortcut: niveau d'isolation 1 seulement (sous-processus). Le code peut encore lire les fichiers
-// de l'utilisateur et accéder au réseau. Passer à bubblewrap/firejail ou à un conteneur
-// (niveaux 2 et 3 de l'idée 3) avant de faire tourner du code non fiable.
+// shortcut: isolation level 1 only (subprocess). The code can still read the user's files
+// and access the network. Switch to bubblewrap/firejail or a container
+// (levels 2 and 3 of idea 3) before running untrusted code.
 import { spawn } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -20,7 +20,7 @@ export const LANGUAGES = [
 export type Language = (typeof LANGUAGES)[number];
 
 interface Runtime {
-	/** Exécutables candidats, du préféré au moins préféré. */
+	/** Candidate executables, from most to least preferred. */
 	commands: string[];
 	extension: string;
 	args: (scriptPath: string) => string[];
@@ -28,10 +28,10 @@ interface Runtime {
 
 const RUNTIMES: Record<Language, Runtime> = {
 	javascript: { commands: ["node"], extension: ".mjs", args: (f) => [f] },
-	// Node 24 sait exécuter du TypeScript directement (suppression des types).
+	// Node 24 can run TypeScript directly (type stripping).
 	typescript: { commands: ["node"], extension: ".ts", args: (f) => [f] },
 	python: {
-		// Sous Windows, « python3 » est souvent le raccourci du Microsoft Store, pas un vrai Python.
+		// On Windows, "python3" is often the Microsoft Store shortcut, not a real Python.
 		commands:
 			process.platform === "win32"
 				? ["python", "python3"]
@@ -47,7 +47,7 @@ const RUNTIMES: Record<Language, Runtime> = {
 	},
 };
 
-/** Variables d'environnement transmises au code exécuté. Tout le reste (clés d'API, jetons…) est retiré. */
+/** Environment variables passed to the executed code. Everything else (API keys, tokens...) is removed. */
 const ENV_ALLOWLIST = [
 	"PATH",
 	"PATHEXT",
@@ -64,10 +64,10 @@ const ENV_ALLOWLIST = [
 export interface ExecuteOptions {
 	language: Language;
 	code: string;
-	/** Dossier de travail. Par défaut, le dossier temporaire jetable du script. */
+	/** Working folder. By default, the script's disposable temporary folder. */
 	cwd?: string;
 	timeoutMs?: number;
-	/** Au-delà, la sortie est coupée (protège la mémoire si un programme écrit sans fin). */
+	/** Beyond this, the output is cut (protects memory if a program writes endlessly). */
 	maxOutputBytes?: number;
 }
 
@@ -80,7 +80,7 @@ export interface ExecuteResult {
 	durationMs: number;
 }
 
-/** Cherche un exécutable dans le PATH, comme `which`. Renvoie son chemin complet ou undefined. */
+/** Looks up an executable in PATH, like `which`. Returns its full path, or undefined. */
 export function findExecutable(
 	name: string,
 	env: NodeJS.ProcessEnv = process.env,
@@ -96,14 +96,14 @@ export function findExecutable(
 				accessSync(candidate, constants.X_OK);
 				return candidate;
 			} catch {
-				// pas ici, on continue
+				// not here, keep going
 			}
 		}
 	}
 	return undefined;
 }
 
-/** Les langages utilisables sur cette machine, avec l'exécutable trouvé pour chacun. */
+/** The languages usable on this machine, with the executable found for each. */
 export function detectRuntimes(): Partial<Record<Language, string>> {
 	const found: Partial<Record<Language, string>> = {};
 	for (const language of LANGUAGES) {
@@ -124,7 +124,7 @@ function resolveRuntime(language: Language): string | undefined {
 function cleanEnv(): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
 	for (const [key, value] of Object.entries(process.env)) {
-		// Sous Windows les noms de variables ne sont pas sensibles à la casse (Path, SystemRoot…).
+		// On Windows, variable names are case-insensitive (Path, SystemRoot...).
 		if (ENV_ALLOWLIST.includes(key.toUpperCase())) env[key] = value;
 	}
 	return env;
@@ -141,7 +141,7 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	const executable = resolveRuntime(language);
 	if (!executable)
 		throw new Error(
-			`Aucun interpréteur trouvé pour ${language} (cherché : ${runtime.commands.join(", ")})`,
+			`No interpreter found for ${language} (searched: ${runtime.commands.join(", ")})`,
 		);
 
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
@@ -169,8 +169,8 @@ function run(
 ): Promise<ExecuteResult> {
 	return new Promise((resolve, reject) => {
 		const started = Date.now();
-		// shortcut: seul le processus principal est tué au timeout, pas ses enfants. Tuer l'arbre complet
-		// (groupe de processus sous Unix, taskkill /T sous Windows) quand on passera au niveau 2.
+		// shortcut: only the main process is killed on timeout, not its children. Kill the whole tree
+		// (process group on Unix, taskkill /T on Windows) when we move to level 2.
 		const child = spawn(command, args, {
 			cwd,
 			env: cleanEnv(),

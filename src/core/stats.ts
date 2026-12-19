@@ -4,13 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 
 export interface ToolStats {
 	calls: number;
-	/** Octets produits par l'outil (sortie brute). */
+	/** Bytes produced by the tool (raw output). */
 	rawBytes: number;
-	/** Octets réellement renvoyés dans le contexte de l'agent. */
+	/** Bytes actually returned into the agent's context. */
 	returnedBytes: number;
 }
 
-/** Compteurs d'économie de contexte pour la session en cours (en mémoire). */
+/** Context-savings counters for the current session (in memory). */
 export class Stats {
 	readonly #byTool = new Map<string, ToolStats>();
 	readonly #db: DatabaseSync | undefined;
@@ -57,7 +57,7 @@ export class Stats {
 		}
 		const savedPercent =
 			raw === 0 ? 0 : Math.round((1 - returned / raw) * 1000) / 10;
-		// shortcut: 4 caractères ≈ 1 token, remplacer par un vrai tokenizer si la précision compte (idée 10).
+		// shortcut: 4 characters ≈ 1 token, replace with a real tokenizer if precision matters (idea 10).
 		return {
 			rawBytes: raw,
 			returnedBytes: returned,

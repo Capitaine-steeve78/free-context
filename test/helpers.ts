@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { createServer } from "../src/server.js";
 
-/** Connecte un client MCP en mémoire au serveur, pour les tests. */
+/** Connects an in-memory MCP client to the server, for tests. */
 export async function connect(server = createServer()) {
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	await server.connect(serverSide);
@@ -11,7 +11,7 @@ export async function connect(server = createServer()) {
 	return client;
 }
 
-/** Appelle un outil et renvoie son texte. */
+/** Calls a tool and returns its text. */
 export async function call(
 	client: Client,
 	name: string,

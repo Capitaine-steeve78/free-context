@@ -1,33 +1,36 @@
-# Règles clean-room
+🇫🇷 [Version française](CLEAN-ROOM.fr.md)
 
-Free-Context reprend des **idées et des fonctionnalités** (sandbox d'exécution, index SQLite FTS5,
-hooks par agent, suivi de session), jamais du **code** ni des **textes**. Le projet dont il
-s'inspire, `mksglu/context-mode`, est sous Elastic License 2.0 (ELv2), qui n'est pas une licence
-open source. Pour que Free-Context reste libre sous Apache-2.0, ces règles s'appliquent à tout
-contributeur, humain ou IA.
+# Clean-room rules
 
-## Interdit
+Free-Context takes **ideas and features** (execution sandbox, SQLite FTS5 index, per-agent hooks,
+session tracking), never **code** or **text**. The project it draws inspiration from,
+`mksglu/context-mode`, is under the Elastic License 2.0 (ELv2), which is not an open source
+license. To keep Free-Context free under Apache-2.0, these rules apply to every contributor,
+human or AI.
 
-1. Lire, ouvrir ou parcourir le code source, les tests ou les fichiers de configuration du dépôt
-   `mksglu/context-mode` (y compris ses forks, son paquet npm publié et ses plugins).
-2. Copier ou paraphraser de près ses textes : README, descriptions d'outils, messages, prompts,
+## Forbidden
+
+1. Reading, opening, or browsing the source code, tests, or configuration files of the
+   `mksglu/context-mode` repository (including its forks, its published npm package, and its
+   plugins).
+2. Copying or closely paraphrasing its texts: README, tool descriptions, messages, prompts,
    documentation.
-3. Réutiliser le nom « context-mode », son logo ou son identité visuelle.
-4. Coller dans une conversation avec une IA un extrait de ce code pour « s'en inspirer ».
+3. Reusing the name "context-mode", its logo, or its visual identity.
+4. Pasting an excerpt of that code into a conversation with an AI to "get inspired" by it.
 
-## Autorisé
+## Allowed
 
-- S'appuyer sur la description fonctionnelle de haut niveau (ce que fait un outil, pas comment
-  il est écrit), formulée avec nos propres mots dans nos specs.
-- Lire les documentations publiques des agents (Claude Code, OpenCode, Codex CLI, OpenClaw…),
-  des API de modèles, de SQLite et du protocole MCP.
-- Utiliser des bibliothèques open source sous licence compatible (MIT, BSD, ISC, Apache-2.0).
+- Relying on the high-level functional description (what a tool does, not how it is written),
+  written in our own words in our specs.
+- Reading the public documentation of agents (Claude Code, OpenCode, Codex CLI, OpenClaw...),
+  of model APIs, of SQLite, and of the MCP protocol.
+- Using open source libraries under a compatible license (MIT, BSD, ISC, Apache-2.0).
 
-## En pratique
+## In practice
 
-- Chaque module part d'une spec écrite par nous, puis du code écrit à partir de cette spec.
-- En cas de doute sur une source, ne pas l'utiliser et en parler dans l'issue ou la PR.
-- Toute PR doit pouvoir répondre « oui » à : « ce code a-t-il été écrit sans regarder celui de
-  context-mode ? ».
+- Each module starts from a spec written by us, then code is written from that spec.
+- If in doubt about a source, do not use it and raise it in the issue or PR.
+- Any PR must be able to answer "yes" to: "was this code written without looking at the code of
+  context-mode?".
 
-Ce document n'est pas un avis juridique. Avant une diffusion large, faire relire par un juriste.
+This document is not legal advice. Before wide distribution, have it reviewed by a lawyer.

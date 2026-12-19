@@ -27,11 +27,11 @@ const ran = (command: string): Event => ({
 });
 const compacted: Event = { ...base, type: "session_start", source: "compact" };
 
-describe("continuité de session", () => {
-	it("réinjecte un Session Guide après compaction", () => {
+describe("session continuity", () => {
+	it("re-injects a Session Guide after compaction", () => {
 		const log = new SessionLog(":memory:");
 		for (const event of [
-			prompt("Ajoute la page de connexion"),
+			prompt("Add the login page"),
 			edited("src/login.ts"),
 			ran("npm test"),
 		]) {
@@ -40,27 +40,27 @@ describe("continuité de session", () => {
 		const decision = handleEvent(compacted, log);
 		expect(decision.type).toBe("inject");
 		const text = decision.type === "inject" ? decision.text : "";
-		expect(text).toContain("Ajoute la page de connexion");
+		expect(text).toContain("Add the login page");
 		expect(text).toContain("src/login.ts");
 		expect(text).toContain("npm test");
 	});
 
-	it("ne mélange pas les sessions", () => {
+	it("does not mix sessions", () => {
 		const log = new SessionLog(":memory:");
-		handleEvent({ ...prompt("autre session"), sessionId: "s2" }, log);
+		handleEvent({ ...prompt("other session"), sessionId: "s2" }, log);
 		expect(handleEvent(compacted, log).type).toBe("allow");
 	});
 
-	it("ne réinjecte rien au démarrage normal", () => {
+	it("re-injects nothing on a normal startup", () => {
 		const log = new SessionLog(":memory:");
-		handleEvent(prompt("bonjour"), log);
+		handleEvent(prompt("hello"), log);
 		expect(
 			handleEvent({ ...base, type: "session_start", source: "startup" }, log)
 				.type,
 		).toBe("allow");
 	});
 
-	it("liste chaque fichier une fois, le plus récent d'abord", () => {
+	it("lists each file once, most recent first", () => {
 		const guide = buildSessionGuide([
 			{ kind: "file_changed", path: "a.ts" },
 			{ kind: "file_changed", path: "b.ts" },
@@ -70,10 +70,10 @@ describe("continuité de session", () => {
 		expect(guide?.match(/a\.ts/g)).toHaveLength(1);
 	});
 
-	it("reste dans le budget de taille", () => {
+	it("stays within the size budget", () => {
 		const entries = Array.from({ length: 200 }, (_, i) => ({
 			kind: "file_changed" as const,
-			path: `fichier-${i}.ts`,
+			path: `file-${i}.ts`,
 		}));
 		expect(buildSessionGuide(entries, 500)?.length).toBeLessThanOrEqual(502);
 	});

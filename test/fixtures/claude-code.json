@@ -1,5 +1,5 @@
 {
-	"_comment": "Entrées écrites à la main d'après https://code.claude.com/docs/en/hooks. À remplacer par de vraies captures quand l'adaptateur sera installable (idée 8).",
+	"_comment": "Entries written by hand from https://code.claude.com/docs/en/hooks. Replace with real captures once the adapter is installable (idea 8).",
 	"events": [
 		{
 			"raw": {
@@ -141,13 +141,13 @@
 				"session_id": "s1",
 				"cwd": "/projet",
 				"hook_event_name": "UserPromptSubmit",
-				"prompt": "salut"
+				"prompt": "hello"
 			},
 			"event": {
 				"type": "user_prompt",
 				"sessionId": "s1",
 				"cwd": "/projet",
-				"prompt": "salut"
+				"prompt": "hello"
 			}
 		},
 		{
@@ -216,9 +216,9 @@
 			"hook_event_name": "PreToolUse"
 		},
 		{
-			"hook_event_name": "Inconnu"
+			"hook_event_name": "Unknown"
 		},
-		"pas un objet"
+		"not an object"
 	],
 	"decisions": [
 		{
@@ -250,13 +250,13 @@
 			},
 			"decision": {
 				"type": "deny",
-				"message": "Utilise ctx_execute"
+				"message": "Use ctx_execute"
 			},
 			"output": {
 				"hookSpecificOutput": {
 					"hookEventName": "PreToolUse",
 					"permissionDecision": "deny",
-					"permissionDecisionReason": "Utilise ctx_execute"
+					"permissionDecisionReason": "Use ctx_execute"
 				}
 			}
 		},
@@ -292,11 +292,11 @@
 			},
 			"decision": {
 				"type": "deny",
-				"message": "Sortie trop grosse"
+				"message": "Output too large"
 			},
 			"output": {
 				"decision": "block",
-				"reason": "Sortie trop grosse"
+				"reason": "Output too large"
 			}
 		}
 	]

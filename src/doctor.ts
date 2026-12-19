@@ -1,5 +1,5 @@
-// Diagnostic de l'installation (ctx_doctor et « free-context doctor »).
-// Tout est vérifié en local : aucune requête réseau.
+// Installation diagnostics (ctx_doctor and "free-context doctor").
+// Everything is checked locally: no network requests.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -26,7 +26,7 @@ export async function runDoctor(dataDir: string): Promise<Check[]> {
 		checks.push({
 			status: installed ? "ok" : "warn",
 			label: `Agent ${adapter.info.name}`,
-			detail: installed ? `détecté (${version})` : "non détecté",
+			detail: installed ? `detected (${version})` : "not detected",
 		});
 	}
 	return checks;
@@ -44,7 +44,7 @@ function checkNode(): Check {
 	return {
 		status: major >= MIN_NODE_MAJOR ? "ok" : "fail",
 		label: "Node.js",
-		detail: `${process.versions.node}${major >= MIN_NODE_MAJOR ? "" : ` (il faut ${MIN_NODE_MAJOR} ou plus)`}`,
+		detail: `${process.versions.node}${major >= MIN_NODE_MAJOR ? "" : ` (requires ${MIN_NODE_MAJOR} or later)`}`,
 	};
 }
 
@@ -58,13 +58,13 @@ function checkSqlite(): Check {
 		return {
 			status: "ok",
 			label: "SQLite FTS5",
-			detail: `disponible (SQLite ${version})`,
+			detail: `available (SQLite ${version})`,
 		};
 	} catch (error) {
 		return {
 			status: "fail",
 			label: "SQLite FTS5",
-			detail: `indisponible : ${error}`,
+			detail: `unavailable: ${error}`,
 		};
 	} finally {
 		db.close();
@@ -79,14 +79,14 @@ function checkDataDir(dataDir: string): Check {
 		rmSync(probe);
 		return {
 			status: "ok",
-			label: "Dossier de données",
-			detail: `${dataDir} (accessible en écriture)`,
+			label: "Data directory",
+			detail: `${dataDir} (writable)`,
 		};
 	} catch (error) {
 		return {
 			status: "fail",
-			label: "Dossier de données",
-			detail: `${dataDir} : ${error}`,
+			label: "Data directory",
+			detail: `${dataDir}: ${error}`,
 		};
 	}
 }
@@ -97,10 +97,10 @@ function checkRuntimes(): Check[] {
 		const executable = found[language];
 		return {
 			status: executable ? "ok" : "warn",
-			label: `Langage ${language}`,
+			label: `Language ${language}`,
 			detail:
 				executable ??
-				"aucun interpréteur trouvé (ctx_execute refusera ce langage)",
+				"no interpreter found (ctx_execute will refuse this language)",
 		};
 	});
 }

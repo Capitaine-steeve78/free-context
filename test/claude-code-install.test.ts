@@ -15,8 +15,8 @@ const otherHook = {
 	hooks: [{ type: "command", command: "mon-script.sh" }],
 };
 
-describe("installation dans Claude Code", () => {
-	it("ajoute le hook PreToolUse en gardant les réglages existants", () => {
+describe("installation in Claude Code", () => {
+	it("adds the PreToolUse hook while keeping existing settings", () => {
 		const settings = addHooks(
 			{ model: "opus", hooks: { PreToolUse: [otherHook] } },
 			command,
@@ -26,7 +26,7 @@ describe("installation dans Claude Code", () => {
 		expect(settings.hooks?.PreToolUse?.[1]?.hooks[0]?.command).toBe(command);
 	});
 
-	it("ne crée pas de doublon si on installe deux fois", () => {
+	it("does not create a duplicate when installing twice", () => {
 		const twice = addHooks(addHooks({}, command), command);
 		expect(twice.hooks?.PreToolUse).toHaveLength(1);
 		expect(Object.keys(twice.hooks ?? {})).toEqual([
@@ -37,7 +37,7 @@ describe("installation dans Claude Code", () => {
 		]);
 	});
 
-	it("désinstalle sans toucher aux hooks des autres", () => {
+	it("uninstalls without touching other hooks", () => {
 		const restored = removeHooks(
 			addHooks({ hooks: { PreToolUse: [otherHook] } }, command),
 		);
@@ -45,7 +45,7 @@ describe("installation dans Claude Code", () => {
 		expect(removeHooks(addHooks({}, command))).toEqual({});
 	});
 
-	it("garde une copie de l'original avant la première modification", () => {
+	it("keeps a copy of the original before the first change", () => {
 		const file = join(
 			mkdtempSync(join(tmpdir(), "free-context-install-")),
 			"settings.json",
@@ -59,7 +59,7 @@ describe("installation dans Claude Code", () => {
 		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ model: "opus" });
 	});
 
-	it("crée settings.json s'il n'existe pas", () => {
+	it("creates settings.json if it does not exist", () => {
 		const file = join(
 			mkdtempSync(join(tmpdir(), "free-context-install-")),
 			".claude",

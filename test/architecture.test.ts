@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const coreDir = join(import.meta.dirname, "..", "src", "core");
 
 describe("architecture", () => {
-	it("le core n'importe ni adapters ni providers", () => {
+	it("core imports neither adapters nor providers", () => {
 		const files = readdirSync(coreDir, {
 			recursive: true,
 			encoding: "utf8",
@@ -19,9 +19,9 @@ describe("architecture", () => {
 		}
 	});
 
-	// Promesse « aucune télémétrie » : aucun module de src/ ne doit pouvoir ouvrir une connexion réseau.
-	// Si une future fonction en a besoin (idée 5, gateway), l'ajouter ici explicitement, avec sa raison.
-	it("aucun code source n'ouvre de connexion réseau", () => {
+	// "No telemetry" promise: no module in src/ may be able to open a network connection.
+	// If a future function needs one (idea 5, gateway), add it here explicitly, with its reason.
+	it("no source code opens a network connection", () => {
 		const srcDir = join(import.meta.dirname, "..", "src");
 		const files = readdirSync(srcDir, {
 			recursive: true,
@@ -30,7 +30,7 @@ describe("architecture", () => {
 		const network =
 			/\bfetch\(|["']node:(https?|http2|net|tls|dgram|dns)["']|new WebSocket\(|XMLHttpRequest/;
 		for (const file of files) {
-			// Exception voulue : le gateway (idée 9) est un proxy, il doit joindre l'API de modèle choisie par l'utilisateur.
+			// Intentional exception: the gateway (idea 9) is a proxy, it must reach the model API chosen by the user.
 			if (file.startsWith(`gateway${sep}`)) continue;
 			// The dashboard (idea 11) is a local web server: it accepts connections but never opens any.
 			if (file.startsWith(`dashboard${sep}`)) continue;

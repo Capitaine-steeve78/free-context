@@ -2,11 +2,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export interface Config {
-	/** Dossier où sont rangées les bases SQLite. */
+	/** Folder where the SQLite databases are stored. */
 	dataDir: string;
 }
 
-/** Lit la configuration depuis les variables d'environnement, avec des valeurs par défaut par OS. */
+/** Reads the configuration from environment variables, with per-OS default values. */
 export function loadConfig(
 	env: NodeJS.ProcessEnv = process.env,
 	platform = process.platform,

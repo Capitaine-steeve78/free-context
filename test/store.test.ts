@@ -2,53 +2,53 @@ import { describe, expect, it } from "vitest";
 import { chunkText } from "../src/core/chunking.js";
 import { Store } from "../src/core/store.js";
 
-describe("découpage", () => {
-	it("coupe aux titres mais pas dans les blocs de code", () => {
+describe("chunking", () => {
+	it("splits at headings but not inside code blocks", () => {
 		const chunks = chunkText(
-			"# A\ntexte a\n```\n# pas un titre\n```\n## B\ntexte b",
+			"# A\ntext a\n```\n# not a title\n```\n## B\ntext b",
 		);
 		expect(chunks.map((c) => c.title)).toEqual(["A", "B"]);
 	});
-	it("respecte la taille maximale", () => {
+	it("respects the maximum size", () => {
 		const chunks = chunkText("x".repeat(3500), 1000);
 		expect(chunks.map((c) => c.body.length)).toEqual([1000, 1000, 1000, 500]);
 	});
 });
 
-describe("index FTS5", () => {
+describe("FTS5 index", () => {
 	const doc =
-		"# Installation\nLancer npm install.\n\n# Configuration\nLa fonction parseUserConfig lit le fichier settings.json.";
+		"# Installation\nRun npm install.\n\n# Configuration\nThe parseUserConfig function reads the settings.json file.";
 
-	it("retrouve un passage par ses mots", () => {
+	it("finds a passage by its words", () => {
 		const store = new Store(":memory:");
 		store.index("doc", doc);
-		expect(store.search("installer npm")[0]?.title).toBe("Installation");
+		expect(store.search("install npm")[0]?.title).toBe("Installation");
 	});
 
-	it("retrouve un bout d'identifiant grâce au trigram", () => {
+	it("finds a fragment of an identifier thanks to trigram", () => {
 		const store = new Store(":memory:");
 		store.index("doc", doc);
 		expect(store.search("UserConfig")[0]?.title).toBe("Configuration");
 	});
 
-	it("ignore la syntaxe FTS5 dans la requête", () => {
+	it("ignores FTS5 syntax in the query", () => {
 		const store = new Store(":memory:");
 		store.index("doc", doc);
 		expect(() => store.search('npm" OR NEAR(*')).not.toThrow();
 	});
 
-	it("remplace une source réindexée", () => {
+	it("replaces a re-indexed source", () => {
 		const store = new Store(":memory:");
-		store.index("doc", "ancien contenu");
-		store.index("doc", "nouveau contenu");
-		expect(store.search("ancien")).toEqual([]);
-		expect(store.search("nouveau")).toHaveLength(1);
+		store.index("doc", "old content");
+		store.index("doc", "new content");
+		expect(store.search("old")).toEqual([]);
+		expect(store.search("new")).toHaveLength(1);
 	});
 
-	it("purge les sources périmées", () => {
+	it("purges expired sources", () => {
 		const store = new Store(":memory:");
-		store.index("cache", "donnée temporaire", { ttlMs: 1000 });
+		store.index("cache", "temporary data", { ttlMs: 1000 });
 		store.purgeExpired(Date.now() + 2000);
-		expect(store.search("temporaire")).toEqual([]);
+		expect(store.search("temporary")).toEqual([]);
 	});
 });

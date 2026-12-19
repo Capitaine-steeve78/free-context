@@ -1,5 +1,5 @@
-// Banque de commandes : ce qui doit passer, être bloqué ou demander confirmation avec les règles
-// par défaut. À rejouer (npm test) à chaque modification des règles.
+// Command bank: what must pass, be blocked, or ask for confirmation with the default rules.
+// Replay (npm test) on every change to the rules.
 import { describe, expect, it } from "vitest";
 import type { Event, ToolAction } from "../src/core/events.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "../src/core/hooks.js";
@@ -15,7 +15,7 @@ const verdict = (action: ToolAction) =>
 	findRule(action, cwd, defaults)?.rule.action ?? "allow";
 const shell = (command: string): ToolAction => ({ kind: "shell", command });
 
-describe("banque de commandes shell (règles par défaut)", () => {
+describe("shell command bank (default rules)", () => {
 	it.each([
 		["rm -rf /", "deny"],
 		["rm -rf ~", "deny"],
@@ -37,7 +37,7 @@ describe("banque de commandes shell (règles par défaut)", () => {
 	});
 });
 
-describe("fichiers (règles par défaut)", () => {
+describe("files (default rules)", () => {
 	it.each([
 		[{ kind: "read_file", path: ".env", partial: false }, "ask"],
 		[
@@ -52,7 +52,7 @@ describe("fichiers (règles par défaut)", () => {
 	});
 });
 
-describe("priorités et modes", () => {
+describe("priorities and modes", () => {
 	const team = protectFileSchema.parse({
 		rules: [
 			{
@@ -70,19 +70,19 @@ describe("priorités et modes", () => {
 				kind: "shell",
 				command: String.raw`\bcurl\b`,
 				action: "deny",
-				message: "Pas de curl.",
+				message: "No curl.",
 			},
 		],
 	});
 
-	it("une règle d'équipe passe avant les règles par défaut", () => {
+	it("a team rule takes precedence over the default rules", () => {
 		expect(
 			findRule(shell("git push -f"), cwd, buildProtectConfig(team, undefined))
 				?.level,
 		).toBe("équipe");
 	});
 
-	it("une règle personnelle s'ajoute aux règles par défaut", () => {
+	it("a personal rule is added to the default rules", () => {
 		expect(
 			findRule(
 				shell("curl http://x"),
@@ -101,7 +101,7 @@ describe("priorités et modes", () => {
 		action,
 	});
 
-	it("le hook bloque avec un message qui nomme la règle", () => {
+	it("the hook blocks with a message naming the rule", () => {
 		const decision = handleEvent(event(shell("rm -rf /")));
 		expect(decision).toMatchObject({
 			type: "deny",
@@ -109,7 +109,7 @@ describe("priorités et modes", () => {
 		});
 	});
 
-	it("en mode audit, rien n'est bloqué mais tout est noté", () => {
+	it("in audit mode, nothing is blocked but everything is recorded", () => {
 		const audited: string[] = [];
 		const options = {
 			...DEFAULT_HOOK_OPTIONS,
@@ -125,28 +125,28 @@ describe("priorités et modes", () => {
 		expect(audited).toEqual(["rm-rf-large"]);
 	});
 
-	it("refuse un fichier de règles invalide", () => {
+	it("rejects an invalid rules file", () => {
 		expect(() =>
 			protectFileSchema.parse({ rules: [{ id: "x", action: "bloquer" }] }),
 		).toThrow();
 	});
 });
 
-describe("ctx_execute respecte les règles Protect", () => {
-	// Règle de test sur une commande inoffensive : si la règle ne s'appliquait pas, rien de grave n'arriverait.
+describe("ctx_execute honors Protect rules", () => {
+	// Test rule on a harmless command: if the rule did not apply, nothing serious would happen.
 	const personal = protectFileSchema.parse({
 		rules: [
 			{
 				id: "echo-interdit",
 				kind: "shell",
-				command: "echo interdit",
+				command: "echo forbidden",
 				action: "deny",
-				message: "Refusé.",
+				message: "Refused.",
 			},
 		],
 	});
 
-	it("refuse un script shell visé par une règle, sans l'exécuter", async () => {
+	it("refuses a shell script targeted by a rule, without running it", async () => {
 		const { tmpdir } = await import("node:os");
 		const { Stats } = await import("../src/core/stats.js");
 		const { Store } = await import("../src/core/store.js");
@@ -160,10 +160,10 @@ describe("ctx_execute respecte les règles Protect", () => {
 		});
 		const result = await call(await connect(server), "ctx_execute", {
 			language: "shell",
-			code: "echo interdit",
+			code: "echo forbidden",
 		});
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("echo-interdit");
-		expect(result.text).not.toContain("code de sortie");
+		expect(result.text).not.toContain("exit code");
 	});
 });

@@ -15,19 +15,19 @@ import { formatChecks, runDoctor } from "./doctor.js";
 
 export const VERSION = "0.0.0";
 
-/** Une sortie plus petite que ça revient telle quelle dans le contexte ; au-delà, elle est indexée. */
+/** Output smaller than this is returned as-is into the context; beyond that, it is indexed. */
 const INLINE_LIMIT_BYTES = 4000;
-/** Taille de l'aperçu renvoyé quand la sortie est indexée. */
+/** Size of the preview returned when the output is indexed. */
 const PREVIEW_CHARS = 1000;
-/** Les sorties d'exécution indexées sont purgées au bout d'un jour. */
+/** Indexed execution outputs are purged after one day. */
 const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
 
 export interface Deps {
 	stats: Stats;
 	store: Store;
-	/** Dossier de données, vérifié par ctx_doctor. */
+	/** Data directory, checked by ctx_doctor. */
 	dataDir: string;
-	/** Règles Protect appliquées aux scripts shell de ctx_execute. Par défaut : les règles par défaut. */
+	/** Protect rules applied to the shell scripts of ctx_execute. Default: the default rules. */
 	protect?: ProtectConfig;
 	/** Project memory (memory_* tools). Without it, those tools are not offered. */
 	memory?: Memory;
@@ -41,7 +41,7 @@ function failure(text: string) {
 	return { ...reply(text), isError: true };
 }
 
-/** Construit le serveur MCP avec tous les outils Free-Context. */
+/** Builds the MCP server with all the Free-Context tools. */
 export function createServer(
 	deps: Deps = {
 		stats: new Stats(),
@@ -55,30 +55,30 @@ export function createServer(
 	server.registerTool(
 		"ctx_execute",
 		{
-			title: "Exécuter du code",
+			title: "Run code",
 			description:
-				"Exécute un script dans un sous-processus séparé. Une petite sortie revient telle quelle ; " +
-				"une grosse sortie est indexée et seul un aperçu revient, avec les passages liés à `intent` si tu le donnes.",
+				"Runs a script in a separate subprocess. A small output is returned as-is; " +
+				"a large output is indexed and only a preview is returned, along with the passages related to `intent` if you give it.",
 			inputSchema: z.object({
 				language: z.enum(LANGUAGES),
-				code: z.string().min(1).describe("Le script à exécuter."),
+				code: z.string().min(1).describe("The script to run."),
 				intent: z
 					.string()
 					.optional()
 					.describe(
-						"Ce que tu cherches dans la sortie (sert à filtrer une grosse sortie).",
+						"What you are looking for in the output (used to filter a large output).",
 					),
 				cwd: z
 					.string()
 					.optional()
 					.describe(
-						"Dossier de travail. Par défaut : un dossier temporaire vide.",
+						"Working directory. Default: an empty temporary directory.",
 					),
 				timeout_seconds: z.number().positive().max(600).default(30),
 			}),
 		},
 		async ({ language, code, intent, cwd, timeout_seconds }) => {
-			// ctx_execute ne doit pas servir à contourner les règles Protect du hook shell de l'agent.
+			// ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
 			if (language === "shell" || language === "powershell") {
 				const refusal = protectRefusal(
 					code,
@@ -97,7 +97,7 @@ export function createServer(
 				});
 			} catch (error) {
 				return failure(
-					`Exécution impossible : ${error instanceof Error ? error.message : error}`,
+					`Execution failed: ${error instanceof Error ? error.message : error}`,
 				);
 			}
 
@@ -107,13 +107,13 @@ export function createServer(
 			if (outputBytes > INLINE_LIMIT_BYTES) {
 				const source = `exec-${new Date().toISOString()}`;
 				store.index(source, output, { ttlMs: EXEC_OUTPUT_TTL_MS });
-				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nSortie de ${outputBytes} octets indexée sous « ${source} ». Cherche dedans avec ctx_search.`;
+				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
 				if (intent) {
 					const passages = store
 						.search(intent, 3)
 						.filter((r) => r.source === source);
 					if (passages.length > 0)
-						answer += `\n\nPassages liés à « ${intent} » :\n\n${passages.map((p) => p.body).join("\n\n---\n\n")}`;
+						answer += `\n\nPassages related to '${intent}':\n\n${passages.map((p) => p.body).join("\n\n---\n\n")}`;
 				}
 			}
 			stats.record("ctx_execute", outputBytes, Buffer.byteLength(answer));
@@ -124,40 +124,39 @@ export function createServer(
 	server.registerTool(
 		"ctx_index",
 		{
-			title: "Indexer du texte",
+			title: "Index text",
 			description:
-				"Range un texte ou un fichier dans la base de recherche locale, sans le renvoyer dans le contexte. " +
-				"Donne soit `content`, soit `path`. Retrouve ensuite les passages utiles avec ctx_search.",
+				"Stores a text or a file in the local search index, without returning it to the context. " +
+				"Give either `content` or `path`. Then find the useful passages with ctx_search.",
 			inputSchema: z.object({
 				source: z
 					.string()
 					.min(1)
 					.describe(
-						"Nom court pour retrouver ce contenu (ex. « doc-api », « build.log »).",
+						"Short name to find this content later (e.g. 'doc-api', 'build.log').",
 					),
-				content: z.string().optional().describe("Texte à indexer."),
-				path: z
-					.string()
-					.optional()
-					.describe("Fichier texte à lire et indexer."),
+				content: z.string().optional().describe("Text to index."),
+				path: z.string().optional().describe("Text file to read and index."),
 				ttl_hours: z
 					.number()
 					.positive()
 					.optional()
 					.describe(
-						"Durée de vie avant purge automatique. Sans valeur : permanent.",
+						"Lifetime before automatic purge. Without a value: permanent.",
 					),
 			}),
 		},
 		async ({ source, content, path, ttl_hours }) => {
 			if ((content === undefined) === (path === undefined))
-				return failure("Donne soit `content`, soit `path` (un seul des deux).");
+				return failure(
+					"Give either `content` or `path` (exactly one of the two).",
+				);
 			let text: string;
 			try {
 				text = content ?? (await readFile(path as string, "utf8"));
 			} catch (error) {
 				return failure(
-					`Lecture impossible : ${error instanceof Error ? error.message : error}`,
+					`Read failed: ${error instanceof Error ? error.message : error}`,
 				);
 			}
 			const { chunks } = store.index(
@@ -165,7 +164,7 @@ export function createServer(
 				text,
 				ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 },
 			);
-			const answer = `Indexé : ${chunks} morceau(x) sous « ${source} ». Cherche dedans avec ctx_search.`;
+			const answer = `Indexed: ${chunks} chunk(s) under '${source}'. Search it with ctx_search.`;
 			stats.record(
 				"ctx_index",
 				Buffer.byteLength(text),
@@ -178,27 +177,26 @@ export function createServer(
 	server.registerTool(
 		"ctx_search",
 		{
-			title: "Chercher dans l'index",
+			title: "Search the index",
 			description:
-				"Recherche plein texte dans tout ce qui a été indexé. Renvoie seulement les passages les plus pertinents.",
+				"Full-text search across everything that has been indexed. Returns only the most relevant passages.",
 			inputSchema: z.object({
 				query: z
 					.string()
 					.min(1)
-					.describe("Mots-clés ou identifiants à chercher."),
+					.describe("Keywords or identifiers to search for."),
 				limit: z
 					.number()
 					.int()
 					.min(1)
 					.max(20)
 					.default(5)
-					.describe("Nombre maximal de passages."),
+					.describe("Maximum number of passages."),
 			}),
 		},
 		async ({ query, limit }) => {
 			const results = store.search(query, limit);
-			if (results.length === 0)
-				return reply(`Aucun résultat pour « ${query} ».`);
+			if (results.length === 0) return reply(`No results for '${query}'.`);
 			return reply(
 				results
 					.map(
@@ -213,9 +211,9 @@ export function createServer(
 	server.registerTool(
 		"ctx_stats",
 		{
-			title: "Statistiques de contexte",
+			title: "Context statistics",
 			description:
-				"Montre combien d'octets les outils Free-Context ont gardés hors du contexte pendant cette session.",
+				"Shows how many bytes the Free-Context tools kept out of the context during this session.",
 		},
 		async () => reply(JSON.stringify(stats.summary(), null, 2)),
 	);
@@ -225,9 +223,9 @@ export function createServer(
 	server.registerTool(
 		"ctx_doctor",
 		{
-			title: "Diagnostic",
+			title: "Diagnostics",
 			description:
-				"Vérifie que Free-Context est bien installé : Node.js, SQLite FTS5, dossier de données, langages et agents détectés.",
+				"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
 		},
 		async () => reply(formatChecks(await runDoctor(deps.dataDir))),
 	);
@@ -237,18 +235,18 @@ export function createServer(
 
 function formatOutput(result: ExecuteResult): string {
 	const notes = [
-		`code de sortie : ${result.exitCode ?? "aucun"}`,
+		`exit code: ${result.exitCode ?? "none"}`,
 		`${result.durationMs} ms`,
 	];
-	if (result.timedOut) notes.push("délai dépassé, processus arrêté");
-	if (result.truncated) notes.push("sortie coupée");
+	if (result.timedOut) notes.push("timed out, process stopped");
+	if (result.truncated) notes.push("output truncated");
 	let text = `[${notes.join(", ")}]`;
 	if (result.stdout) text += `\n${result.stdout}`;
 	if (result.stderr) text += `\n--- stderr ---\n${result.stderr}`;
 	return text;
 }
 
-/** Message de refus si une règle Protect s'applique au script, sinon undefined. */
+/** Refusal message if a Protect rule applies to the script, otherwise undefined. */
 function protectRefusal(
 	code: string,
 	cwd: string,
@@ -258,10 +256,10 @@ function protectRefusal(
 	if (!match || match.rule.action === "allow" || config.mode === "audit")
 		return undefined;
 	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
-	// ctx_execute ne peut pas poser de question à l'utilisateur : une règle « ask » devient un refus
-	// avec la marche à suivre, pour que la confirmation passe par l'outil shell de l'agent.
+	// ctx_execute cannot ask the user a question: an "ask" rule becomes a refusal
+	// with instructions, so that the confirmation goes through the agent's shell tool.
 	return match.rule.action === "ask"
-		? `${reason}\nCette action demande une confirmation : lance-la avec ton outil shell habituel.`
+		? `${reason}\nThis action requires confirmation: run it with your usual shell tool.`
 		: reason;
 }
 

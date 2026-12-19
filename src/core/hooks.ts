@@ -1,8 +1,8 @@
-// Traitement des hooks d'agents :
-// - règles Protect (protect.ts) : bloquer ou faire confirmer les actions dangereuses ;
-// - interception : avant qu'un agent ne déverse un gros fichier dans son contexte, on le bloque
-//   avec un message qui lui indique l'outil Free-Context à utiliser à la place ;
-// - continuité de session (session.ts).
+// Agent hook processing:
+// - Protect rules (protect.ts): block or ask for confirmation on dangerous actions;
+// - interception: before an agent dumps a large file into its context, it is blocked
+//   with a message pointing to the Free-Context tool to use instead;
+// - session continuity (session.ts).
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
@@ -11,13 +11,13 @@ import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
 
 export interface HookOptions {
-	/** Au-delà de cette taille, lire un fichier en entier est redirigé vers l'index. */
+	/** Above this size, reading a whole file is redirected to the index. */
 	maxReadBytes: number;
-	/** Règles Protect (équipe, personnel, défaut). */
+	/** Protect rules (team, personal, default). */
 	protect: ProtectConfig;
-	/** Appelé en mode audit pour chaque action qui aurait été bloquée ou soumise à confirmation. */
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
+	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
 	onAudit?: (entry: {
 		rule: string;
 		level: string;
@@ -31,14 +31,14 @@ export const DEFAULT_HOOK_OPTIONS: HookOptions = {
 	protect: buildProtectConfig(undefined, undefined),
 };
 
-/** Commandes shell qui affichent un fichier entier : cat, type, more, less, Get-Content (gc), avec un seul fichier. */
+/** Shell commands that display a whole file: cat, type, more, less, Get-Content (gc), with a single file. */
 const DUMP_FILE_COMMAND =
 	/^\s*(?:cat|type|more|less|get-content|gc)\s+(?:"([^"]+)"|'([^']+)'|([^\s"'|;&<>]+))\s*$/i;
 
 /**
- * Point d'entrée du core pour les hooks d'agents.
- * @param log journal de session : si on le donne, l'événement y est noté et le Session Guide est
- *            réinjecté après une compaction.
+ * Entry point of the core for agent hooks.
+ * @param log session journal: if given, the event is recorded there and the Session Guide is
+ *            re-injected after a compaction.
  */
 export function handleEvent(
 	event: Event,
@@ -57,7 +57,7 @@ export function handleEvent(
 			return text ? { type: "inject", text } : { type: "allow" };
 		}
 		case "pre_tool_use": {
-			// Les règles Protect passent d'abord : la sécurité prime sur l'économie de contexte.
+			// Protect rules run first: safety takes precedence over context savings.
 			const protect = checkProtect(event.action, event.cwd, options);
 			return protect.type === "allow"
 				? checkFileRead(event.action, event.cwd, options)
@@ -90,7 +90,7 @@ function checkProtect(
 	return { type: decision, message };
 }
 
-/** Bloque la lecture complète d'un fichier trop gros et propose l'index à la place. */
+/** Blocks reading a file that is too large in full and suggests the index instead. */
 function checkFileRead(
 	action: ToolAction,
 	cwd: string,
@@ -106,13 +106,13 @@ function checkFileRead(
 	return {
 		type: "deny",
 		message:
-			`Le fichier « ${path} » fait ${Math.round(size / 1000)} Ko : le lire en entier remplirait le contexte. ` +
-			"Indexe-le avec l'outil ctx_index de Free-Context (paramètre path), puis retrouve les passages utiles avec ctx_search. " +
-			"Tu peux aussi n'en lire qu'une partie.",
+			`The file "${path}" is ${Math.round(size / 1000)} KB: reading it in full would fill the context. ` +
+			"Index it with the Free-Context ctx_index tool (path parameter), then find the useful passages with ctx_search. " +
+			"You can also read only part of it.",
 	};
 }
 
-/** Le chemin du fichier si l'action le lit en entier, sinon undefined. */
+/** The file path if the action reads it in full, otherwise undefined. */
 function fileReadInFull(action: ToolAction): string | undefined {
 	if (action.kind === "read_file")
 		return action.partial ? undefined : action.path;
@@ -127,6 +127,6 @@ function fileSize(path: string): number | undefined {
 	try {
 		return statSync(path).size;
 	} catch {
-		return undefined; // fichier absent : ce n'est pas à nous de bloquer, l'agent verra l'erreur normale
+		return undefined; // missing file: not ours to block, the agent will see the normal error
 	}
 }

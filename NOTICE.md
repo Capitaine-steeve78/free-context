@@ -1,20 +1,21 @@
+🇫🇷 [Version française](NOTICE.fr.md)
+
 # NOTICE
 
 Free-Context
-Copyright 2026 Capitaine-steeve78 et les contributeurs de Free-Context.
+Copyright 2026 Capitaine-steeve78 and the Free-Context contributors.
 
-Ce logiciel est distribué sous la licence Apache, version 2.0 (voir `LICENSE`).
+This software is distributed under the Apache License, version 2.0 (see `LICENSE`).
 
-## Projet indépendant
+## Independent project
 
-Free-Context est un projet indépendant, écrit de zéro. Il n'est ni affilié, ni approuvé,
-ni sponsorisé par les auteurs de « context-mode » ou de tout autre outil similaire.
-Il n'en contient aucun code, aucun texte et aucun test (voir `CLEAN-ROOM.md`).
-Les noms de produits cités appartiennent à leurs propriétaires respectifs.
+Free-Context is an independent project, written from scratch. It is not affiliated with,
+endorsed by, or sponsored by the authors of "context-mode" or any other similar tool.
+It contains no code, no text and no test from them (see `CLEAN-ROOM.md`).
+Product names mentioned belong to their respective owners.
 
-## Aucune télémétrie
+## No telemetry
 
-Free-Context n'envoie aucune donnée d'usage, aucune statistique et aucun rapport d'erreur
-à qui que ce soit. Tout reste sur ta machine. Les seules connexions réseau sont celles que
-tu demandes explicitement (par exemple une page web à indexer, ou le gateway vers ton propre
-fournisseur de modèle).
+Free-Context does not send any usage data, statistics, or error reports to anyone.
+Everything stays on your machine. The only network connections are those you explicitly request
+(for example a web page to index, or the gateway to your own model provider).

@@ -1,5 +1,5 @@
-// Couche « adapters » : un module par agent. Pour ajouter un agent, écrire son module
-// (voir claude-code.ts), l'ajouter à cette liste et lui donner un fichier de fixtures de contrat.
+// The "adapters" layer: one module per agent. To add an agent, write its module
+// (see claude-code.ts), add it to this list and give it a contract fixtures file.
 import { claudeCode } from "./claude-code.js";
 import type { AgentAdapter } from "./types.js";
 
@@ -12,7 +12,7 @@ export function getAdapter(id: string): AgentAdapter {
 	const adapter = adapters.find((a) => a.info.id === id);
 	if (!adapter) {
 		const known = adapters.map((a) => a.info.id).join(", ");
-		throw new Error(`Agent inconnu : ${id}. Agents disponibles : ${known}`);
+		throw new Error(`Unknown agent: ${id}. Available agents: ${known}`);
 	}
 	return adapter;
 }

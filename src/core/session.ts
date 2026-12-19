@@ -1,5 +1,5 @@
-// Continuité de session : on note ce qui se passe (demandes, fichiers modifiés, commandes)
-// pour pouvoir le rappeler à l'agent quand il a compacté son contexte et en a perdu le détail.
+// Session continuity: we record what happens (requests, modified files, commands)
+// so it can be recalled to the agent after it has compacted its context and lost the details.
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,9 +10,9 @@ export type SessionEntry =
 	| { kind: "file_changed"; path: string }
 	| { kind: "command"; command: string };
 
-/** Les événements plus vieux que ça sont supprimés à l'ouverture du journal. */
+/** Events older than this are deleted when the journal is opened. */
 const RETENTION_MS = 7 * 24 * 3_600_000;
-/** Taille maximale d'une entrée enregistrée (un prompt peut contenir un énorme copier-coller). */
+/** Maximum size of a recorded entry (a prompt may contain a huge paste). */
 const MAX_ENTRY_CHARS = 2000;
 
 const SCHEMA = `
@@ -20,7 +20,7 @@ const SCHEMA = `
 		id          INTEGER PRIMARY KEY,
 		session_id  TEXT NOT NULL,
 		at          INTEGER NOT NULL,
-		entry       TEXT NOT NULL   -- SessionEntry en JSON
+		entry       TEXT NOT NULL   -- SessionEntry as JSON
 	);
 	CREATE INDEX IF NOT EXISTS session_events_by_session ON session_events (session_id, id);
 `;
@@ -28,11 +28,11 @@ const SCHEMA = `
 export class SessionLog {
 	readonly #db: DatabaseSync;
 
-	/** @param path chemin du fichier SQLite, ou ":memory:" pour un journal jetable. */
+	/** @param path path of the SQLite file, or ":memory:" for a disposable journal. */
 	constructor(path: string) {
 		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
 		this.#db = new DatabaseSync(path);
-		// Plusieurs hooks peuvent écrire en même temps : WAL + attente courte plutôt qu'une erreur « database is locked ».
+		// Several hooks may write at the same time: WAL + short wait rather than a "database is locked" error.
 		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
 		this.#db.exec(SCHEMA);
 		this.#db
@@ -48,7 +48,7 @@ export class SessionLog {
 			.run(sessionId, Date.now(), JSON.stringify(entry));
 	}
 
-	/** Toutes les entrées d'une session, de la plus ancienne à la plus récente. */
+	/** All entries of a session, from oldest to most recent. */
 	entries(sessionId: string): SessionEntry[] {
 		const rows = this.#db
 			.prepare(
@@ -63,7 +63,7 @@ export class SessionLog {
 	}
 }
 
-/** Note dans le journal ce qui mérite d'être retenu dans un événement d'agent. */
+/** Records in the journal what is worth keeping from an agent event. */
 export function recordEvent(log: SessionLog, event: Event): void {
 	const cut = (text: string) => text.slice(0, MAX_ENTRY_CHARS);
 	if (event.type === "user_prompt") {
@@ -84,8 +84,8 @@ export function recordEvent(log: SessionLog, event: Event): void {
 }
 
 /**
- * Construit le « Session Guide » : un rappel court de la session, réinjecté après une compaction.
- * Renvoie undefined s'il n'y a rien à rappeler.
+ * Builds the "Session Guide": a short reminder of the session, re-injected after a compaction.
+ * Returns undefined if there is nothing to remind.
  */
 export function buildSessionGuide(
 	entries: SessionEntry[],
@@ -105,24 +105,24 @@ export function buildSessionGuide(
 		const flat = text.replace(/\s+/g, " ").trim();
 		return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 	};
-	// Fichiers : sans doublon, les plus récemment modifiés d'abord.
+	// Files: without duplicates, most recently modified first.
 	const recentFiles = [...new Set(files.reverse())].slice(0, 20);
 
 	const sections = [
 		"# Session Guide (Free-Context)",
-		"Ton contexte vient d'être compacté. Voici un rappel de ce qui s'est passé avant, pour reprendre sans rien perdre.",
+		"Your context has just been compacted. Here is a reminder of what happened before, so you can resume without losing anything.",
 	];
 	if (prompts.length > 0) {
 		sections.push(
-			"## Dernières demandes de l'utilisateur",
+			"## Latest user requests",
 			...prompts.slice(-3).map((p) => `- ${oneLine(p, 300)}`),
 		);
 	}
 	if (recentFiles.length > 0)
-		sections.push("## Fichiers modifiés", ...recentFiles.map((f) => `- ${f}`));
+		sections.push("## Modified files", ...recentFiles.map((f) => `- ${f}`));
 	if (commands.length > 0) {
 		sections.push(
-			"## Dernières commandes",
+			"## Latest commands",
 			...commands.slice(-10).map((c) => `- \`${oneLine(c, 200)}\``),
 		);
 	}

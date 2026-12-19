@@ -1,4 +1,4 @@
-// Adaptateur Claude Code, écrit d'après la documentation publique des hooks :
+// Claude Code adapter, written from the public hooks documentation:
 // https://code.claude.com/docs/en/hooks
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
@@ -78,7 +78,7 @@ function parseEvent(raw: unknown): Event {
 	}
 }
 
-/** Traduit un appel d'outil Claude Code vers le vocabulaire commun du core. */
+/** Translates a Claude Code tool call into the core's common vocabulary. */
 function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
 	if (tool === "Bash" && typeof args.command === "string")
 		return { kind: "shell", command: args.command };
@@ -96,7 +96,7 @@ function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
 	return { kind: "other" };
 }
 
-/** Nom de l'événement tel que Claude Code l'attend dans hookSpecificOutput. */
+/** Event name as Claude Code expects it in hookSpecificOutput. */
 const hookEventName = {
 	session_start: "SessionStart",
 	user_prompt: "UserPromptSubmit",
@@ -109,8 +109,8 @@ const hookEventName = {
 function renderDecision(event: Event, decision: Decision): string | undefined {
 	const json = (value: unknown) => JSON.stringify(value);
 
-	// « allow » ne doit rien écrire : un permissionDecision "allow" explicite ferait sauter
-	// les demandes de permission de l'utilisateur, ce que Free-Context ne doit jamais faire.
+	// "allow" must write nothing: an explicit permissionDecision "allow" would skip
+	// the user's permission prompts, which Free-Context must never do.
 	if (decision.type === "allow") return undefined;
 
 	if (event.type === "pre_tool_use") {
@@ -126,7 +126,7 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 					},
 				});
 			case "rewrite":
-				// "ask" plutôt que "allow" : l'utilisateur garde la main sur la commande modifiée.
+				// "ask" rather than "allow": the user keeps control over the modified command.
 				return json({
 					hookSpecificOutput: {
 						...output,
@@ -145,7 +145,7 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 		return json({ decision: "block", reason: decision.message });
 
 	if (decision.type === "inject") {
-		// Pour PreCompact, Claude Code lit la sortie brute comme consignes de résumé.
+		// For PreCompact, Claude Code reads the raw output as summary instructions.
 		if (event.type === "pre_compact") return decision.text;
 		return json({
 			hookSpecificOutput: {
@@ -156,13 +156,13 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 	}
 
 	throw new Error(
-		`Claude Code ne sait pas appliquer « ${decision.type} » à l'événement ${event.type}`,
+		`Claude Code cannot apply '${decision.type}' to the event ${event.type}`,
 	);
 }
 
 async function detect() {
 	try {
-		// Commande en une seule chaîne : sous Windows, « claude » est un script .cmd qui passe par le shell.
+		// Single command string: on Windows, "claude" is a .cmd script that goes through the shell.
 		const { stdout } = await promisify(exec)("claude --version", {
 			timeout: 5000,
 		});

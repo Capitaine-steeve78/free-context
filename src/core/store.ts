@@ -16,7 +16,7 @@ const SCHEMA = `
 		id          INTEGER PRIMARY KEY,
 		label       TEXT NOT NULL UNIQUE,
 		indexed_at  INTEGER NOT NULL,
-		expires_at  INTEGER           -- NULL : ne périme jamais
+		expires_at  INTEGER           -- NULL: never expires
 	);
 
 	CREATE TABLE IF NOT EXISTS chunks (
@@ -26,9 +26,9 @@ const SCHEMA = `
 		body       TEXT NOT NULL
 	);
 
-	-- Deux index plein texte sur les mêmes morceaux (même rowid que chunks.id) :
-	-- « words » comprend les mots (racines anglaises), « trigram » retrouve les bouts
-	-- d'identifiants de code (noms de fonctions, chemins) que la racinisation abîme.
+	-- Two full-text indexes on the same chunks (same rowid as chunks.id):
+	-- "words" understands words (English stems), "trigram" finds the bits
+	-- of code identifiers (function names, paths) that stemming mangles.
 	CREATE VIRTUAL TABLE IF NOT EXISTS chunks_words USING fts5(title, body, tokenize = 'porter unicode61');
 	CREATE VIRTUAL TABLE IF NOT EXISTS chunks_trigram USING fts5(title, body, tokenize = 'trigram');
 
@@ -38,14 +38,14 @@ const SCHEMA = `
 	END;
 `;
 
-/** Constante de la fusion RRF : score = somme de 1 / (RRF_K + rang). 60 est la valeur usuelle. */
+/** RRF fusion constant: score = sum of 1 / (RRF_K + rank). 60 is the usual value. */
 const RRF_K = 60;
 
-/** Base de connaissances locale : indexe du texte et le retrouve par recherche plein texte classée. */
+/** Local knowledge base: indexes text and finds it again through ranked full-text search. */
 export class Store {
 	readonly #db: DatabaseSync;
 
-	/** @param path chemin du fichier SQLite, ou ":memory:" pour une base jetable. */
+	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
 	constructor(path: string) {
 		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
 		this.#db = new DatabaseSync(path);
@@ -53,12 +53,12 @@ export class Store {
 			this.#db.exec(SCHEMA);
 		} catch (error) {
 			throw new Error(
-				`Impossible de créer l'index (SQLite sans FTS5 ?) : ${error}`,
+				`Cannot create the index (SQLite without FTS5?): ${error}`,
 			);
 		}
 	}
 
-	/** Indexe un texte sous un nom de source. Réindexer la même source remplace l'ancienne version. */
+	/** Indexes a text under a source name. Re-indexing the same source replaces the old version. */
 	index(
 		source: string,
 		text: string,
@@ -97,16 +97,16 @@ export class Store {
 		return { chunks: chunks.length };
 	}
 
-	/** Cherche dans tout l'index et renvoie les meilleurs morceaux, du plus pertinent au moins pertinent. */
+	/** Searches the whole index and returns the best chunks, from most to least relevant. */
 	search(query: string, limit = 5): SearchResult[] {
 		this.purgeExpired();
 		const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
 		if (terms.length === 0) return [];
 
-		// Chaque terme est mis entre guillemets pour que la syntaxe FTS5 (AND, NEAR, *…) ne soit jamais interprétée.
+		// Each term is quoted so that FTS5 syntax (AND, NEAR, *...) is never interpreted.
 		const quote = (t: string) => `"${t}"`;
 		const wordsQuery = terms.map(quote).join(" OR ");
-		const longTerms = terms.filter((t) => t.length >= 3); // le trigram ne sait rien faire sous 3 caractères
+		const longTerms = terms.filter((t) => t.length >= 3); // trigram cannot do anything under 3 characters
 		const candidates = limit * 4;
 
 		const rankings = [this.#rankedIds("chunks_words", wordsQuery, candidates)];
@@ -136,7 +136,7 @@ export class Store {
 		return best.map(([id]) => getChunk.get(id) as unknown as SearchResult);
 	}
 
-	/** Supprime les sources dont la durée de vie est dépassée. */
+	/** Deletes sources whose lifetime has expired. */
 	purgeExpired(now = Date.now()): void {
 		this.#db
 			.prepare(

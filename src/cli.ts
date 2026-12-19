@@ -31,15 +31,15 @@ import { providers } from "./providers/index.js";
 import { createServer } from "./server.js";
 
 const USAGE = `Usage :
-  free-context [serve]                 lance le serveur MCP sur stdin/stdout
-  free-context hook --agent <id>       traite un hook d'agent (JSON sur stdin)
-  free-context doctor                  vérifie l'installation
+  free-context [serve]                 runs the MCP server on stdin/stdout
+  free-context hook --agent <id>       handles an agent hook (JSON on stdin)
+  free-context doctor                  checks the installation
   free-context install [--agent <id>] [--scope user|project]
-                                       branche Free-Context dans un agent (par défaut : claude-code, user)
+                                       plugs Free-Context into an agent (default: claude-code, user)
   free-context uninstall [--agent <id>] [--scope user|project]
-                                       défait l'installation
+                                       undoes the installation
   free-context gateway [--host 127.0.0.1] [--port 8787]
-                                       lance le gateway (proxy entre agents et API de modèles)
+                                       runs the gateway (proxy between agents and model APIs)
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
                                        opens the local Insight dashboard
   free-context team add <name> [--admin] | team list | team remove <name>
@@ -102,14 +102,14 @@ switch (command) {
 		);
 		break;
 	default:
-		console.error(`Commande inconnue : ${command}\n${USAGE}`);
+		console.error(`Unknown command: ${command}\n${USAGE}`);
 		process.exit(2);
 }
 
-/** Lit l'événement de l'agent sur stdin, le fait traiter par le core, écrit la réponse sur stdout. */
+/** Reads the agent's event from stdin, has the core process it, writes the response to stdout. */
 async function runHook(agentId: string | undefined): Promise<void> {
 	if (!agentId) {
-		console.error(`Il manque --agent.\n${USAGE}`);
+		console.error(`Missing --agent.\n${USAGE}`);
 		process.exit(2);
 	}
 	try {
@@ -119,7 +119,7 @@ async function runHook(agentId: string | undefined): Promise<void> {
 		const options: HookOptions = {
 			...DEFAULT_HOOK_OPTIONS,
 			memory: new Memory(dataDir, event.cwd),
-			// Règles d'équipe : versionnées dans le projet. Règles personnelles : dans le dossier de données.
+			// Team rules: versioned in the project. Personal rules: in the data directory.
 			protect: buildProtectConfig(
 				loadProtectFile(join(event.cwd, ".free-context", "protect.json")),
 				loadProtectFile(join(dataDir, "protect.json")),
@@ -141,7 +141,7 @@ async function runHook(agentId: string | undefined): Promise<void> {
 			log.close();
 		}
 	} catch (error) {
-		// Code 1 : erreur non bloquante pour l'agent. On ne bloque jamais son travail à cause d'un bug chez nous.
+		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
 		console.error(
 			`free-context hook : ${error instanceof Error ? error.message : error}`,
 		);
@@ -155,14 +155,14 @@ async function runInstall(
 	scope: string,
 ): Promise<void> {
 	if (scope !== "user" && scope !== "project") {
-		console.error(`--scope doit valoir user ou project.\n${USAGE}`);
+		console.error(`--scope must be user or project.\n${USAGE}`);
 		process.exit(2);
 	}
 	const adapter = getAdapter(agentId);
 	const action = adapter[command];
 	if (!action) {
 		console.error(
-			`${adapter.info.name} ne permet pas encore l'installation automatique.`,
+			`${adapter.info.name} does not support automatic installation yet.`,
 		);
 		process.exit(1);
 	}
@@ -182,7 +182,7 @@ function runGateway(host: string, port: number): void {
 		loadPrices(pricesFile),
 	);
 
-	// Exemple : FREE_CONTEXT_OPENAI_UPSTREAM=http://localhost:11434 pour passer par Ollama.
+	// Example: FREE_CONTEXT_OPENAI_UPSTREAM=http://localhost:11434 to go through Ollama.
 	const upstreams: Record<string, string> = {};
 	for (const provider of providers) {
 		const custom =
@@ -206,14 +206,14 @@ function runGateway(host: string, port: number): void {
 
 	createGateway({ activity, upstreams, middlewares }).listen(port, host, () => {
 		const base = `http://${host}:${port}`;
-		console.log(`Gateway Free-Context à l'écoute sur ${base}`);
+		console.log(`Free-Context gateway listening on ${base}`);
 		for (const provider of providers)
 			console.log(
 				`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
 			);
-		console.log(`Pour Claude Code : ANTHROPIC_BASE_URL=${base}`);
+		console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
 		console.log(
-			`Journal : ${join(dataDir, "gateway.sqlite")} · Prix : ${pricesFile}`,
+			`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
 		);
 	});
 }

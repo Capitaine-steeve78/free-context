@@ -1,5 +1,5 @@
-// API Chat Completions d'OpenAI (POST /v1/chat/completions), aussi parlée par beaucoup
-// de serveurs compatibles (Ollama, LM Studio, vLLM…).
+// OpenAI Chat Completions API (POST /v1/chat/completions), also spoken by many
+// compatible servers (Ollama, LM Studio, vLLM...).
 import { type ProviderCodec, parseSseData, type Usage } from "./types.js";
 
 interface OpenAiChunk {
@@ -16,7 +16,7 @@ function fromOpenAi(chunk: OpenAiChunk): Usage | undefined {
 	const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
 	return {
 		...(chunk.model === undefined ? {} : { model: chunk.model }),
-		// Chez OpenAI, prompt_tokens inclut les tokens venus du cache : on les sépare.
+		// At OpenAI, prompt_tokens includes the tokens served from cache: we split them out.
 		inputTokens: (chunk.usage.prompt_tokens ?? 0) - cached,
 		outputTokens: chunk.usage.completion_tokens ?? 0,
 		cacheReadTokens: cached,
@@ -27,8 +27,8 @@ function fromOpenAi(chunk: OpenAiChunk): Usage | undefined {
 function readUsage(body: string, contentType: string): Usage | undefined {
 	if (!contentType.includes("text/event-stream"))
 		return fromOpenAi(JSON.parse(body) as OpenAiChunk);
-	// En streaming, la consommation n'arrive que dans le dernier morceau, et seulement si
-	// le client a demandé stream_options.include_usage.
+	// In streaming, usage only arrives in the last chunk, and only if
+	// the client requested stream_options.include_usage.
 	const chunks = parseSseData(body) as OpenAiChunk[];
 	for (const chunk of chunks.reverse()) {
 		const usage = fromOpenAi(chunk);

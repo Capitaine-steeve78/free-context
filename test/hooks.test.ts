@@ -20,8 +20,8 @@ function preToolUse(action: ToolAction): Event {
 	};
 }
 
-describe("règles d'interception", () => {
-	it("bloque la lecture complète d'un gros fichier et propose ctx_index", () => {
+describe("interception rules", () => {
+	it("blocks a full read of a large file and suggests ctx_index", () => {
 		const decision = handleEvent(
 			preToolUse({
 				kind: "read_file",
@@ -35,7 +35,7 @@ describe("règles d'interception", () => {
 		});
 	});
 
-	it("laisse passer une lecture partielle", () => {
+	it("lets a partial read through", () => {
 		const decision = handleEvent(
 			preToolUse({
 				kind: "read_file",
@@ -46,7 +46,7 @@ describe("règles d'interception", () => {
 		expect(decision.type).toBe("allow");
 	});
 
-	it("laisse passer un petit fichier ou un fichier absent", () => {
+	it("lets a small file or a missing file through", () => {
 		expect(
 			handleEvent(
 				preToolUse({ kind: "read_file", path: "petit.txt", partial: false }),
@@ -60,7 +60,7 @@ describe("règles d'interception", () => {
 	});
 
 	it.each(["cat gros.log", 'type "gros.log"', "Get-Content gros.log"])(
-		"bloque « %s » sur un gros fichier",
+		"blocks '%s' on a large file",
 		(command) => {
 			expect(handleEvent(preToolUse({ kind: "shell", command })).type).toBe(
 				"deny",
@@ -69,7 +69,7 @@ describe("règles d'interception", () => {
 	);
 
 	it.each(["cat gros.log | head", "grep x gros.log", "cat petit.txt"])(
-		"laisse passer « %s »",
+		"lets '%s' through",
 		(command) => {
 			expect(handleEvent(preToolUse({ kind: "shell", command })).type).toBe(
 				"allow",

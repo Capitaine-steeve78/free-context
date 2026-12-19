@@ -1,5 +1,5 @@
-// Installation de Free-Context dans Claude Code : déclaration du serveur MCP (via la commande
-// « claude mcp ») et ajout des hooks dans settings.json. Tout est réversible avec uninstall.
+// Installs Free-Context into Claude Code: declares the MCP server (via the "claude mcp"
+// command) and adds the hooks to settings.json. Everything is reversible with uninstall.
 import { exec } from "node:child_process";
 import {
 	copyFileSync,
@@ -14,13 +14,13 @@ import { promisify } from "node:util";
 import type { InstallOptions } from "./types.js";
 
 const MCP_NAME = "free-context";
-/** Fin de la commande de hook : sert aussi à reconnaître nos entrées dans settings.json. */
+/** End of the hook command: also used to recognize our entries in settings.json. */
 const HOOK_SUFFIX = "hook --agent claude-code";
 /**
- * Hooks installés. matcher filtre les outils (ou, pour SessionStart, la raison du démarrage).
- * - PreToolUse : règles Protect et lectures de gros fichiers (core/hooks.ts).
- * - UserPromptSubmit, PostToolUse : noter la session (core/session.ts).
- * - SessionStart après compaction : réinjecter le Session Guide.
+ * Installed hooks. matcher filters the tools (or, for SessionStart, the start reason).
+ * - PreToolUse: Protect rules and reads of large files (core/hooks.ts).
+ * - UserPromptSubmit, PostToolUse: record the session (core/session.ts).
+ * - SessionStart after compaction: re-inject the Session Guide.
  */
 const HOOKS: { event: string; matcher?: string }[] = [
 	{
@@ -55,7 +55,7 @@ export function hookCommand(cliPath: string): string {
 const isOurs = (entry: HookEntry) =>
 	entry.hooks.some((h) => h.command.endsWith(HOOK_SUFFIX));
 
-/** Renvoie une copie des réglages sans aucune entrée de hook Free-Context. */
+/** Returns a copy of the settings without any Free-Context hook entry. */
 export function removeHooks(settings: Settings): Settings {
 	const hooks: Record<string, HookEntry[]> = {};
 	for (const [event, entries] of Object.entries(settings.hooks ?? {})) {
@@ -66,7 +66,7 @@ export function removeHooks(settings: Settings): Settings {
 	return Object.keys(hooks).length > 0 ? { ...rest, hooks } : rest;
 }
 
-/** Renvoie une copie des réglages avec les hooks Free-Context (sans doublon si déjà présents). */
+/** Returns a copy of the settings with the Free-Context hooks (no duplicates if already present). */
 export function addHooks(settings: Settings, command: string): Settings {
 	const clean = removeHooks(settings);
 	const hooks = { ...clean.hooks };
@@ -81,8 +81,8 @@ export function addHooks(settings: Settings, command: string): Settings {
 }
 
 /**
- * Modifie un fichier settings.json. Avant la toute première modification, une copie
- * de l'original est gardée à côté (settings.json.free-context.bak).
+ * Modifies a settings.json file. Before the very first change, a copy
+ * of the original is kept next to it (settings.json.free-context.bak).
  */
 export function updateSettingsFile(
 	file: string,
@@ -104,7 +104,7 @@ export async function install(options: InstallOptions): Promise<string[]> {
 	const file = settingsPath(options);
 	updateSettingsFile(file, (s) => addHooks(s, hookCommand(options.cliPath)));
 
-	// On retire d'abord une éventuelle ancienne déclaration, pour que l'installation soit rejouable.
+	// Remove any previous declaration first, so that the installation can be re-run.
 	await run(`claude mcp remove ${MCP_NAME} --scope ${options.scope}`, {
 		cwd: options.projectDir,
 	}).catch(() => {});
@@ -114,8 +114,8 @@ export async function install(options: InstallOptions): Promise<string[]> {
 	);
 
 	return [
-		`Hooks ajoutés dans ${file}`,
-		`Serveur MCP « ${MCP_NAME} » déclaré (portée ${options.scope})`,
+		`Hooks added to ${file}`,
+		`MCP server '${MCP_NAME}' declared (scope ${options.scope})`,
 	];
 }
 
@@ -124,15 +124,15 @@ export async function uninstall(options: InstallOptions): Promise<string[]> {
 	const file = settingsPath(options);
 	if (existsSync(file)) {
 		updateSettingsFile(file, removeHooks);
-		done.push(`Hooks retirés de ${file}`);
+		done.push(`Hooks removed from ${file}`);
 	}
 	try {
 		await run(`claude mcp remove ${MCP_NAME} --scope ${options.scope}`, {
 			cwd: options.projectDir,
 		});
-		done.push(`Serveur MCP « ${MCP_NAME} » retiré (portée ${options.scope})`);
+		done.push(`MCP server '${MCP_NAME}' removed (scope ${options.scope})`);
 	} catch {
-		done.push(`Serveur MCP « ${MCP_NAME} » : rien à retirer`);
+		done.push(`MCP server '${MCP_NAME}': nothing to remove`);
 	}
 	return done;
 }

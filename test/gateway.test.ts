@@ -7,7 +7,7 @@ import { createGateway } from "../src/gateway/server.js";
 import { anthropic } from "../src/providers/anthropic.js";
 import { openai } from "../src/providers/openai.js";
 
-/** Fausse API Anthropic : répond en JSON ou en SSE et garde la dernière requête reçue. */
+/** Fake Anthropic API: replies in JSON or SSE and keeps the last request received. */
 let lastRequest:
 	| { headers: Record<string, unknown>; body: Record<string, unknown> }
 	| undefined;
@@ -19,10 +19,10 @@ const fakeApi = createServer(async (req, res) => {
 	if (body.stream) {
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		res.write(
-			`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { model: "modele-test", usage: { input_tokens: 10, output_tokens: 1 } } })}\n\n`,
+			`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { model: "test-model", usage: { input_tokens: 10, output_tokens: 1 } } })}\n\n`,
 		);
 		res.write(
-			`event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { text: "Bonjour" } })}\n\n`,
+			`event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { text: "Hello" } })}\n\n`,
 		);
 		res.end(
 			`event: message_delta\ndata: ${JSON.stringify({ type: "message_delta", usage: { output_tokens: 7 } })}\n\n`,
@@ -32,15 +32,15 @@ const fakeApi = createServer(async (req, res) => {
 	res.writeHead(200, { "content-type": "application/json" });
 	res.end(
 		JSON.stringify({
-			model: "modele-test",
-			content: [{ type: "text", text: "Bonjour" }],
+			model: "test-model",
+			content: [{ type: "text", text: "Hello" }],
 			usage: { input_tokens: 10, output_tokens: 5 },
 		}),
 	);
 });
 
 const activity = new ActivityLog(":memory:", {
-	"modele-test": { input: 1, output: 2 },
+	"test-model": { input: 1, output: 2 },
 });
 let gateway: Server;
 let base = "";
@@ -59,8 +59,8 @@ beforeAll(async () => {
 		upstreams: { anthropic: `http://127.0.0.1:${apiPort}` },
 		middlewares: [
 			(request) => {
-				if (request.body.model === "interdit")
-					throw new GatewayRefusal(403, "Modèle refusé par la règle de test");
+				if (request.body.model === "forbidden")
+					throw new GatewayRefusal(403, "Model refused by test rule");
 				return {
 					...request,
 					body: { ...request.body, metadata: { via: "free-context" } },
@@ -80,53 +80,53 @@ const post = (body: unknown) =>
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
-			"x-api-key": "sk-secret-de-test",
+			"x-api-key": "sk-test-secret",
 			"user-agent": "agent-test/1.0",
 		},
 		body: JSON.stringify(body),
 	});
 
 describe("gateway", () => {
-	it("transmet la requête avec la clé du développeur et les middlewares appliqués", async () => {
-		const response = await post({ model: "modele-test", messages: [] });
+	it("passes the request through with the developer's key and the middlewares applied", async () => {
+		const response = await post({ model: "test-model", messages: [] });
 		expect(response.status).toBe(200);
-		expect((await response.json()).content[0].text).toBe("Bonjour");
-		expect(lastRequest?.headers["x-api-key"]).toBe("sk-secret-de-test");
+		expect((await response.json()).content[0].text).toBe("Hello");
+		expect(lastRequest?.headers["x-api-key"]).toBe("sk-test-secret");
 		expect(lastRequest?.body.metadata).toEqual({ via: "free-context" });
 	});
 
-	it("transmet le streaming tel quel et compte les tokens", async () => {
+	it("passes streaming through unchanged and counts tokens", async () => {
 		const response = await post({
-			model: "modele-test",
+			model: "test-model",
 			messages: [],
 			stream: true,
 		});
 		const text = await response.text();
 		expect(text).toContain("event: message_start");
-		expect(text).toContain("Bonjour");
+		expect(text).toContain("Hello");
 		const today = activity.dailyTotals() as {
 			model: string;
 			outputTokens: number;
 			costUsd: number;
 		}[];
-		const row = today.find((r) => r.model === "modele-test");
+		const row = today.find((r) => r.model === "test-model");
 		expect(row?.outputTokens).toBe(12); // 5 (JSON) + 7 (streaming)
 		expect(row?.costUsd).toBeCloseTo((20 * 1 + 12 * 2) / 1_000_000);
 	});
 
-	it("renvoie le refus d'un middleware", async () => {
-		const response = await post({ model: "interdit", messages: [] });
+	it("returns a middleware refusal", async () => {
+		const response = await post({ model: "forbidden", messages: [] });
 		expect(response.status).toBe(403);
-		expect((await response.json()).error.message).toContain("règle de test");
+		expect((await response.json()).error.message).toContain("test rule");
 	});
 
-	it("refuse une route inconnue", async () => {
+	it("refuses an unknown route", async () => {
 		expect(
 			(await fetch(`${base}/v1/autre`, { method: "POST", body: "{}" })).status,
 		).toBe(404);
 	});
 
-	it("répond 502 si l'API est injoignable", async () => {
+	it("responds 502 if the API is unreachable", async () => {
 		const offline = createGateway({
 			activity,
 			upstreams: { anthropic: "http://127.0.0.1:9" },
@@ -141,8 +141,8 @@ describe("gateway", () => {
 	});
 });
 
-describe("lecture de la consommation", () => {
-	it("OpenAI : sépare les tokens venus du cache", () => {
+describe("reading usage", () => {
+	it("OpenAI: separates tokens coming from the cache", () => {
 		const usage = openai.readUsage(
 			JSON.stringify({
 				model: "m",
@@ -163,12 +163,12 @@ describe("lecture de la consommation", () => {
 		});
 	});
 
-	it("OpenAI streaming : lit le dernier morceau", () => {
+	it("OpenAI streaming: reads the last chunk", () => {
 		const body = `data: {"model":"m","usage":null}\n\ndata: {"model":"m","usage":{"prompt_tokens":3,"completion_tokens":4}}\n\ndata: [DONE]\n\n`;
 		expect(openai.readUsage(body, "text/event-stream")?.outputTokens).toBe(4);
 	});
 
-	it("Anthropic : compte le cache", () => {
+	it("Anthropic: counts the cache", () => {
 		const usage = anthropic.readUsage(
 			JSON.stringify({
 				model: "m",
@@ -184,11 +184,11 @@ describe("lecture de la consommation", () => {
 		expect(usage).toMatchObject({ cacheReadTokens: 50, cacheWriteTokens: 8 });
 	});
 
-	it("sans prix connu, pas de coût inventé", () => {
+	it("without a known price, no cost is invented", () => {
 		expect(
 			estimateCost(
 				{
-					model: "inconnu",
+					model: "unknown",
 					inputTokens: 1,
 					outputTokens: 1,
 					cacheReadTokens: 0,
@@ -200,11 +200,11 @@ describe("lecture de la consommation", () => {
 	});
 });
 
-describe("routes voisines", () => {
-	it("transmet /v1/messages/count_tokens", async () => {
+describe("neighboring routes", () => {
+	it("passes /v1/messages/count_tokens through", async () => {
 		const response = await fetch(`${base}/v1/messages/count_tokens`, {
 			method: "POST",
-			body: '{"model":"modele-test"}',
+			body: '{"model":"test-model"}',
 		});
 		expect(response.status).toBe(200);
 	});

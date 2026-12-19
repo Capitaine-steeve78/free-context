@@ -1,7 +1,7 @@
-// Gateway self-host : un proxy local entre les agents et les API de modèles.
-// L'agent pointe vers lui (ANTHROPIC_BASE_URL, OPENAI_BASE_URL…). Chaque requête passe dans les
-// middlewares, part vers l'API d'origine avec la clé du développeur (jamais stockée), et la réponse
-// revient telle quelle, streaming compris. Une ligne de journal est écrite à la fin.
+// Gateway self-host: a local proxy between agents and model APIs.
+// The agent points to it (ANTHROPIC_BASE_URL, OPENAI_BASE_URL...). Each request goes through the
+// middlewares, leaves for the original API with the developer's key (never stored), and the response
+// comes back as-is, streaming included. A log line is written at the end.
 import {
 	createServer,
 	type IncomingHttpHeaders,
@@ -26,16 +26,16 @@ export interface GatewayOptions {
 	activity: ActivityLog;
 	providers?: readonly ProviderCodec[];
 	middlewares?: readonly Middleware[];
-	/** Adresse de l'API d'origine par fournisseur, à la place de celle par défaut. */
+	/** Address of the original API per provider, replacing the default one. */
 	upstreams?: Record<string, string>;
 }
 
-/** Taille maximale d'une requête d'agent (une conversation avec images peut être grosse). */
+/** Maximum size of an agent request (a conversation with images can be large). */
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
-/** Au-delà, la réponse continue d'être transmise mais n'est plus gardée pour compter les tokens. */
+/** Beyond this, the response keeps being forwarded but is no longer kept for counting tokens. */
 const MAX_RECORDED_RESPONSE_BYTES = 20 * 1024 * 1024;
 
-/** En-têtes propres à une connexion HTTP : ils ne doivent pas être recopiés d'un côté à l'autre. */
+/** Headers specific to one HTTP connection: they must not be copied from one side to the other. */
 const CONNECTION_HEADERS = new Set([
 	"host",
 	"connection",
@@ -44,7 +44,7 @@ const CONNECTION_HEADERS = new Set([
 	"transfer-encoding",
 	"upgrade",
 	"proxy-connection",
-	// On veut une réponse non compressée, pour pouvoir lire la consommation de tokens.
+	// We want an uncompressed response, so that token usage can be read.
 	"accept-encoding",
 	"content-encoding",
 ]);
@@ -52,13 +52,13 @@ const CONNECTION_HEADERS = new Set([
 export function createGateway(options: GatewayOptions): Server {
 	return createServer((req, res) => {
 		handle(req, res, options).catch((error: unknown) => {
-			// Erreur après le début de la réponse (client parti, API coupée) : on ferme proprement.
+			// Error after the response started (client gone, API cut off): close cleanly.
 			if (res.headersSent) res.end();
 			else
 				sendError(
 					res,
 					500,
-					`Erreur interne du gateway : ${error instanceof Error ? error.message : error}`,
+					`Internal gateway error: ${error instanceof Error ? error.message : error}`,
 				);
 		});
 	});
@@ -78,11 +78,11 @@ async function handle(
 	}
 
 	const codec = (options.providers ?? defaultProviders).find(
-		// startsWith : couvre aussi les routes voisines (ex. /v1/messages/count_tokens chez Anthropic).
+		// startsWith: also covers neighboring routes (e.g. /v1/messages/count_tokens at Anthropic).
 		(p) => url.pathname.startsWith(p.path),
 	);
 	if (!codec || req.method !== "POST") {
-		sendError(res, 404, `Route inconnue : ${req.method} ${url.pathname}`);
+		sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
 		return;
 	}
 
@@ -121,7 +121,7 @@ async function handle(
 		return;
 	}
 
-	// Si l'agent coupe la connexion, on coupe aussi la requête au modèle : inutile de payer la suite.
+	// If the agent closes the connection, the model request is closed too: no point paying for the rest.
 	const abort = new AbortController();
 	res.on("close", () => {
 		if (!res.writableFinished) abort.abort();
@@ -140,7 +140,7 @@ async function handle(
 		sendError(
 			res,
 			502,
-			`API ${codec.id} injoignable (${upstream}) : ${error instanceof Error ? error.message : error}`,
+			`API ${codec.id} unreachable (${upstream}): ${error instanceof Error ? error.message : error}`,
 		);
 		log(502, request);
 		return;
@@ -173,7 +173,7 @@ async function handle(
 				response.headers.get("content-type") ?? "",
 			);
 		} catch {
-			// réponse illisible pour le comptage : on journalise sans les tokens plutôt que d'échouer
+			// Unreadable response for counting: log without the tokens rather than failing
 		}
 	}
 	log(response.status, request, usage);
@@ -194,7 +194,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 	for await (const chunk of req as AsyncIterable<Buffer>) {
 		size += chunk.length;
 		if (size > MAX_REQUEST_BYTES)
-			throw new GatewayRefusal(413, "Requête trop grosse pour le gateway.");
+			throw new GatewayRefusal(413, "Request too large for the gateway.");
 		chunks.push(chunk);
 	}
 	return Buffer.concat(chunks).toString("utf8");

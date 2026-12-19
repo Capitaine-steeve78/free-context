@@ -3,11 +3,11 @@ import { detectRuntimes, execute } from "../src/core/sandbox.js";
 import { call, connect } from "./helpers.js";
 
 describe("sandbox", () => {
-	it("détecte au moins Node", () => {
+	it("detects at least Node", () => {
 		expect(detectRuntimes().javascript).toBeDefined();
 	});
 
-	it("exécute du JavaScript et renvoie stdout", async () => {
+	it("runs JavaScript and returns stdout", async () => {
 		const result = await execute({
 			language: "javascript",
 			code: "console.log(6 * 7)",
@@ -19,7 +19,7 @@ describe("sandbox", () => {
 		});
 	});
 
-	it("exécute du TypeScript", async () => {
+	it("runs TypeScript", async () => {
 		const result = await execute({
 			language: "typescript",
 			code: "const n: number = 1; console.log(n + 1)",
@@ -27,8 +27,8 @@ describe("sandbox", () => {
 		expect(result.stdout.trim()).toBe("2");
 	});
 
-	it("ne transmet pas les secrets de l'environnement", async () => {
-		process.env.FREE_CONTEXT_TEST_SECRET = "chut";
+	it("does not pass environment secrets through", async () => {
+		process.env.FREE_CONTEXT_TEST_SECRET = "shh";
 		const result = await execute({
 			language: "javascript",
 			code: "console.log(process.env.FREE_CONTEXT_TEST_SECRET ?? 'absent')",
@@ -37,7 +37,7 @@ describe("sandbox", () => {
 		expect(result.stdout.trim()).toBe("absent");
 	});
 
-	it("arrête un script trop long", async () => {
+	it("stops a script that runs too long", async () => {
 		const result = await execute({
 			language: "javascript",
 			code: "setInterval(() => {}, 1000)",
@@ -46,7 +46,7 @@ describe("sandbox", () => {
 		expect(result.timedOut).toBe(true);
 	});
 
-	it("plafonne la sortie", async () => {
+	it("caps the output", async () => {
 		const result = await execute({
 			language: "javascript",
 			code: "console.log('x'.repeat(5000))",
@@ -58,43 +58,43 @@ describe("sandbox", () => {
 });
 
 describe("ctx_execute", () => {
-	it("renvoie une petite sortie telle quelle", async () => {
+	it("returns a small output as is", async () => {
 		const client = await connect();
 		const result = await call(client, "ctx_execute", {
 			language: "javascript",
-			code: "console.log('bonjour')",
+			code: "console.log('hello')",
 		});
-		expect(result.text).toContain("bonjour");
+		expect(result.text).toContain("hello");
 		expect(result.isError).toBe(false);
 	});
 
-	it("indexe une grosse sortie et renvoie les passages liés à l'intention", async () => {
+	it("indexes a large output and returns the passages related to the intent", async () => {
 		const client = await connect();
 		const code =
-			"for (let i = 0; i < 2000; i++) console.log(i === 1500 ? 'ERREUR disque plein' : 'ligne ' + i)";
+			"for (let i = 0; i < 2000; i++) console.log(i === 1500 ? 'ERROR disk full' : 'line ' + i)";
 		const result = await call(client, "ctx_execute", {
 			language: "javascript",
 			code,
-			intent: "erreur disque",
+			intent: "disk error",
 		});
-		expect(result.text).toMatch(/indexée sous/);
-		expect(result.text).toContain("ERREUR disque plein");
+		expect(result.text).toMatch(/indexed under/);
+		expect(result.text).toContain("ERROR disk full");
 		expect(result.text.length).toBeLessThan(4000);
 	});
 
-	it("signale un code de sortie non nul comme une erreur", async () => {
+	it("reports a non-zero exit code as an error", async () => {
 		const client = await connect();
 		const result = await call(client, "ctx_execute", {
 			language: "javascript",
 			code: "process.exit(3)",
 		});
 		expect(result.isError).toBe(true);
-		expect(result.text).toContain("code de sortie : 3");
+		expect(result.text).toContain("exit code: 3");
 	});
 });
 
-describe.runIf(detectRuntimes().python)("sandbox Python", () => {
-	it("exécute du Python", async () => {
+describe.runIf(detectRuntimes().python)("Python sandbox", () => {
+	it("runs Python", async () => {
 		const result = await execute({ language: "python", code: "print(6 * 7)" });
 		expect(result.stdout.trim()).toBe("42");
 	});

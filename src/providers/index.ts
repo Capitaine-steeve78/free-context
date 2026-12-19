@@ -1,4 +1,4 @@
-// Couche « providers » : un module par API de modèle, utilisée seulement par le gateway.
+// "providers" layer: one module per model API, used only by the gateway.
 import { anthropic } from "./anthropic.js";
 import { openai } from "./openai.js";
 import type { ProviderCodec } from "./types.js";

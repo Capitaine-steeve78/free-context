@@ -1,23 +1,23 @@
-/** Une requête d'agent vers un modèle, telle que les middlewares la voient. */
+/** One agent request to a model, as the middlewares see it. */
 export interface GatewayRequest {
-	/** Fournisseur visé (id du codec : anthropic, openai…). */
+	/** Targeted provider (codec id: anthropic, openai...). */
 	provider: string;
 	headers: Record<string, string>;
-	/** Corps JSON de la requête (messages, modèle, outils…). */
+	/** JSON body of the request (messages, model, tools...). */
 	body: Record<string, unknown>;
 	/** Developer making the request, once the auth middleware has identified them (idea 9 quater). */
 	user?: string;
 }
 
 /**
- * Un middleware reçoit la requête et renvoie la requête (éventuellement modifiée) à envoyer au modèle.
- * Pour refuser, il lève une GatewayRefusal. Exemples à venir : règles Protect, mémoire, quotas.
+ * A middleware receives the request and returns the request (possibly modified) to send to the model.
+ * To refuse, it throws a GatewayRefusal. Upcoming examples: Protect rules, memory, quotas.
  */
 export type Middleware = (
 	request: GatewayRequest,
 ) => GatewayRequest | Promise<GatewayRequest>;
 
-/** Refus volontaire d'un middleware : renvoyé tel quel à l'agent avec ce code HTTP. */
+/** Deliberate refusal by a middleware: returned as-is to the agent with this HTTP status. */
 export class GatewayRefusal extends Error {
 	constructor(
 		readonly status: number,
@@ -27,7 +27,7 @@ export class GatewayRefusal extends Error {
 	}
 }
 
-/** Fait passer la requête dans chaque middleware, dans l'ordre. */
+/** Passes the request through each middleware, in order. */
 export async function runPipeline(
 	request: GatewayRequest,
 	middlewares: readonly Middleware[],

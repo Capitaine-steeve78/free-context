@@ -1,4 +1,4 @@
-// API Messages d'Anthropic (POST /v1/messages).
+// Anthropic Messages API (POST /v1/messages).
 import { type ProviderCodec, parseSseData, type Usage } from "./types.js";
 
 interface AnthropicUsage {
@@ -32,8 +32,8 @@ function readUsage(body: string, contentType: string): Usage | undefined {
 			: undefined;
 	}
 
-	// En streaming : « message_start » donne le modèle et les tokens d'entrée,
-	// puis chaque « message_delta » donne le total cumulé des tokens de sortie.
+	// In streaming: "message_start" gives the model and the input tokens,
+	// then each "message_delta" gives the cumulative total of output tokens.
 	let usage: Usage | undefined;
 	for (const event of parseSseData(body) as {
 		type?: string;

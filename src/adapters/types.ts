@@ -1,43 +1,43 @@
 import type { Decision, Event } from "../core/events.js";
 
-/** Version de l'interface AgentAdapter. À incrémenter à chaque changement incompatible. */
+/** Version of the AgentAdapter interface. Increment it on every breaking change. */
 export const ADAPTER_API_VERSION = 1;
 
-/** Ce que l'agent sait faire. Le core choisit sa stratégie en fonction de ces drapeaux. */
+/** What the agent can do. The core chooses its strategy based on these flags. */
 export interface Capabilities {
-	/** L'agent exécute des hooks à des moments clés. */
+	/** The agent runs hooks at key moments. */
 	hooks: boolean;
-	/** L'agent peut bloquer ou modifier un appel d'outil avant son exécution. */
+	/** The agent can block or modify a tool call before it runs. */
 	preToolHook: boolean;
-	/** L'agent prévient avant de compacter son contexte. */
+	/** The agent notifies before compacting its context. */
 	compactionHook: boolean;
-	/** L'agent sait se connecter à un serveur MCP. */
+	/** The agent can connect to an MCP server. */
 	mcp: boolean;
-	/** L'agent lit un fichier d'instructions (CLAUDE.md, AGENTS.md…). */
+	/** The agent reads an instructions file (CLAUDE.md, AGENTS.md…). */
 	instructionsFile: boolean;
-	/** On peut rediriger l'agent vers un autre point d'accès API (pour le gateway). */
+	/** The agent can be redirected to another API endpoint (for the gateway). */
 	baseUrlOverride: boolean;
 }
 
 export interface InstallOptions {
-	/** user : pour tous les projets ; project : seulement pour projectDir. */
+	/** user: for all projects; project: only for projectDir. */
 	scope: "user" | "project";
 	projectDir: string;
-	/** Chemin absolu de dist/cli.js, appelé par les hooks et par le serveur MCP. */
+	/** Absolute path of dist/cli.js, called by the hooks and by the MCP server. */
 	cliPath: string;
 }
 
 export interface AgentAdapter {
 	info: { id: string; name: string; apiVersion: number };
 	capabilities: Capabilities;
-	/** L'agent est-il installé sur cette machine, et en quelle version ? */
+	/** Is the agent installed on this machine, and which version? */
 	detect(): Promise<{ installed: boolean; version?: string }>;
-	/** Traduit l'entrée brute d'un hook (JSON déjà parsé) en événement interne. Lève une erreur si l'entrée est invalide. */
+	/** Translates the raw hook input (already parsed JSON) into an internal event. Throws an error if the input is invalid. */
 	parseEvent(raw: unknown): Event;
-	/** Traduit une décision du core en texte à écrire sur la sortie du hook, ou undefined s'il n'y a rien à écrire. */
+	/** Translates a core decision into text to write to the hook output, or undefined if there is nothing to write. */
 	renderDecision(event: Event, decision: Decision): string | undefined;
-	/** Branche Free-Context dans l'agent (MCP, hooks). Renvoie la liste de ce qui a été fait. Absent si l'agent ne le permet pas. */
+	/** Plugs Free-Context into the agent (MCP, hooks). Returns the list of what was done. Absent if the agent does not allow it. */
 	install?(options: InstallOptions): Promise<string[]>;
-	/** Défait exactement ce que install() a fait. */
+	/** Exactly undoes what install() did. */
 	uninstall?(options: InstallOptions): Promise<string[]>;
 }

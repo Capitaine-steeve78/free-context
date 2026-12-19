@@ -4,11 +4,11 @@ import { runAdapterContract } from "./adapter-contract.js";
 
 for (const adapter of adapters) runAdapterContract(adapter);
 
-describe("registre des adaptateurs", () => {
-	it("retrouve un adaptateur par son id", () => {
+describe("adapter registry", () => {
+	it("finds an adapter by its id", () => {
 		expect(getAdapter("claude-code").info.name).toBe("Claude Code");
 	});
-	it("explique quels agents existent quand l'id est inconnu", () => {
+	it("explains which agents exist when the id is unknown", () => {
 		expect(() => getAdapter("zed")).toThrow(/claude-code/);
 	});
 });
