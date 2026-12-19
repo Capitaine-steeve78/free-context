@@ -21,12 +21,12 @@ and session tracking. No telemetry.
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
 
-Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 930 KB log,
+Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 3 MB log,
 a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
 line the agent was looking for is still in the answer.
 
-Warning: the sandbox is for now a simple subprocess (maximum delay, output capped at 1 MB,
-cleaned environment). It does not prevent access to files or the network. See
+Warning: the sandbox is for now a simple subprocess (maximum delay, output capped at 20 MB
+per stream, keeping its beginning and end, cleaned environment). It does not prevent access to files or the network. See
 [SECURITY.md](SECURITY.md).
 
 ## Try it with Claude Code

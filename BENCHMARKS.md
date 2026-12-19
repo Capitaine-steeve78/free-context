@@ -22,7 +22,7 @@ The scenarios:
 
 | Scenario      | What the agent does                                                             |
 | ------------- | ------------------------------------------------------------------------------- |
-| Large log     | Prints a 12,000-line log with `ctx_execute`, intent "ERROR timeout".            |
+| Large log     | Prints a 40,000-line log (3 MB) with `ctx_execute`, intent "ERROR timeout".      |
 | Monorepo grep | Prints 3,000 grep matches, intent "legacyInitDeprecated".                       |
 | Large doc     | Indexes a 300-section API reference with `ctx_index`, then one `ctx_search`.     |
 
@@ -34,17 +34,17 @@ Node v26.13.0, Windows 10, 2026-12-19:
 
 | Scenario                            | Without (raw)              | With Free-Context      | Saved | Answer kept |
 | ----------------------------------- | -------------------------- | ---------------------- | ----- | ----------- |
-| Large log (12k lines)               | 931.7 KB (~238,526 tokens) | 2.6 KB (~660 tokens)   | 99.7% | yes         |
+| Large log (40k lines)               | 3,106.6 KB (~795,281 tokens) | 2.6 KB (~661 tokens) | 99.9% | yes         |
 | Monorepo grep (3k matches)          | 232.2 KB (~59,432 tokens)  | 2.6 KB (~662 tokens)   | 98.9% | yes         |
-| Large doc (300 sections) + 1 search | 504.1 KB (~129,058 tokens) | 4.6 KB (~1,173 tokens) | 99.1% | yes         |
+| Large doc (300 sections) + 1 search | 503.7 KB (~128,947 tokens) | 4.6 KB (~1,173 tokens) | 99.1% | yes         |
 
-Search: 20/20 topics ranked first; median 2.1 ms per `ctx_search` (MCP round trip included).
+Search: 20/20 topics ranked first; median 2.3 ms per `ctx_search` (MCP round trip included).
 
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.
 - An agent often runs a few more searches after the first one. Each one costs about as much
   as the "With" column of the doc scenario.
-- Outputs larger than 1 MB are cut by the sandbox before indexing: a line after the first
-  megabyte is not found. That is why the log scenario stays under 1 MB.
+- Outputs up to 20 MB per stream are indexed whole. Beyond that, the sandbox keeps the first and
+  the last 10 MB and drops the middle.
 - Semantic search is not measured (it needs Ollama).

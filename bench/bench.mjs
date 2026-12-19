@@ -39,11 +39,11 @@ const sentence = (n) => Array.from({ length: n }, () => pick(FILLER)).join(" ");
 /** 20,000 log lines with one real failure hidden inside. */
 function bigLog() {
 	const lines = [];
-	for (let i = 0; i < 12_000; i++) {
+	for (let i = 0; i < 40_000; i++) {
 		lines.push(
 			`2026-12-19T10:${String(i % 60).padStart(2, "0")}:00Z INFO ${sentence(8)}`,
 		);
-		if (i === 7777)
+		if (i === 33_333)
 			lines.push(
 				"2026-12-19T10:17:00Z ERROR ERR-4711 connection timeout to db-primary after 30000 ms",
 			);
@@ -143,7 +143,7 @@ async function execScenario(name, content, intent, needle) {
 }
 
 await execScenario(
-	"Large log (12k lines)",
+	"Large log (40k lines)",
 	bigLog(),
 	"ERROR timeout",
 	"ERR-4711",

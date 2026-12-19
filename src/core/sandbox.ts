@@ -67,7 +67,11 @@ export interface ExecuteOptions {
 	/** Working folder. By default, the script's disposable temporary folder. */
 	cwd?: string;
 	timeoutMs?: number;
-	/** Beyond this, the output is cut (protects memory if a program writes endlessly). */
+	/**
+	 * Most bytes kept per stream (stdout, stderr). Beyond it, the beginning and the end are kept
+	 * and the middle is dropped: errors and summaries are usually at the end. Protects memory if a
+	 * program writes endlessly.
+	 */
 	maxOutputBytes?: number;
 }
 
@@ -130,12 +134,70 @@ function cleanEnv(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Large enough for real logs and builds: the output goes to the index, not to the context. */
+export const DEFAULT_MAX_OUTPUT_BYTES = 20_000_000;
+
+/**
+ * Keeps the first and last `limit / 2` bytes of a stream, in bounded memory.
+ * The middle, if any, is replaced by a note saying how much was dropped.
+ */
+class HeadTailCapture {
+	readonly #half: number;
+	readonly #head: Buffer[] = [];
+	#headBytes = 0;
+	#tail: Buffer[] = [];
+	#tailBytes = 0;
+	#droppedBytes = 0;
+
+	constructor(limit: number) {
+		this.#half = Math.floor(limit / 2);
+	}
+
+	get truncated(): boolean {
+		return this.#droppedBytes > 0;
+	}
+
+	add(chunk: Buffer): void {
+		const headRoom = this.#half - this.#headBytes;
+		if (headRoom > 0) {
+			this.#head.push(chunk.subarray(0, headRoom));
+			this.#headBytes += Math.min(headRoom, chunk.length);
+			chunk = chunk.subarray(headRoom);
+		}
+		if (chunk.length === 0) return;
+		this.#tail.push(chunk);
+		this.#tailBytes += chunk.length;
+		// Drop whole old buffers, then cut the oldest one, so the tail never exceeds its half.
+		while (this.#tailBytes > this.#half) {
+			const oldest = this.#tail[0] as Buffer;
+			const excess = this.#tailBytes - this.#half;
+			if (oldest.length <= excess) {
+				this.#tail.shift();
+				this.#tailBytes -= oldest.length;
+				this.#droppedBytes += oldest.length;
+			} else {
+				this.#tail[0] = oldest.subarray(excess);
+				this.#tailBytes -= excess;
+				this.#droppedBytes += excess;
+			}
+		}
+	}
+
+	text(): string {
+		const head = Buffer.concat(this.#head).toString("utf8");
+		const tail = Buffer.concat(this.#tail).toString("utf8");
+		return this.truncated
+			? `${head}\n[… ${this.#droppedBytes} bytes skipped …]\n${tail}`
+			: head + tail;
+	}
+}
+
 export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	const {
 		language,
 		code,
 		timeoutMs = 30_000,
-		maxOutputBytes = 1_000_000,
+		maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
 	} = options;
 	const runtime = RUNTIMES[language];
 	const executable = resolveRuntime(language);
@@ -178,28 +240,12 @@ function run(
 			windowsHide: true,
 		});
 
-		let stdout = "";
-		let stderr = "";
-		let totalBytes = 0;
-		let truncated = false;
+		// Raw bytes are kept until the end, so a UTF-8 character split across two chunks stays whole.
+		const stdout = new HeadTailCapture(maxOutputBytes);
+		const stderr = new HeadTailCapture(maxOutputBytes);
 		let timedOut = false;
-
-		const collect = (chunk: Buffer, append: (text: string) => void) => {
-			if (truncated) return;
-			const room = maxOutputBytes - totalBytes;
-			if (chunk.length > room) {
-				truncated = true;
-				chunk = chunk.subarray(0, room);
-			}
-			totalBytes += chunk.length;
-			append(chunk.toString("utf8"));
-		};
-		child.stdout.on("data", (chunk: Buffer) =>
-			collect(chunk, (t) => (stdout += t)),
-		);
-		child.stderr.on("data", (chunk: Buffer) =>
-			collect(chunk, (t) => (stderr += t)),
-		);
+		child.stdout.on("data", (chunk: Buffer) => stdout.add(chunk));
+		child.stderr.on("data", (chunk: Buffer) => stderr.add(chunk));
 
 		const timer = setTimeout(() => {
 			timedOut = true;
@@ -214,10 +260,10 @@ function run(
 			clearTimeout(timer);
 			resolve({
 				exitCode,
-				stdout,
-				stderr,
+				stdout: stdout.text(),
+				stderr: stderr.text(),
 				timedOut,
-				truncated,
+				truncated: stdout.truncated || stderr.truncated,
 				durationMs: Date.now() - started,
 			});
 		});

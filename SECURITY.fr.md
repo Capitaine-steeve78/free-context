@@ -11,7 +11,7 @@ reproduire et ce qu'un attaquant pourrait faire. Tu devrais avoir une réponse s
 ## Ce que Free-Context protège, et ce qu'il ne protège pas
 
 **Le sandbox n'est pas une barrière de sécurité.** `ctx_execute` lance les scripts sous ton
-utilisateur, dans un sous-processus avec un délai maximal, une sortie plafonnée (1 Mo) et un
+utilisateur, dans un sous-processus avec un délai maximal, une sortie plafonnée (20 Mo par flux) et un
 environnement débarrassé des secrets (seule une liste de variables comme `PATH` est transmise). Il
 n'empêche pas un script de lire tes fichiers, d'écrire hors de son dossier ni d'utiliser le
 réseau. Considère ce que l'agent y lance exactement comme ce qu'il lance dans son propre shell.

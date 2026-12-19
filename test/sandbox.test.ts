@@ -53,7 +53,22 @@ describe("sandbox", () => {
 			maxOutputBytes: 100,
 		});
 		expect(result.truncated).toBe(true);
-		expect(result.stdout.length).toBe(100);
+		expect(result.stdout).toMatch(
+			/^x{50}\n\[… \d+ bytes skipped …\]\nx{49}\n$/,
+		);
+	});
+
+	it("keeps the end of a capped output, where errors usually are", async () => {
+		const result = await execute({
+			language: "javascript",
+			code: "for (let i = 0; i < 20000; i++) console.log('line ' + i); console.log('FINAL ERROR')",
+			maxOutputBytes: 10_000,
+		});
+		expect(result.truncated).toBe(true);
+		expect(result.stdout).toContain("line 0\n");
+		expect(result.stdout).toContain("FINAL ERROR");
+		expect(result.stdout).not.toContain("line 10000\n");
+		expect(Buffer.byteLength(result.stdout)).toBeLessThan(10_100);
 	});
 });
 

@@ -11,7 +11,7 @@ what an attacker could do. You should get an answer within a week.
 ## What Free-Context protects, and what it does not
 
 **The sandbox is not a security boundary.** `ctx_execute` runs scripts as your user, in a
-subprocess with a time limit, an output cap (1 MB) and an environment stripped of secrets (only
+subprocess with a time limit, an output cap (20 MB per stream) and an environment stripped of secrets (only
 an allowlist of variables such as `PATH` is passed). It does not stop a script from reading your
 files, writing outside its folder or using the network. Treat what the agent runs there exactly
 like what it runs in its own shell.

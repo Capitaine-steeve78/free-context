@@ -22,11 +22,11 @@ agent, suivi de session. Aucune télémétrie.
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Notes courtes sur le projet, gardées d'une session à l'autre. |
 
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
-log de 930 Ko, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
+log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
 contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
 
 Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée
-à 1 Mo, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
+à 20 Mo par flux en gardant le début et la fin, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
 [SECURITY.fr.md](SECURITY.fr.md).
 
 ## Essayer avec Claude Code
