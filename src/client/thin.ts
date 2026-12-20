@@ -13,6 +13,7 @@ import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { execute, type Language } from "../core/sandbox.js";
 import type { Outcome } from "../server.js";
+import { VERSION } from "../version.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** Tools whose commands must run on this machine. */
@@ -72,7 +73,7 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 
 	return () => {
 		const server = new Server(
-			{ name: "free-context", version: "0.0.0" },
+			{ name: "free-context", version: VERSION },
 			{ capabilities: { tools: {} } },
 		);
 		server.setRequestHandler("tools/list", async () => {
@@ -145,7 +146,7 @@ async function connectRemote(remote: RemoteConfig): Promise<Backend> {
 		authorization: `Bearer ${remote.token}`,
 		"x-free-context-client": "thin",
 	};
-	const client = new Client({ name: "free-context-client", version: "0.0.0" });
+	const client = new Client({ name: "free-context-client", version: VERSION });
 	await client.connect(
 		new StreamableHTTPClientTransport(new URL(`${remote.server}/mcp`), {
 			requestInit: { headers },
@@ -186,7 +187,7 @@ async function connectLocal(reason: unknown): Promise<Backend> {
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	// thinClient: this process runs the commands and hands the outcomes over, as with the server.
 	await createServer({ ...deps, thinClient: true }).connect(serverSide);
-	const client = new Client({ name: "free-context-client", version: "0.0.0" });
+	const client = new Client({ name: "free-context-client", version: VERSION });
 	await client.connect(clientSide);
 	return {
 		client,

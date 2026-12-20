@@ -48,3 +48,13 @@ describe("architecture", () => {
 		}
 	});
 });
+
+describe("version", () => {
+	it("matches package.json", async () => {
+		const { VERSION } = await import("../src/version.js");
+		const pkg = JSON.parse(
+			readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"),
+		);
+		expect(VERSION).toBe(pkg.version);
+	});
+});

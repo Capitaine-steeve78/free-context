@@ -24,10 +24,11 @@ import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { VERSION } from "./version.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
 import { extractTitle, htmlToText } from "./web/html.js";
 
-export const VERSION = "0.0.0";
+export { VERSION } from "./version.js";
 
 /** Most commands accepted in one ctx_batch_execute call. */
 const MAX_BATCH_COMMANDS = 20;
