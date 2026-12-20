@@ -23,6 +23,9 @@ contributeur, humain ou IA.
   il est écrit), formulée avec nos propres mots dans nos specs.
 - Lire les documentations publiques des agents (Claude Code, OpenCode, Codex CLI, OpenClaw…),
   des API de modèles, de SQLite et du protocole MCP.
+- Étudier le concept général de graphe de code (graphes d'appels, analyse statique) et la
+  description publique de niveau README d'autres outils comme GitNexus (PolyForm Noncommercial)
+  pour comprendre ce que fait une fonctionnalité ; jamais leur code, textes, noms ou tests.
 - Utiliser des bibliothèques open source sous licence compatible (MIT, BSD, ISC, Apache-2.0).
 
 ## En pratique

@@ -1,0 +1,48 @@
+🇬🇧 [English version](15-code-graph.md)
+
+# Idée 15 : graphe de code (conception seulement, pas encore de code)
+
+## Problème
+Les agents lisent des fichiers entiers pour répondre à des questions de structure (« qui appelle
+ça ? », « qu'est-ce qui casse si je change ça ? »). Lire du code est souvent le plus gros poste de
+contexte, plus que la sortie des commandes que Free-Context compresse déjà.
+
+## Idée
+Indexer le code comme un graphe : symboles (fonctions, classes, méthodes) en nœuds, appels,
+imports et héritages en arêtes. L'agent pose une question de structure et reçoit une réponse
+courte et bornée au lieu de lire des fichiers.
+
+C'est une technique générale et classique (analyse statique, graphes d'appels). On écrit notre
+propre conception et notre propre code. Aucun code, texte, nom d'outil ou identité de GitNexus
+(PolyForm Noncommercial, non libre) ni d'un autre projet n'est repris.
+
+## Outils MCP (noms à nous)
+| Outil | Répond à |
+| --- | --- |
+| `code_search` | Trouver des symboles et du code lié par nom ou texte |
+| `code_context` | Appelants, appelés et imports d'un symbole |
+| `code_impact` | Ce qu'un changement peut affecter (appelants transitifs) |
+| `code_changes` | Impact du `git diff` courant |
+
+Chaque réponse a une taille maximale et signale quand elle est tronquée ou ambiguë.
+
+## Conception
+- Analyse : tree-sitter (MIT) avec un extracteur par langage. D'abord TypeScript/JavaScript et
+  Python, les autres plus tard via une interface `LanguageProvider`.
+- Stockage : la base SQLite existante (tables `symbols`, `edges`), le même fichier que l'index FTS.
+- Fraîcheur : on stocke le hash et la date des fichiers ; seuls les fichiers modifiés sont
+  réindexés (incrémental). Un mode watch est optionnel, plus tard.
+- Résolution au mieux : les appels non résolus restent des arêtes « inconnues », jamais devinées.
+- Tourne sur le serveur partagé : une équipe indexe un dépôt une seule fois.
+- Dashboard : un onglet « Code » avec la fraîcheur de l'index et une recherche de symboles.
+
+## Questions ouvertes
+- tree-sitter natif ou WASM (poids d'installation du client léger).
+- Gérer plusieurs projets sur un serveur partagé (pour l'instant : un serveur par réseau).
+- Recherche par embeddings sur les symboles (embedder Ollama existant) ou FTS seul au début.
+
+## Étapes proposées
+1. Schéma + extracteur TypeScript + `code_context`.
+2. `code_impact`, `code_search`.
+3. `code_changes` (git diff).
+4. Provider Python, indexation incrémentale, onglet dashboard.

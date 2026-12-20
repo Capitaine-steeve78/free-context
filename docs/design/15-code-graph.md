@@ -1,0 +1,49 @@
+🇫🇷 [Version française](15-code-graph.fr.md)
+
+# Idea 15: code graph (design only, no code yet)
+
+## Problem
+Agents read whole files to answer structural questions ("who calls this?", "what breaks if I
+change this?"). Reading code is often the largest source of context use, larger than command
+output, which Free-Context already compresses.
+
+## Idea
+Index the codebase as a graph: symbols (functions, classes, methods) as nodes, and calls,
+imports and inheritance as edges. The agent asks a structural question and gets a short,
+bounded answer instead of reading files.
+
+This is a general, well-known technique (static analysis, call graphs). We write our own
+design and our own code. We do not reuse any code, text, tool names or branding from
+GitNexus (PolyForm Noncommercial, not open source) or from any other project.
+
+## MCP tools (names are ours)
+| Tool | Answers |
+| --- | --- |
+| `code_search` | Find symbols and related code by name or text |
+| `code_context` | Callers, callees and imports of one symbol |
+| `code_impact` | What a change to a symbol may affect (transitive callers) |
+| `code_changes` | Impact of the current `git diff` |
+
+Every answer has a size cap and says when it is truncated or ambiguous.
+
+## Design
+- Parsing: tree-sitter (MIT) with per-language extractors. First TypeScript/JavaScript and
+  Python, others later behind a `LanguageProvider` interface.
+- Storage: the existing SQLite database (tables `symbols`, `edges`), same file as the FTS index.
+- Freshness: store file hash and mtime; re-index only changed files (incremental). A watch
+  mode is optional and later.
+- Resolution is best effort: unresolved calls are kept as "unknown" edges, never guessed.
+- Runs on the shared server, so a team indexes a repository once.
+- Dashboard: a "Code" tab with index freshness and a symbol search.
+
+## Open questions
+- Native tree-sitter bindings versus WASM (install weight on the light client).
+- How to expose repositories on a shared server with several projects (see: one server per
+  network for now).
+- Embedding-based search on symbols (reuses the Ollama embedder) or FTS only at first.
+
+## Suggested steps
+1. Schema + TypeScript extractor + `code_context`.
+2. `code_impact`, `code_search`.
+3. `code_changes` (git diff).
+4. Python provider, incremental indexing, dashboard tab.
