@@ -100,7 +100,46 @@ describe("code graph", () => {
 		const root = project();
 		const graph = new CodeGraph(":memory:");
 		await graph.index(root);
-		expect(graph.context(root, "rend")).toContain("Close names: User.render");
+		expect(graph.context(root, "rend")).toContain(
+			"method User.render — src/user.ts:6-9",
+		);
+	});
+
+	it("follows users level by level for the impact of a change", async () => {
+		const root = project();
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		const impact = graph.impact(root, "helper");
+		expect(impact).toContain("Impact of function helper — src/util.ts:4-6");
+		expect(impact).toMatch(
+			/Level 1 \(direct users\):\n {2}function format \(exported\)/,
+		);
+		expect(impact).toMatch(/Level 2:\n {2}method User.render/);
+		// list.format() may be format: said, not guessed.
+		expect(impact).toContain("+ 1 use by name that could not be linked");
+		expect(impact).toContain("Total: 2 symbols in 2 files (depth 3).");
+		expect(graph.impact(root, "helper", 1)).not.toContain("Level 2");
+
+		// Subclasses are affected by a change to their parent.
+		expect(graph.impact(root, "Base")).toContain(
+			"class User (exported) — src/user.ts:4-10",
+		);
+		expect(graph.impact(root, "main")).toContain("No user found");
+	});
+
+	it("finds symbols by words of their name, class or file", async () => {
+		const root = project();
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		// Exact name first.
+		expect(graph.search(root, "format").split("\n")[0]).toBe(
+			"function format (exported) — src/util.ts:1-3",
+		);
+		expect(graph.search(root, "user render")).toBe(
+			"method User.render — src/user.ts:6-9",
+		);
+		expect(graph.search(root, "util")).toContain("function twice");
+		expect(graph.search(root, "50%_")).toContain("No symbol matches");
 	});
 
 	it("resolves relative imports written with .js to .ts files", () => {
@@ -128,6 +167,13 @@ describe("code graph", () => {
 
 		const shared = await connect(createServer({ ...deps, shared: true }));
 		const names = (await shared.listTools()).tools.map((t) => t.name);
-		expect(names).not.toContain("code_context");
+		expect(names.filter((n) => n.startsWith("code_"))).toEqual([]);
+		const localNames = (await local.listTools()).tools.map((t) => t.name);
+		expect(localNames).toEqual(
+			expect.arrayContaining(["code_context", "code_impact", "code_search"]),
+		);
+		expect(
+			(await call(local, "code_search", { query: "twice", cwd: root })).text,
+		).toBe("function twice (exported) — src/util.ts:7-7");
 	});
 });

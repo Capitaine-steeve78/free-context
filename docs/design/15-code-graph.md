@@ -47,6 +47,8 @@ Every answer has a size cap and says when it is truncated or ambiguous.
    (no native build, light install), tables in `index.sqlite`, and indexing is already
    incremental (size and date). Local mode only for now: the shared server does not have the
    developer's files.
-2. `code_impact`, `code_search`.
+2. `code_impact`, `code_search`. **Done**: impact follows certain links level by level (depth 3
+   by default, 10 at most) and counts the uses that could not be linked; search matches every
+   word of the query in the name, class or file, exact names first.
 3. `code_changes` (git diff).
 4. Python provider, incremental indexing, dashboard tab.

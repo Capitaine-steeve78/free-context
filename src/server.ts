@@ -341,6 +341,10 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 }
 
 function registerCodeTools(server: McpServer, code: CodeGraph): void {
+	const cwd = z
+		.string()
+		.optional()
+		.describe("Project folder. Default: the folder the agent was started in.");
 	server.registerTool(
 		"code_context",
 		{
@@ -354,24 +358,70 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 					.string()
 					.min(1)
 					.describe("Function, class or method: `name` or `Class.method`."),
-				cwd: z
-					.string()
-					.optional()
-					.describe(
-						"Project folder. Default: the folder the agent was started in.",
-					),
+				cwd,
 			}),
 		},
-		async ({ symbol, cwd }) => {
-			const root = resolve(cwd ?? process.cwd());
-			const report = await code.index(root);
-			const note =
-				report.changed > 0 || report.removed > 0
-					? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
-					: "";
-			return reply(note + code.context(root, symbol));
-		},
+		async ({ symbol, cwd }) =>
+			reply(await indexed(cwd, (root) => code.context(root, symbol))),
 	);
+
+	server.registerTool(
+		"code_impact",
+		{
+			title: "What a change may affect",
+			description:
+				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
+				"with the files involved. Only certain links are followed; uses that could not be linked are counted. " +
+				"Give a name or Class.method. TypeScript and JavaScript.",
+			inputSchema: z.object({
+				symbol: z
+					.string()
+					.min(1)
+					.describe("Function, class or method: `name` or `Class.method`."),
+				depth: z
+					.number()
+					.int()
+					.min(1)
+					.max(10)
+					.default(3)
+					.describe("How many levels of users to follow."),
+				cwd,
+			}),
+		},
+		async ({ symbol, depth, cwd }) =>
+			reply(await indexed(cwd, (root) => code.impact(root, symbol, depth))),
+	);
+
+	server.registerTool(
+		"code_search",
+		{
+			title: "Find symbols in the code",
+			description:
+				"Finds functions, classes, methods, interfaces and types whose name, class or file contains all " +
+				"the given words (e.g. `protect refusal` finds protectRefusal). Returns where each one is, " +
+				"without reading the files.",
+			inputSchema: z.object({
+				query: z.string().min(1).describe("Words of the name, class or file."),
+				cwd,
+			}),
+		},
+		async ({ query, cwd }) =>
+			reply(await indexed(cwd, (root) => code.search(root, query))),
+	);
+
+	/** Brings the project's graph up to date, then answers; says when files were (re)read. */
+	async function indexed(
+		folder: string | undefined,
+		answer: (root: string) => string,
+	): Promise<string> {
+		const root = resolve(folder ?? process.cwd());
+		const report = await code.index(root);
+		const note =
+			report.changed > 0 || report.removed > 0
+				? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
+				: "";
+		return note + answer(root);
+	}
 }
 
 function registerIndexTools(server: McpServer, deps: Deps): void {

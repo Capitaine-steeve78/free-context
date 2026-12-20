@@ -46,6 +46,8 @@ Chaque réponse a une taille maximale et signale quand elle est tronquée ou amb
    (aucune compilation native, installation légère), tables dans `index.sqlite`, et l'indexation
    est déjà incrémentale (taille et date). Mode local seulement pour l'instant : le serveur
    partagé n'a pas les fichiers du développeur.
-2. `code_impact`, `code_search`.
+2. `code_impact`, `code_search`. **Fait** : l'impact suit les liens certains niveau par niveau
+   (profondeur 3 par défaut, 10 au plus) et compte les usages non reliés ; la recherche trouve
+   tous les mots de la requête dans le nom, la classe ou le fichier, les noms exacts d'abord.
 3. `code_changes` (git diff).
 4. Provider Python, indexation incrémentale, onglet dashboard.

@@ -21,6 +21,8 @@ and session tracking. No telemetry.
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
 | `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript and JavaScript for now). |
+| `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
+| `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
 
 Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 3 MB log,
 a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the

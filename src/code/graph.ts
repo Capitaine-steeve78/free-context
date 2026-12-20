@@ -320,39 +320,8 @@ export class CodeGraph {
 
 	/** Callers, callees and imports of a symbol (`name` or `Class.method`), as short text. */
 	context(root: string, query: string, limit = 20): string {
-		const db = this.#db;
-		const [container, name] = query.includes(".")
-			? [
-					query.slice(0, query.lastIndexOf(".")),
-					query.slice(query.lastIndexOf(".") + 1),
-				]
-			: [null, query];
-		const matches = db
-			.prepare(
-				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
-				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
-				WHERE f.root = ? AND s.name = ? AND (? IS NULL OR s.container = ?)
-				ORDER BY f.path, s.start_line`,
-			)
-			.all(root, name, container, container) as unknown as SymbolRow[];
-
-		if (matches.length === 0) {
-			const close = db
-				.prepare(
-					`SELECT DISTINCT coalesce(s.container || '.', '') || s.name AS label
-					FROM code_symbols s JOIN code_files f ON f.id = s.file_id
-					WHERE f.root = ? AND s.name LIKE ? ESCAPE '\\' ORDER BY length(label) LIMIT 10`,
-				)
-				.all(root, `%${name.replace(/[\\%_]/g, "\\$&")}%`) as {
-				label: string;
-			}[];
-			return `No symbol named "${query}".${
-				close.length
-					? ` Close names: ${close.map((c) => c.label).join(", ")}.`
-					: ""
-			}`;
-		}
-
+		const matches = this.#lookup(root, query);
+		if (typeof matches === "string") return matches;
 		const shown = matches.slice(0, 5);
 		const sections = shown.map((s) => this.#describe(s, root, limit));
 		if (matches.length > shown.length)
@@ -362,6 +331,135 @@ export class CodeGraph {
 		else if (matches.length > 1)
 			sections.unshift(`${matches.length} symbols are named "${query}".`);
 		return sections.join("\n\n");
+	}
+
+	/**
+	 * What a change to a symbol may affect: its users, their users, and so on, up to `depth`
+	 * levels, through the links that are certain. Uses that could not be linked are counted per
+	 * level, since they may hide more impact.
+	 */
+	impact(root: string, query: string, depth = 3, limit = 50): string {
+		const matches = this.#lookup(root, query);
+		if (typeof matches === "string") return matches;
+		const users = this.#db.prepare(
+			`SELECT DISTINCT c.id, f.path, c.name, c.kind, c.container, c.start_line, c.end_line, c.exported
+			FROM code_refs r JOIN code_symbols c ON c.id = r.from_symbol JOIN code_files f ON f.id = c.file_id
+			WHERE r.to_symbol = ?`,
+		);
+		const topLevelUses = this.#db.prepare(
+			`SELECT DISTINCT f.path FROM code_refs r JOIN code_files f ON f.id = r.file_id
+			WHERE r.to_symbol = ? AND r.from_symbol IS NULL`,
+		);
+		const unlinked = this.#db.prepare(
+			`SELECT count(*) AS n FROM code_refs r JOIN code_files f ON f.id = r.file_id
+			WHERE f.root = ? AND r.name = ? AND r.to_symbol IS NULL`,
+		);
+
+		const seen = new Set(matches.map((m) => m.id));
+		const files = new Set(matches.map((m) => m.path));
+		const lines = [
+			matches.length > 1
+				? `${matches.length} symbols are named "${query}": impact of all of them (give Class.method to narrow).`
+				: `Impact of ${describeShort(matches[0] as SymbolRow)}`,
+		];
+		let level = matches;
+		let shown = 0;
+		let hidden = 0;
+		for (let d = 1; d <= depth && level.length > 0; d++) {
+			const next: SymbolRow[] = [];
+			const topLevel = new Set<string>();
+			let maybe = 0;
+			for (const s of level) {
+				for (const u of users.all(s.id) as unknown as SymbolRow[])
+					if (!seen.has(u.id)) {
+						seen.add(u.id);
+						next.push(u);
+					}
+				for (const t of topLevelUses.all(s.id) as { path: string }[])
+					topLevel.add(t.path);
+				maybe += (unlinked.get(root, s.name) as { n: number }).n;
+			}
+			if (next.length === 0 && topLevel.size === 0 && maybe === 0) break;
+			lines.push(`Level ${d}${d === 1 ? " (direct users)" : ""}:`);
+			for (const u of next) {
+				files.add(u.path);
+				if (shown < limit) lines.push(`  ${describeShort(u)}`);
+				else hidden++;
+				shown++;
+			}
+			for (const path of topLevel) {
+				files.add(path);
+				lines.push(`  top level of ${path}`);
+			}
+			if (maybe > 0)
+				lines.push(
+					`  + ${maybe} use${maybe > 1 ? "s" : ""} by name that could not be linked (may add more impact)`,
+				);
+			level = next;
+		}
+		if (hidden > 0) lines.push(`… ${hidden} more symbols not shown.`);
+		if (lines.length === 1) lines.push("No user found in the project.");
+		else
+			lines.push(
+				`Total: ${seen.size - matches.length} symbols in ${files.size} files (depth ${depth}).`,
+			);
+		return lines.join("\n");
+	}
+
+	/**
+	 * Symbols whose name, class or file contains every word of the query (case ignored,
+	 * `protect refusal` finds protectRefusal). Exact names first, then names that start with it.
+	 */
+	search(root: string, query: string, limit = 20): string {
+		const words = query
+			.toLowerCase()
+			.split(/[\s.,/]+/)
+			.filter(Boolean);
+		if (words.length === 0) return "Give at least one word.";
+		const like = (w: string) => `%${w.replace(/[\\%_]/g, "\\$&")}%`;
+		const haystack =
+			"lower(coalesce(s.container, '') || '.' || s.name || ' ' || f.path)";
+		const rows = this.#db
+			.prepare(
+				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
+				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+				WHERE f.root = ? ${words.map(() => `AND ${haystack} LIKE ? ESCAPE '\\'`).join(" ")}
+				ORDER BY lower(s.name) = ? DESC, lower(s.name) LIKE ? ESCAPE '\\' DESC, length(s.name), f.path
+				LIMIT ?`,
+			)
+			.all(
+				root,
+				...words.map(like),
+				words.join(""),
+				`${words.join("").replace(/[\\%_]/g, "\\$&")}%`,
+				limit + 1,
+			) as unknown as SymbolRow[];
+		if (rows.length === 0) return `No symbol matches "${query}".`;
+		const lines = rows.slice(0, limit).map(describeShort);
+		if (rows.length > limit)
+			lines.push(`… more matches: add a word to narrow.`);
+		return lines.join("\n");
+	}
+
+	/** Symbols named `name` or `Class.method`, or a message saying none exists. */
+	#lookup(root: string, query: string): SymbolRow[] | string {
+		const db = this.#db;
+		const dot = query.lastIndexOf(".");
+		const [container, name] =
+			dot > 0 ? [query.slice(0, dot), query.slice(dot + 1)] : [null, query];
+		const matches = db
+			.prepare(
+				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
+				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+				WHERE f.root = ? AND s.name = ? AND (? IS NULL OR s.container = ?)
+				ORDER BY f.path, s.start_line`,
+			)
+			.all(root, name, container, container) as unknown as SymbolRow[];
+		if (matches.length > 0) return matches;
+		const close = this.search(root, name, 10);
+		return `No symbol named "${query}".${
+			close.startsWith("No symbol") ? "" : ` Close matches:\n${close}`
+		}`;
 	}
 
 	#describe(s: SymbolRow, root: string, limit: number): string {
@@ -473,6 +571,12 @@ export class CodeGraph {
 			throw error;
 		}
 	}
+}
+
+/** `method Store.index (exported) — src/core/store.ts:82-118` */
+function describeShort(s: SymbolRow): string {
+	const name = s.container ? `${s.container}.${s.name}` : s.name;
+	return `${s.kind} ${name}${s.exported ? " (exported)" : ""} — ${s.path}:${s.start_line}-${s.end_line}`;
 }
 
 /** "Title (n):" then at most `limit` indented lines, and how many were left out. */
