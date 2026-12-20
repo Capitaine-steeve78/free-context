@@ -10,6 +10,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { adapters, getAdapter } from "./adapters/index.js";
 import { CLIENT_FILE } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
+import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
 import { Memory } from "./core/memory.js";
 import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
@@ -364,6 +365,7 @@ export function localDeps(): Deps {
 	return {
 		stats: new Stats(join(dataDir, "stats.sqlite")),
 		store: new Store(join(dataDir, "index.sqlite")),
+		code: new CodeGraph(join(dataDir, "index.sqlite")),
 		dataDir,
 		// Claude Code starts MCP servers in the project folder.
 		memory: new Memory(dataDir, process.cwd()),

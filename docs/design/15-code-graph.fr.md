@@ -42,7 +42,10 @@ Chaque réponse a une taille maximale et signale quand elle est tronquée ou amb
 - Recherche par embeddings sur les symboles (embedder Ollama existant) ou FTS seul au début.
 
 ## Étapes proposées
-1. Schéma + extracteur TypeScript + `code_context`.
+1. Schéma + extracteur TypeScript + `code_context`. **Fait** : tree-sitter tourne en WebAssembly
+   (aucune compilation native, installation légère), tables dans `index.sqlite`, et l'indexation
+   est déjà incrémentale (taille et date). Mode local seulement pour l'instant : le serveur
+   partagé n'a pas les fichiers du développeur.
 2. `code_impact`, `code_search`.
 3. `code_changes` (git diff).
 4. Provider Python, indexation incrémentale, onglet dashboard.

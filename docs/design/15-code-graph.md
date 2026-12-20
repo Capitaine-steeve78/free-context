@@ -43,7 +43,10 @@ Every answer has a size cap and says when it is truncated or ambiguous.
 - Embedding-based search on symbols (reuses the Ollama embedder) or FTS only at first.
 
 ## Suggested steps
-1. Schema + TypeScript extractor + `code_context`.
+1. Schema + TypeScript extractor + `code_context`. **Done**: tree-sitter runs as WebAssembly
+   (no native build, light install), tables in `index.sqlite`, and indexing is already
+   incremental (size and date). Local mode only for now: the shared server does not have the
+   developer's files.
 2. `code_impact`, `code_search`.
 3. `code_changes` (git diff).
 4. Python provider, incremental indexing, dashboard tab.

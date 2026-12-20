@@ -63,12 +63,12 @@ describe("ctx_batch_execute", () => {
 	it("runs commands in parallel", async () => {
 		const sleep = {
 			language: "javascript",
-			code: "setTimeout(() => console.log('done'), 400)",
+			code: "setTimeout(() => console.log('done'), 1000)",
 		};
 		const started = Date.now();
 		await call(await connect(), "ctx_batch_execute", {
 			commands: [1, 2, 3, 4].map((n) => ({ label: `sleep-${n}`, ...sleep })),
 		});
-		expect(Date.now() - started).toBeLessThan(1500); // one after the other would take at least 1.6 s
+		expect(Date.now() - started).toBeLessThan(3000); // one after the other would take at least 4 s
 	});
 });

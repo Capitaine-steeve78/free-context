@@ -20,6 +20,7 @@ agent, suivi de session. Aucune télémétrie.
 | `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte.                                   |
 | `ctx_doctor`          | Vérifie l'installation (Node.js, SQLite FTS5, dossier de données, langages, agents).       |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Notes courtes sur le projet, gardées d'une session à l'autre. |
+| `code_context`        | Où une fonction, une classe ou une méthode est définie, qui l'utilise et ce qu'elle utilise, sans lire les fichiers (TypeScript et JavaScript pour l'instant). |
 
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
 log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
@@ -292,6 +293,7 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | `src/embeddings`| Recherche sémantique optionnelle via Ollama.                  |
 | `src/shared`    | Le serveur d'équipe partagé (MCP en HTTP).                    |
 | `src/client`    | Le client léger d'un serveur partagé.                         |
+| `src/code`      | Le graphe de code (tree-sitter, en WebAssembly).              |
 
 `src/core` n'importe jamais `adapters` ni `providers`, et seuls les dossiers ci-dessus qui
 en ont besoin peuvent ouvrir ou accepter une connexion réseau : des tests vérifient les deux. Détails dans

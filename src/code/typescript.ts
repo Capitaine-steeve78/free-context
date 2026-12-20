@@ -1,0 +1,253 @@
+// Extracts the symbols, references and imports of one TypeScript or JavaScript file, with the
+// tree-sitter grammars in assets/grammars (MIT, run as WebAssembly: nothing to compile).
+import { readFileSync } from "node:fs";
+import { Language, type Node, Parser } from "web-tree-sitter";
+
+export type SymbolKind =
+	"function" | "class" | "method" | "interface" | "type" | "enum";
+
+export interface ExtractedSymbol {
+	name: string;
+	kind: SymbolKind;
+	/** Class that holds a method. */
+	container: string | null;
+	startLine: number;
+	endLine: number;
+	exported: boolean;
+}
+
+export type ReferenceKind = "call" | "new" | "extends" | "implements";
+
+export interface ExtractedReference {
+	kind: ReferenceKind;
+	/** Name being called or extended, e.g. `index` for `store.index()`. */
+	name: string;
+	/** What it is called on (`store`, `this`), or null for a bare name. */
+	receiver: string | null;
+	/** Index in `symbols` of the enclosing symbol, or null at the top of the file. */
+	from: number | null;
+	line: number;
+}
+
+export interface ExtractedImport {
+	/** Name used in this file. */
+	local: string;
+	/** Name exported by the other module: a name, `default`, or `*` for a namespace. */
+	imported: string;
+	source: string;
+	line: number;
+}
+
+export interface FileExtract {
+	symbols: ExtractedSymbol[];
+	references: ExtractedReference[];
+	imports: ExtractedImport[];
+}
+
+/** One supported language. Python and others come later behind the same interface. */
+export interface LanguageProvider {
+	extensions: readonly string[];
+	extract(path: string, text: string): Promise<FileExtract>;
+}
+
+const GRAMMARS = new URL("../../assets/grammars/", import.meta.url);
+
+let parsers: Promise<{ ts: Parser; tsx: Parser }> | undefined;
+
+/** Loads the grammars once, on first use. */
+function loadParsers() {
+	parsers ??= (async () => {
+		await Parser.init();
+		const make = async (file: string) => {
+			const parser = new Parser();
+			parser.setLanguage(
+				await Language.load(readFileSync(new URL(file, GRAMMARS))),
+			);
+			return parser;
+		};
+		return {
+			ts: await make("tree-sitter-typescript.wasm"),
+			// The TSX grammar also reads JavaScript and JSX; plain .ts needs the other one for `<T>x` casts.
+			tsx: await make("tree-sitter-tsx.wasm"),
+		};
+	})();
+	return parsers;
+}
+
+export const typescriptProvider: LanguageProvider = {
+	extensions: [".ts", ".mts", ".cts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
+	async extract(path, text) {
+		const { ts, tsx } = await loadParsers();
+		const isTs = /\.[mc]?ts$/.test(path);
+		const tree = (isTs ? ts : tsx).parse(text);
+		if (!tree) return { symbols: [], references: [], imports: [] };
+		try {
+			return extractFrom(tree.rootNode);
+		} finally {
+			tree.delete();
+		}
+	},
+};
+
+const DECLARATIONS: Record<string, SymbolKind> = {
+	function_declaration: "function",
+	generator_function_declaration: "function",
+	class_declaration: "class",
+	abstract_class_declaration: "class",
+	method_definition: "method",
+	interface_declaration: "interface",
+	type_alias_declaration: "type",
+	enum_declaration: "enum",
+};
+
+const FUNCTION_VALUES = new Set([
+	"arrow_function",
+	"function_expression",
+	"function",
+	"generator_function",
+]);
+
+function extractFrom(root: Node): FileExtract {
+	const result: FileExtract = { symbols: [], references: [], imports: [] };
+	const line = (node: Node) => node.startPosition.row + 1;
+
+	/** Walks the tree; `from` is the innermost symbol, `owner` the innermost class. */
+	const visit = (node: Node, from: number | null, owner: string | null) => {
+		let inner = from;
+		let innerOwner = owner;
+		const symbol = declaredSymbol(node, owner);
+		if (symbol) {
+			inner = result.symbols.push(symbol) - 1;
+			if (symbol.kind === "class") innerOwner = symbol.name;
+		}
+
+		switch (node.type) {
+			case "call_expression":
+			case "new_expression": {
+				const target = node.childForFieldName(
+					node.type === "call_expression" ? "function" : "constructor",
+				);
+				const named = target && calledName(target);
+				if (named)
+					result.references.push({
+						kind: node.type === "call_expression" ? "call" : "new",
+						...named,
+						from: inner,
+						line: line(node),
+					});
+				break;
+			}
+			case "extends_clause":
+			case "implements_clause":
+				for (const type of node.namedChildren) {
+					const named = calledName(type);
+					if (named)
+						result.references.push({
+							kind: node.type === "extends_clause" ? "extends" : "implements",
+							...named,
+							from: inner,
+							line: line(type),
+						});
+				}
+				break;
+			case "import_statement":
+				result.imports.push(...importsOf(node));
+				return;
+		}
+		for (const child of node.namedChildren) visit(child, inner, innerOwner);
+	};
+	visit(root, null, null);
+	return result;
+}
+
+/** The symbol this node declares, if any. */
+function declaredSymbol(
+	node: Node,
+	owner: string | null,
+): ExtractedSymbol | null {
+	let kind = DECLARATIONS[node.type];
+	let nameNode = node.childForFieldName("name");
+	// `const f = () => …` and `handler = () => …` in a class are functions too.
+	if (
+		!kind &&
+		(node.type === "variable_declarator" ||
+			node.type === "public_field_definition")
+	) {
+		const value = node.childForFieldName("value");
+		if (value && FUNCTION_VALUES.has(value.type))
+			kind = node.type === "variable_declarator" ? "function" : "method";
+		else nameNode = null;
+	}
+	if (!kind || !nameNode) return null;
+	if (nameNode.type !== "identifier" && !nameNode.type.endsWith("identifier"))
+		return null;
+	return {
+		name: nameNode.text,
+		kind,
+		container: kind === "method" ? owner : null,
+		startLine: node.startPosition.row + 1,
+		endLine: node.endPosition.row + 1,
+		exported: isExported(node),
+	};
+}
+
+function isExported(node: Node): boolean {
+	for (let n = node.parent; n; n = n.parent) {
+		if (n.type === "export_statement") return true;
+		if (n.type !== "lexical_declaration" && n.type !== "variable_declaration")
+			return false;
+	}
+	return false;
+}
+
+/** `foo` → foo; `a.b.foo` → foo on `a.b`; `Foo<T>` → Foo. Other shapes are dynamic: skipped. */
+function calledName(
+	node: Node,
+): { name: string; receiver: string | null } | null {
+	switch (node.type) {
+		case "identifier":
+		case "type_identifier":
+			return { name: node.text, receiver: null };
+		case "member_expression": {
+			const property = node.childForFieldName("property");
+			const object = node.childForFieldName("object");
+			if (!property || !object) return null;
+			return { name: property.text, receiver: shortReceiver(object.text) };
+		}
+		case "generic_type":
+			return node.namedChildren[0] ? calledName(node.namedChildren[0]) : null;
+		default:
+			return null;
+	}
+}
+
+/** `this.#db.prepare(\n"…").run` is unreadable in an answer: one line, cut after 40 characters. */
+function shortReceiver(text: string): string {
+	const flat = text.replace(/\s+/g, " ");
+	return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
+}
+
+function importsOf(node: Node): ExtractedImport[] {
+	const source = node.childForFieldName("source")?.text.slice(1, -1);
+	if (!source) return [];
+	const line = node.startPosition.row + 1;
+	const found: ExtractedImport[] = [];
+	const clause = node.namedChildren.find((c) => c.type === "import_clause");
+	for (const part of clause?.namedChildren ?? []) {
+		if (part.type === "identifier")
+			found.push({ local: part.text, imported: "default", source, line });
+		else if (part.type === "namespace_import") {
+			const name = part.namedChildren[0]?.text;
+			if (name) found.push({ local: name, imported: "*", source, line });
+		} else if (part.type === "named_imports")
+			for (const spec of part.namedChildren) {
+				const name = spec.childForFieldName("name")?.text;
+				const alias = spec.childForFieldName("alias")?.text;
+				if (name)
+					found.push({ local: alias ?? name, imported: name, source, line });
+			}
+	}
+	// `import "./side-effect.js"`: no name, but still a dependency of the file.
+	if (found.length === 0) found.push({ local: "", imported: "", source, line });
+	return found;
+}

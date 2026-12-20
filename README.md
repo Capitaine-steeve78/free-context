@@ -20,6 +20,7 @@ and session tracking. No telemetry.
 | `ctx_stats`           | Shows how many bytes were kept out of the context.                                    |
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
+| `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript and JavaScript for now). |
 
 Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 3 MB log,
 a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
@@ -287,6 +288,7 @@ The core knows no agent and no model provider.
 | `src/embeddings`| Optional semantic search through Ollama.                    |
 | `src/shared`    | The shared team server (MCP over HTTP).                     |
 | `src/client`    | The light client of a shared server.                        |
+| `src/code`      | The code graph (tree-sitter, in WebAssembly).               |
 
 `src/core` never imports `adapters` or `providers`, and only the folders above that need
 it may open or accept a network connection: tests check both. Details in [HOW-IT-WORKS.md](HOW-IT-WORKS.md).

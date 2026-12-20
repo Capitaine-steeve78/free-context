@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { CodeGraph } from "./code/graph.js";
 import {
 	MAX_NOTE_CHARS,
 	type Memory,
@@ -60,6 +62,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** Code graph (code_* tools). Needs the project's files, so not on the shared server. */
+	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
 }
@@ -84,6 +88,7 @@ export function createServer(
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
+	if (deps.code && !deps.shared) registerCodeTools(server, deps.code);
 	if (deps.memory)
 		registerMemoryTools(
 			server,
@@ -331,6 +336,40 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			const rawBytes = summaries.reduce((sum, s) => sum + s.rawBytes, 0);
 			stats.record("ctx_batch_execute", rawBytes, Buffer.byteLength(answer));
 			return reply(answer);
+		},
+	);
+}
+
+function registerCodeTools(server: McpServer, code: CodeGraph): void {
+	server.registerTool(
+		"code_context",
+		{
+			title: "Callers and callees of a symbol",
+			description:
+				"Answers structural questions without reading whole files: where a function, class or method " +
+				"is defined, who uses it, what it uses, and what its file imports. Give a name or Class.method. " +
+				"Indexes the project first (only changed files after the first time). TypeScript and JavaScript.",
+			inputSchema: z.object({
+				symbol: z
+					.string()
+					.min(1)
+					.describe("Function, class or method: `name` or `Class.method`."),
+				cwd: z
+					.string()
+					.optional()
+					.describe(
+						"Project folder. Default: the folder the agent was started in.",
+					),
+			}),
+		},
+		async ({ symbol, cwd }) => {
+			const root = resolve(cwd ?? process.cwd());
+			const report = await code.index(root);
+			const note =
+				report.changed > 0 || report.removed > 0
+					? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
+					: "";
+			return reply(note + code.context(root, symbol));
 		},
 	);
 }

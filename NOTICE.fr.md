@@ -12,6 +12,11 @@ Ce logiciel est distribué sous la licence Apache, version 2.0 (voir `LICENSE`).
 Le dashboard utilise la police JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors,
 sous licence SIL Open Font License 1.1 (voir `assets/JetBrains-Mono-OFL.txt`).
 
+## Grammaires d'analyse incluses
+
+Le graphe de code utilise les grammaires tree-sitter TypeScript et TSX (`assets/grammars`), Copyright
+(c) 2017 Max Brunsfeld, sous licence MIT (voir `assets/grammars/tree-sitter-typescript-LICENSE.txt`).
+
 ## Projet indépendant
 
 Free-Context est un projet indépendant, écrit de zéro. Il n'est ni affilié, ni approuvé,

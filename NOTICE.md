@@ -12,6 +12,11 @@ This software is distributed under the Apache License, version 2.0 (see `LICENSE
 The dashboard uses the JetBrains Mono font, Copyright 2020 The JetBrains Mono Project Authors,
 under the SIL Open Font License 1.1 (see `assets/JetBrains-Mono-OFL.txt`).
 
+## Bundled parser grammars
+
+The code graph uses the tree-sitter TypeScript and TSX grammars (`assets/grammars`), Copyright (c)
+2017 Max Brunsfeld, under the MIT license (see `assets/grammars/tree-sitter-typescript-LICENSE.txt`).
+
 ## Independent project
 
 Free-Context is an independent project, written from scratch. It is not affiliated with,
