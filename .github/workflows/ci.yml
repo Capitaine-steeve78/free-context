@@ -1,9 +1,10 @@
 name: CI
 
-# Lancement manuel uniquement (onglet Actions > CI > Run workflow), pour ne pas consommer
-# les minutes GitHub Actions à chaque push.
+# Started by hand (Actions > CI > Run workflow), not at each push, and by the release
+# workflow, which builds the binaries only once these checks pass.
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

@@ -1,7 +1,8 @@
 name: Release binaries
 
-# Runs only when a GitHub release is published: builds the standalone binary on each system
-# and attaches it to that release, where install.sh and install.ps1 download it.
+# Runs when a GitHub release is published: first the CI checks (lint, types, tests, build on
+# Linux and Windows), then, only if they pass, the standalone binary of each system, tried once
+# and attached to that release, where install.sh and install.ps1 download it.
 # It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
 # the binaries are then kept as workflow artifacts, not attached to anything.
 on:
@@ -13,7 +14,13 @@ permissions:
   contents: write # attach files to the release
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   binary:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -32,8 +39,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:binary -- --out build/${{ matrix.name }}
-      # A quick check that the binary starts on its own system.
-      - run: build/${{ matrix.name }} doctor
+      # A quick try on its own system before attaching it: starts, finds its data folder,
+      # and answers as an MCP server.
+      - run: |
+          build/${{ matrix.name }} doctor
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
+            build/${{ matrix.name }} | grep -q '"serverInfo"'
         shell: bash
       - if: github.event_name == 'release'
         run: gh release upload "${{ github.event.release.tag_name }}" "build/${{ matrix.name }}" --clobber
