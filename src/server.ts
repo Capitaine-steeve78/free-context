@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { CodeGraph } from "./code/graph.js";
+import type { CodeGraph, IndexReport } from "./code/graph.js";
 import {
 	MAX_NOTE_CHARS,
 	type Memory,
@@ -409,18 +409,50 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 			reply(await indexed(cwd, (root) => code.search(root, query))),
 	);
 
+	server.registerTool(
+		"code_changes",
+		{
+			title: "Impact of the current changes",
+			description:
+				"Before committing or reviewing: lists the functions, classes and methods touched by the uncommitted " +
+				"changes (git diff, untracked files included), then what uses them, level by level. " +
+				"Give `base` (a branch, tag or commit) to compare with it instead of HEAD.",
+			inputSchema: z.object({
+				base: z
+					.string()
+					.min(1)
+					.default("HEAD")
+					.describe("Revision to compare with, e.g. main. Default: HEAD."),
+				depth: z
+					.number()
+					.int()
+					.min(1)
+					.max(10)
+					.default(2)
+					.describe("How many levels of users to follow."),
+				cwd,
+			}),
+		},
+		async ({ base, depth, cwd }) => {
+			const root = resolve(cwd ?? process.cwd());
+			const report = await code.index(root);
+			return reply(noteOf(report) + (await code.changes(root, base, depth)));
+		},
+	);
+
 	/** Brings the project's graph up to date, then answers; says when files were (re)read. */
 	async function indexed(
 		folder: string | undefined,
 		answer: (root: string) => string,
 	): Promise<string> {
 		const root = resolve(folder ?? process.cwd());
-		const report = await code.index(root);
-		const note =
-			report.changed > 0 || report.removed > 0
-				? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
-				: "";
-		return note + answer(root);
+		return noteOf(await code.index(root)) + answer(root);
+	}
+
+	function noteOf(report: IndexReport): string {
+		return report.changed > 0 || report.removed > 0
+			? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
+			: "";
 	}
 }
 

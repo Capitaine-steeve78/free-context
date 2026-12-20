@@ -50,5 +50,7 @@ Every answer has a size cap and says when it is truncated or ambiguous.
 2. `code_impact`, `code_search`. **Done**: impact follows certain links level by level (depth 3
    by default, 10 at most) and counts the uses that could not be linked; search matches every
    word of the query in the name, class or file, exact names first.
-3. `code_changes` (git diff).
+3. `code_changes` (git diff). **Done**: `git diff -U0` against HEAD or a given base, untracked
+   files included; changed lines are mapped to the innermost symbols, then their users (depth 2
+   by default). Deleted files are listed by name.
 4. Python provider, incremental indexing, dashboard tab.

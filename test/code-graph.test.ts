@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CodeGraph, resolveModule } from "../src/code/graph.js";
+import { CodeGraph, parseDiff, resolveModule } from "../src/code/graph.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
@@ -140,6 +141,68 @@ describe("code graph", () => {
 		);
 		expect(graph.search(root, "util")).toContain("function twice");
 		expect(graph.search(root, "50%_")).toContain("No symbol matches");
+	});
+
+	it("shows what the uncommitted changes touch", async () => {
+		const root = project();
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, stdio: "ignore" });
+		git("init", "-q");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "start");
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		expect(await graph.changes(root)).toBe("No changes against HEAD.");
+
+		// Edit the body of helper, delete base.ts, add a new file.
+		writeFileSync(
+			join(root, "src", "util.ts"),
+			"export function format(x: number) {\n\treturn helper(x);\n}\nfunction helper(x: number) {\n\treturn `${x}`;\n}\nexport const twice = (x: number) => x * 2;\n",
+		);
+		rmSync(join(root, "src", "base.ts"));
+		writeFileSync(
+			join(root, "src", "extra.ts"),
+			"export function extra() {}\n",
+		);
+		writeFileSync(join(root, "notes.md"), "text");
+		await graph.index(root);
+		const answer = await graph.changes(root);
+		expect(answer).toContain("src/util.ts: helper");
+		expect(answer).toContain("src/base.ts (deleted)");
+		expect(answer).toContain("src/extra.ts (new file): extra");
+		expect(answer).toMatch(/Level 1 \(direct users\):\n {2}function format/);
+		expect(answer).toMatch(/Level 2:\n {2}method User.render/);
+		expect(answer).not.toContain("Level 3");
+
+		expect(await graph.changes(root, "--output=x")).toContain(
+			"Not a git revision",
+		);
+		expect(await graph.changes(root, "no-such-branch")).toContain(
+			"Cannot read the changes with git",
+		);
+	});
+
+	it("reads changed lines from a git diff", () => {
+		const diff = [
+			"diff --git a/src/a.ts b/src/a.ts",
+			"--- a/src/a.ts",
+			"+++ b/src/a.ts",
+			"@@ -3 +3 @@ x",
+			"@@ -10,2 +10,0 @@ y",
+			"@@ -20,0 +21,3 @@ z",
+			"diff --git a/old.ts b/old.ts",
+			"--- a/old.ts",
+			"+++ /dev/null",
+			"@@ -1,5 +0,0 @@",
+		].join("\n");
+		expect(Object.fromEntries(parseDiff(diff))).toEqual({
+			"src/a.ts": [
+				[3, 3],
+				[10, 11],
+				[21, 23],
+			],
+			"old.ts": [[0, 1]],
+		});
 	});
 
 	it("resolves relative imports written with .js to .ts files", () => {

@@ -23,6 +23,7 @@ agent, suivi de session. Aucune télémétrie.
 | `code_context`        | Où une fonction, une classe ou une méthode est définie, qui l'utilise et ce qu'elle utilise, sans lire les fichiers (TypeScript et JavaScript pour l'instant). |
 | `code_impact`         | Ce qu'un changement d'un symbole peut toucher : ses utilisateurs, puis les leurs, niveau par niveau. |
 | `code_search`         | Trouve des symboles par des mots de leur nom, de leur classe ou de leur fichier (`protect refusal` → protectRefusal). |
+| `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
 
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
 log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le

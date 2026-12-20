@@ -4,7 +4,13 @@
 // stay "unresolved", never guessed.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+} from "node:fs";
 import { dirname, extname, join, posix, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type LanguageProvider, typescriptProvider } from "./typescript.js";
@@ -341,6 +347,117 @@ export class CodeGraph {
 	impact(root: string, query: string, depth = 3, limit = 50): string {
 		const matches = this.#lookup(root, query);
 		if (typeof matches === "string") return matches;
+		return [
+			matches.length > 1
+				? `${matches.length} symbols are named "${query}": impact of all of them (give Class.method to narrow).`
+				: `Impact of ${describeShort(matches[0] as SymbolRow)}`,
+			...this.#usersByLevel(root, matches, depth, limit),
+		].join("\n");
+	}
+
+	/**
+	 * Impact of the uncommitted changes (`git diff HEAD`, or against `base`): the symbols whose
+	 * lines changed, then their users level by level. New untracked files count as changed.
+	 */
+	async changes(
+		root: string,
+		base = "HEAD",
+		depth = 2,
+		limit = 50,
+	): Promise<string> {
+		const git = (args: string[]) =>
+			execFileSync("git", args, {
+				cwd: root,
+				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024,
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+		// A base starting with "-" would be read as an option (`--output=<file>` writes a file).
+		if (base.startsWith("-")) return `Not a git revision: ${base}`;
+		let diff: string;
+		let untracked: string[];
+		try {
+			// `--`: the base is never read as a path.
+			diff = git(["diff", "--no-color", "--no-ext-diff", "-U0", base, "--"]);
+			untracked = git(["ls-files", "-o", "--exclude-standard"])
+				.split("\n")
+				.filter((p) => p && providerFor(p));
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return `Cannot read the changes with git (${message.split("\n")[0]}). Is ${root} a git repository, and does "${base}" exist?`;
+		}
+		const changed: Map<string, [number, number][] | "all"> = parseDiff(diff);
+		for (const path of untracked) changed.set(path, "all");
+		if (changed.size === 0) return `No changes against ${base}.`;
+
+		const symbolsOf = this.#db.prepare(
+			`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
+			FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+			WHERE f.root = ? AND f.path = ? ORDER BY s.start_line`,
+		);
+		const touched: SymbolRow[] = [];
+		const lines = [`Changes against ${base}:`];
+		for (const [path, ranges] of changed) {
+			if (!providerFor(path)) continue;
+			const all = symbolsOf.all(root, path) as unknown as SymbolRow[];
+			const hit =
+				ranges === "all"
+					? all
+					: all.filter((s) =>
+							ranges.some(
+								([from, to]) => from <= s.end_line && to >= s.start_line,
+							),
+						);
+			// A class contains its changed method: name it only if one of its own lines changed
+			// (a line outside every changed symbol it holds).
+			const ownLineChanged = (s: SymbolRow) => {
+				const inner = hit.filter(
+					(o) =>
+						o !== s && o.start_line >= s.start_line && o.end_line <= s.end_line,
+				);
+				return (ranges as [number, number][]).some(([from, to]) => {
+					for (
+						let l = Math.max(from, s.start_line);
+						l <= Math.min(to, s.end_line);
+						l++
+					)
+						if (!inner.some((o) => o.start_line <= l && l <= o.end_line))
+							return true;
+					return false;
+				});
+			};
+			const innermost = ranges === "all" ? hit : hit.filter(ownLineChanged);
+			const state =
+				ranges === "all"
+					? " (new file)"
+					: all.length === 0 && !existsSync(join(root, path))
+						? " (deleted)"
+						: "";
+			lines.push(
+				`  ${path}${state}: ${innermost.length ? innermost.map((s) => (s.container ? `${s.container}.${s.name}` : s.name)).join(", ") : "no symbol (top level, imports or comments)"}`,
+			);
+			touched.push(...innermost);
+		}
+		const other = [...changed.keys()].filter((p) => !providerFor(p)).length;
+		if (other > 0)
+			lines.push(
+				`  + ${other} other changed files (not code this graph reads)`,
+			);
+		if (touched.length > 0)
+			lines.push(
+				`Impact of the ${touched.length} changed symbols:`,
+				...this.#usersByLevel(root, touched, depth, limit),
+			);
+		return lines.join("\n");
+	}
+
+	/** Users of `starts`, then their users…, as "Level n:" sections and a total. */
+	#usersByLevel(
+		root: string,
+		matches: SymbolRow[],
+		depth: number,
+		limit: number,
+	): string[] {
 		const users = this.#db.prepare(
 			`SELECT DISTINCT c.id, f.path, c.name, c.kind, c.container, c.start_line, c.end_line, c.exported
 			FROM code_refs r JOIN code_symbols c ON c.id = r.from_symbol JOIN code_files f ON f.id = c.file_id
@@ -357,11 +474,7 @@ export class CodeGraph {
 
 		const seen = new Set(matches.map((m) => m.id));
 		const files = new Set(matches.map((m) => m.path));
-		const lines = [
-			matches.length > 1
-				? `${matches.length} symbols are named "${query}": impact of all of them (give Class.method to narrow).`
-				: `Impact of ${describeShort(matches[0] as SymbolRow)}`,
-		];
+		const lines: string[] = [];
 		let level = matches;
 		let shown = 0;
 		let hidden = 0;
@@ -398,12 +511,12 @@ export class CodeGraph {
 			level = next;
 		}
 		if (hidden > 0) lines.push(`… ${hidden} more symbols not shown.`);
-		if (lines.length === 1) lines.push("No user found in the project.");
+		if (lines.length === 0) lines.push("No user found in the project.");
 		else
 			lines.push(
 				`Total: ${seen.size - matches.length} symbols in ${files.size} files (depth ${depth}).`,
 			);
-		return lines.join("\n");
+		return lines;
 	}
 
 	/**
@@ -585,6 +698,35 @@ function section(title: string, items: string[], limit: number): string[] {
 	const shown = items.slice(0, limit).map((i) => `  ${i}`);
 	if (items.length > limit) shown.push(`  … ${items.length - limit} more`);
 	return [`${title} (${items.length}):`, ...shown];
+}
+
+/**
+ * Changed line ranges per file, in the new version, from `git diff -U0`. A pure deletion
+ * marks the lines around it, so the symbol that lost lines still counts as changed.
+ */
+export function parseDiff(diff: string): Map<string, [number, number][]> {
+	const changed = new Map<string, [number, number][]>();
+	let ranges: [number, number][] | undefined;
+	let oldPath = "";
+	for (const line of diff.split("\n")) {
+		if (line.startsWith("--- ")) oldPath = line.slice(4).replace(/^a\//, "");
+		else if (line.startsWith("+++ ")) {
+			const newPath = line.slice(4).replace(/^b\//, "");
+			// A deleted file: keep its old name, with no line to match.
+			const path = newPath === "/dev/null" ? oldPath : newPath;
+			ranges = changed.get(path) ?? [];
+			changed.set(path, ranges);
+		} else if (line.startsWith("@@") && ranges) {
+			const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+			if (!hunk) continue;
+			const start = Number(hunk[1]);
+			const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+			ranges.push(
+				count === 0 ? [start, start + 1] : [start, start + count - 1],
+			);
+		}
+	}
+	return changed;
 }
 
 function providerFor(path: string): LanguageProvider | undefined {
