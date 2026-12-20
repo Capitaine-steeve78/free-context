@@ -1,0 +1,44 @@
+🇫🇷 [Version française](../translation/fr/docs/protect.md)
+
+# Protect rules
+
+Before each shell command, read, or file write by the agent, Free-Context checks rules that
+either let it through (`allow`), block it (`deny`), or ask for confirmation (`ask`). The same
+rules apply to the shell scripts run by `ctx_execute`.
+
+Default rules: `rm -rf` on the root, the home folder, or a wildcard (blocked);
+`git push --force` (confirmation, `--force-with-lease` passes); reading a `.env` (confirmation);
+writing outside the project folder (confirmation).
+
+You can add more in two JSON files, from strongest to weakest:
+
+1. `.free-context/protect.json` in the project: team rules, versioned with the code;
+2. `protect.json` in the data folder: your personal rules.
+
+```json
+{
+	"mode": "enforce",
+	"rules": [
+		{
+			"id": "no-prod",
+			"kind": "shell",
+			"command": "kubectl .*--context=prod",
+			"action": "deny",
+			"message": "No command against production from an agent."
+		},
+		{
+			"id": "migrations",
+			"kind": "write_file",
+			"path": "**/migrations/**",
+			"action": "ask",
+			"message": "Changing a database migration."
+		}
+	]
+}
+```
+
+`kind` is `shell`, `read_file` or `write_file`; `command` is a regular expression, `path` a glob
+pattern, `outsideProject: true` targets files outside the project. The first level that contains
+a matching rule decides: a team `allow` rule can override a default rule.
+With `"mode": "audit"`, nothing is blocked, but each targeted action is logged in
+`protect-audit.jsonl`, so you can test rules before enabling them.

@@ -1,0 +1,27 @@
+🇫🇷 [Version française](../translation/fr/docs/tools.md)
+
+# MCP tools
+
+| Tool                  | Role                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `ctx_execute`         | Runs a script (JS, TS, Python, shell, PowerShell). A large output is indexed.         |
+| `ctx_batch_execute`   | Runs up to 20 scripts (4 at a time), indexes the outputs, answers queries on them.    |
+| `ctx_index`           | Stores a text or a file in the local search database.                                 |
+| `ctx_fetch_and_index` | Downloads a web page, converts it to text and indexes it (cached, SSRF-protected).    |
+| `ctx_search`          | Finds the relevant passages (SQLite FTS5, words + trigrams, RRF fusion; optionally meaning). |
+| `ctx_stats`           | Shows how many bytes were kept out of the context.                                    |
+| `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
+| `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
+| `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
+| `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
+| `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
+| `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand. |
+| `code_changes`        | What the uncommitted changes touch (`git diff`, or against a branch), then what uses it. |
+
+Measured on generated data (`npm run bench`, see [BENCHMARKS.md](../BENCHMARKS.md)): a 3 MB log,
+a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
+line the agent was looking for is still in the answer.
+
+Warning: the sandbox is for now a simple subprocess (maximum delay, output capped at 20 MB
+per stream, keeping its beginning and end, cleaned environment). It does not prevent access to files or the network. See
+[SECURITY.md](../SECURITY.md).

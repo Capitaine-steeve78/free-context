@@ -1,0 +1,54 @@
+🇬🇧 [English version](../../../docs/team-server.md)
+
+# Serveur d'équipe partagé (option)
+
+Par défaut tout tourne sur ta machine et rien d'autre n'est nécessaire. Une équipe peut à la
+place faire tourner Free-Context sur un serveur et ne garder qu'un client léger sur chaque machine :
+
+| Sur la machine de chaque développeur : le client léger | Sur le serveur : tout le reste |
+| ------------------------------------------------------ | ------------------------------ |
+| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
+
+**Sur le serveur**, une seule commande lance le serveur partagé (port 8789), le gateway (8787) et
+le dashboard (8788) :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
+free-context server --host 0.0.0.0
+```
+
+Au premier démarrage, elle crée un compte `admin` et affiche son jeton ; ajoute un compte par
+développeur avec `free-context team add <nom>` ou depuis le dashboard. Sans `--token`, le
+dashboard reçoit un nouveau jeton à chaque démarrage, affiché dans la sortie. Le gateway ne
+démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `gateway.json`. Chaque
+partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
+`free-context dashboard`.
+
+**Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --connect http://<serveur>:8789 --token fc_...
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Connect http://<serveur>:8789 -Token fc_...
+```
+
+(Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
+L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
+`free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
+peuvent remplacer ce fichier.
+
+**Si le serveur ne répond pas** (au démarrage sous 5 secondes, ou pendant une session), le client
+bascule sur le mode tout-local pour le reste de la session : mêmes outils, avec les données de
+cette machine. Une commande n'est jamais lancée deux fois dans ce cas. Redémarre l'agent pour
+réutiliser le serveur.
+
+Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
+les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
+de niveau personnel. Les sorties des commandes partent vers le serveur : mets-le derrière HTTPS
+(un reverse proxy) dès qu'il sort de ton réseau local.
+
+D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
+exécuter de code :
+`claude mcp add --transport http free-context-team http://<serveur>:8789/mcp --header "Authorization: Bearer fc_..."`.

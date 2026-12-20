@@ -1,0 +1,26 @@
+🇬🇧 [English version](../../../docs/dashboard.md)
+
+# Dashboard Insight
+
+```sh
+free-context dashboard    # http://127.0.0.1:8788
+```
+
+Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis internet.
+
+| Onglet   | Ce que tu peux faire                                                                     |
+| -------- | ---------------------------------------------------------------------------------------- |
+| Activity | Octets économisés par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. |
+| Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
+| Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
+| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
+| Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
+| Settings | Modifier `protect.json`, `gateway.json`, `prices.json` et `embeddings.json` ; chaque fichier est vérifié avant d'être enregistré. |
+
+Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
+Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard
+connaît : un autre site ouvert dans ton navigateur ne peut rien changer.
+
+Les données sont rangées dans `%LOCALAPPDATA%\free-context` (Windows), `~/.local/share/free-context`
+(Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
+`FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.

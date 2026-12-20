@@ -1,0 +1,16 @@
+🇫🇷 [Version française](../translation/fr/docs/install.md)
+
+# What the install changes
+
+For Claude Code, `install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
+`PostToolUse`, `UserPromptSubmit`, `SessionStart`) to `~/.claude/settings.json`; your other
+hooks are left alone. A copy of the original is kept in `settings.json.free-context.bak`.
+The hook blocks full reads of a file larger than 50 KB (Read tool, `cat`, `type`,
+`Get-Content`) and suggests the agent use `ctx_index` then `ctx_search` instead.
+
+Other hooks record the session (user requests, modified files, commands run). When Claude Code
+compacts its context, a short "Session Guide" is re-injected so it can resume without losing the
+thread. This log stays local and is erased after 7 days.
+
+To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
+Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.

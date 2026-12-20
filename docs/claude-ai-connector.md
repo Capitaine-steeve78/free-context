@@ -1,0 +1,21 @@
+🇫🇷 [Version française](../translation/fr/docs/claude-ai-connector.md)
+
+# Claude.ai and mobile connector (optional)
+
+The shared server can be added to Claude.ai as a custom connector, and then used from the web,
+desktop and mobile apps: index search, web pages, memory. Commands still only run through the
+light client on your machine.
+
+1. **Remote access must be on.** It is off by default on a server that listens on 127.0.0.1,
+   and on by default for a "server only" install (`--server`). Check or change it with
+   `free-context remote`, `free-context remote on|off`, or in the dashboard settings. It applies
+   at once; the light client is always served.
+2. **The server needs a public HTTPS address**, because Claude connects from Anthropic's servers.
+   Put a reverse proxy in front of port 8789, for example with Caddy:
+   `free-context.example.com { reverse_proxy 127.0.0.1:8789 }`.
+3. **In Claude.ai**: Settings, Connectors, Add custom connector. Address:
+   `https://free-context.example.com/mcp`. Sign-in: API key, header `Authorization`, value
+   `Bearer fc_...` (your team token, with the word Bearer).
+
+Everyone who uses the same connector with the same token is the same person for the server
+(shared personal notes). Not yet tested with the real Claude.ai.

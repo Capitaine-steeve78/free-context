@@ -1,0 +1,27 @@
+🇬🇧 [English version](../../../docs/tools.md)
+
+# Outils MCP
+
+| Outil                 | Rôle                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `ctx_execute`         | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée.      |
+| `ctx_batch_execute`   | Lance jusqu'à 20 scripts (4 à la fois), indexe les sorties et répond à des requêtes dessus. |
+| `ctx_index`           | Range un texte ou un fichier dans la base de recherche locale.                             |
+| `ctx_fetch_and_index` | Télécharge une page web, la convertit en texte et l'indexe (cache, protection SSRF).       |
+| `ctx_search`          | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF ; en option, par le sens). |
+| `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte.                                   |
+| `ctx_doctor`          | Vérifie l'installation (Node.js, SQLite FTS5, dossier de données, langages, agents).       |
+| `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Notes courtes sur le projet, gardées d'une session à l'autre. |
+| `code_context`        | Où une fonction, une classe ou une méthode est définie, qui l'utilise et ce qu'elle utilise, sans lire les fichiers (TypeScript, JavaScript et Python). |
+| `code_impact`         | Ce qu'un changement d'un symbole peut toucher : ses utilisateurs, puis les leurs, niveau par niveau. |
+| `code_search`         | Trouve des symboles par des mots de leur nom, de leur classe ou de leur fichier (`protect refusal` → protectRefusal). |
+| `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande. |
+| `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
+
+Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.md](../BENCHMARKS.md)) : un
+log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
+contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
+
+Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée
+à 20 Mo par flux en gardant le début et la fin, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
+[SECURITY.md](../SECURITY.md).
