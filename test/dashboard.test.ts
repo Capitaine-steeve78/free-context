@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { CodeGraph } from "../src/code/graph.js";
 import { Memory } from "../src/core/memory.js";
 import { loadProtectFile } from "../src/core/protect.js";
 import { Stats } from "../src/core/stats.js";
@@ -50,6 +51,25 @@ describe("Insight dashboard", () => {
 			chunks: 1,
 		});
 		expect(overview.gatewayByDay).toEqual([]); // gateway never used: empty, not an error
+	});
+
+	it("lists indexed projects and finds their symbols", async () => {
+		const project = mkdtempSync(join(tmpdir(), "fc-dashboard-code-"));
+		writeFileSync(join(project, "a.py"), "def protect_refusal():\n    pass\n");
+		await new CodeGraph(join(dataDir, "index.sqlite")).index(project);
+		const base = await start();
+		const projects = await (await fetch(`${base}/api/code`)).json();
+		expect(projects[0]).toMatchObject({ root: project, files: 1, symbols: 1 });
+		const found = await (
+			await fetch(
+				`${base}/api/code/search?root=${encodeURIComponent(project)}&q=protect%20refusal`,
+			)
+		).json();
+		expect(found[0]).toMatchObject({
+			name: "protect_refusal",
+			path: "a.py",
+			start_line: 1,
+		});
 	});
 
 	it("requires the token when one is set", async () => {

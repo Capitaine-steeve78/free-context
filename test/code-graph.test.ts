@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CodeGraph, parseDiff, resolveModule } from "../src/code/graph.js";
+import { CodeGraph, parseDiff } from "../src/code/graph.js";
+import { resolveModule } from "../src/code/typescript.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
@@ -203,6 +204,62 @@ describe("code graph", () => {
 			],
 			"old.ts": [[0, 1]],
 		});
+	});
+
+	it("reads Python: methods, self calls, imports and base classes", async () => {
+		const root = mkdtempSync(join(tmpdir(), "fc-code-py-"));
+		mkdirSync(join(root, "app", "models"), { recursive: true });
+		writeFileSync(join(root, "app", "__init__.py"), "");
+		writeFileSync(
+			join(root, "app", "models", "__init__.py"),
+			"class Base:\n    def save(self):\n        pass\n",
+		);
+		writeFileSync(
+			join(root, "app", "util.py"),
+			"def fmt(x):\n    return _helper(x)\n\ndef _helper(x):\n    return str(x)\n",
+		);
+		writeFileSync(
+			join(root, "app", "user.py"),
+			[
+				"import os.path as op",
+				"from .models import Base",
+				"from . import util",
+				"from .util import fmt as f",
+				"import app.util as u",
+				"",
+				"class User(Base):",
+				"    @property",
+				"    def render(self):",
+				"        self.save()",
+				"        op.join('a')",
+				"        return f(1) + u.fmt(2)",
+				"",
+				"def main():",
+				"    User().render",
+			].join("\n"),
+		);
+		const graph = new CodeGraph(":memory:");
+		expect(await graph.index(root)).toMatchObject({ files: 4, changed: 4 });
+
+		const render = graph.context(root, "User.render");
+		expect(render).toContain(
+			"method User.render (exported) — app/user.py:9-12",
+		);
+		expect(render).toContain(
+			"self.save() line 10 → Base.save in app/models/__init__.py:2",
+		);
+		expect(render).toContain("f() line 12 → fmt in app/util.py:1");
+		expect(render).toContain("u.fmt() line 12 → fmt in app/util.py:1");
+		expect(render).toContain("op.join()");
+
+		expect(graph.context(root, "_helper")).toContain(
+			"function _helper — app/util.py:4-5",
+		);
+		expect(graph.context(root, "Base")).toContain(
+			"User — app/user.py:7 (extends)",
+		);
+		// A class called like a function: `User()` is a use of the class.
+		expect(graph.context(root, "User")).toContain("main — app/user.py:15");
 	});
 
 	it("resolves relative imports written with .js to .ts files", () => {

@@ -52,4 +52,7 @@ Chaque réponse a une taille maximale et signale quand elle est tronquée ou amb
 3. `code_changes` (git diff). **Fait** : `git diff -U0` par rapport à HEAD ou à une base donnée,
    fichiers non suivis compris ; les lignes modifiées sont reliées aux symboles les plus internes,
    puis à leurs utilisateurs (profondeur 2 par défaut). Les fichiers supprimés sont cités par nom.
-4. Provider Python, indexation incrémentale, onglet dashboard.
+4. Provider Python, indexation incrémentale, onglet dashboard. **Fait** : fichiers Python (`.py`,
+   `.pyi`) avec méthodes, appels `self.`, imports relatifs et absolus et classes parentes ; un
+   onglet « Code » liste les projets indexés (fichiers, symboles, dernière mise à jour) et
+   cherche dans leurs symboles.

@@ -13,9 +13,10 @@ import {
 } from "node:fs";
 import { dirname, extname, join, posix, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pythonProvider } from "./python.js";
 import { type LanguageProvider, typescriptProvider } from "./typescript.js";
 
-const PROVIDERS: LanguageProvider[] = [typescriptProvider];
+const PROVIDERS: LanguageProvider[] = [typescriptProvider, pythonProvider];
 /** Larger files are usually generated or minified: their symbols are noise. */
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FILES = 50_000;
@@ -32,6 +33,10 @@ const SKIPPED_DIRS = new Set([
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
+CREATE TABLE IF NOT EXISTS code_roots (
+	root TEXT PRIMARY KEY,
+	indexed_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS code_files (
 	id INTEGER PRIMARY KEY,
 	root TEXT NOT NULL,
@@ -82,7 +87,7 @@ export interface IndexReport {
 	ms: number;
 }
 
-interface SymbolRow {
+export interface SymbolRow {
 	id: number;
 	path: string;
 	name: string;
@@ -188,6 +193,9 @@ export class CodeGraph {
 		for (const gone of known.values())
 			db.prepare("DELETE FROM code_files WHERE id = ?").run(gone.id);
 		if (changed > 0 || known.size > 0) this.#resolve(root);
+		db.prepare(
+			"INSERT INTO code_roots (root, indexed_at) VALUES (?, ?) ON CONFLICT (root) DO UPDATE SET indexed_at = excluded.indexed_at",
+		).run(root, Date.now());
 		return {
 			files: files.length,
 			changed,
@@ -243,7 +251,8 @@ export class CodeGraph {
 				Map<string, { imported: string; target: string }>
 			>();
 			for (const i of imports) {
-				const target = resolveModule(i.path, i.source, paths);
+				const target =
+					providerFor(i.path)?.resolve(i.path, i.source, paths) ?? null;
 				setTarget.run(target, i.id);
 				if (!target || !i.local) continue;
 				const map = importsByFile.get(i.path) ?? new Map();
@@ -286,7 +295,7 @@ export class CodeGraph {
 			for (const r of refs) {
 				const imported = importsByFile.get(r.path);
 				let candidates: SymbolRow[] = [];
-				if (r.receiver === "this") {
+				if (r.receiver === "this" || r.receiver === "self") {
 					const owner =
 						r.from_symbol === null ? null : byId.get(r.from_symbol)?.container;
 					const cls = owner
@@ -524,15 +533,25 @@ export class CodeGraph {
 	 * `protect refusal` finds protectRefusal). Exact names first, then names that start with it.
 	 */
 	search(root: string, query: string, limit = 20): string {
+		const rows = this.searchSymbols(root, query, limit + 1);
+		if (rows.length === 0) return `No symbol matches "${query}".`;
+		const lines = rows.slice(0, limit).map(describeShort);
+		if (rows.length > limit)
+			lines.push(`… more matches: add a word to narrow.`);
+		return lines.join("\n");
+	}
+
+	/** The rows behind `search`, for the dashboard. */
+	searchSymbols(root: string, query: string, limit: number): SymbolRow[] {
 		const words = query
 			.toLowerCase()
 			.split(/[\s.,/]+/)
 			.filter(Boolean);
-		if (words.length === 0) return "Give at least one word.";
+		if (words.length === 0) return [];
 		const like = (w: string) => `%${w.replace(/[\\%_]/g, "\\$&")}%`;
 		const haystack =
 			"lower(coalesce(s.container, '') || '.' || s.name || ' ' || f.path)";
-		const rows = this.#db
+		return this.#db
 			.prepare(
 				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
 				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
@@ -545,13 +564,30 @@ export class CodeGraph {
 				...words.map(like),
 				words.join(""),
 				`${words.join("").replace(/[\\%_]/g, "\\$&")}%`,
-				limit + 1,
+				limit,
 			) as unknown as SymbolRow[];
-		if (rows.length === 0) return `No symbol matches "${query}".`;
-		const lines = rows.slice(0, limit).map(describeShort);
-		if (rows.length > limit)
-			lines.push(`… more matches: add a word to narrow.`);
-		return lines.join("\n");
+	}
+
+	/** The indexed projects, with when they were last brought up to date. */
+	projects(): {
+		root: string;
+		indexedAt: number;
+		files: number;
+		symbols: number;
+	}[] {
+		return this.#db
+			.prepare(
+				`SELECT r.root, r.indexed_at AS indexedAt,
+					(SELECT count(*) FROM code_files f WHERE f.root = r.root) AS files,
+					(SELECT count(*) FROM code_symbols s JOIN code_files f ON f.id = s.file_id WHERE f.root = r.root) AS symbols
+				FROM code_roots r ORDER BY r.indexed_at DESC`,
+			)
+			.all() as {
+			root: string;
+			indexedAt: number;
+			files: number;
+			symbols: number;
+		}[];
 	}
 
 	/** Symbols named `name` or `Class.method`, or a message saying none exists. */
@@ -761,32 +797,4 @@ function walk(root: string, dir = root, found: string[] = []): string[] {
 			found.push(relative(root, full).split(sep).join("/"));
 	}
 	return found;
-}
-
-const MODULE_EXTENSIONS = [
-	".ts",
-	".tsx",
-	".mts",
-	".cts",
-	".js",
-	".jsx",
-	".mjs",
-	".cjs",
-];
-
-/** The repository file a relative import points to (`./a.js` may be `a.ts`), or null. */
-export function resolveModule(
-	from: string,
-	source: string,
-	paths: Set<string>,
-): string | null {
-	if (!source.startsWith(".")) return null; // a package: outside the repository
-	const base = posix.normalize(posix.join(posix.dirname(from), source));
-	const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
-	const candidates = [
-		base,
-		...MODULE_EXTENSIONS.map((e) => stem + e),
-		...MODULE_EXTENSIONS.map((e) => `${base}/index${e}`),
-	];
-	return candidates.find((c) => paths.has(c)) ?? null;
 }

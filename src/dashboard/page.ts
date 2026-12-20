@@ -52,8 +52,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	button.danger { color: var(--error); border-color: transparent; padding: .2rem .4rem; }
 	button.danger:hover { border-color: var(--error); }
 	:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-	input, textarea { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
-	input:focus, textarea:focus { border-color: var(--accent); outline: none; }
+	input, textarea, select { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
+	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 	input[type="checkbox"] { accent-color: var(--accent); }
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
 	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .82rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
@@ -76,6 +76,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="activity" class="active">Activity</button>
 	<button data-tab="team">Team</button>
 	<button data-tab="memory">Memory</button>
+	<button data-tab="code">Code</button>
 	<button data-tab="settings">Settings</button>
 </nav>
 <div class="status" id="status" role="status"></div>
@@ -105,6 +106,19 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2>Personal notes</h2>
 	<p class="hint">Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
 	<div id="notes"></div>
+</section>
+
+<section id="tab-code" hidden>
+	<h2>Indexed projects</h2>
+	<p class="hint">Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.</p>
+	<div id="code-projects"></div>
+	<h2>Find a symbol</h2>
+	<form id="code-search">
+		<label>Project <select name="root" aria-label="Project"></select></label>
+		<label>Words <input name="q" required placeholder="protect refusal"></label>
+		<button>Search</button>
+	</form>
+	<div id="code-results"></div>
 </section>
 
 <section id="tab-settings" hidden>
@@ -248,7 +262,21 @@ async function loadSettings() {
 	}
 }
 
-const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, settings: loadSettings };
+async function loadCode() {
+	const projects = await api("api/code");
+	table("code-projects", projects, [
+		{ title: "Project", value: (r) => r.root },
+		{ title: "Files", num: true, value: (r) => r.files },
+		{ title: "Symbols", num: true, value: (r) => r.symbols.toLocaleString() },
+		{ title: "Up to date at", value: (r) => date(r.indexedAt) },
+	]);
+	const select = document.querySelector("#code-search select");
+	const chosen = select.value;
+	select.innerHTML = projects.map((p) => "<option>" + escape(p.root) + "</option>").join("");
+	if (chosen) select.value = chosen;
+}
+
+const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
@@ -290,6 +318,21 @@ document.getElementById("add-member").addEventListener("submit", async (event) =
 		status("Account created.", true);
 	} catch (error) { status(error.message, false); }
 	await loadTeam();
+});
+
+document.getElementById("code-search").addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const form = event.target;
+	try {
+		const rows = await api("api/code/search?root=" + encodeURIComponent(form.elements.root.value) +
+			"&q=" + encodeURIComponent(form.elements.q.value));
+		table("code-results", rows, [
+			{ title: "Kind", value: (r) => r.kind },
+			{ title: "Symbol", value: (r) => (r.container ? r.container + "." : "") + r.name },
+			{ title: "Where", value: (r) => r.path + ":" + r.start_line },
+		]);
+		status(rows.length === 50 ? "First 50 matches: add a word to narrow." : "", true);
+	} catch (error) { status(error.message, false); }
 });
 
 loadTab("activity");

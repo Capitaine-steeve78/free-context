@@ -53,4 +53,6 @@ Every answer has a size cap and says when it is truncated or ambiguous.
 3. `code_changes` (git diff). **Done**: `git diff -U0` against HEAD or a given base, untracked
    files included; changed lines are mapped to the innermost symbols, then their users (depth 2
    by default). Deleted files are listed by name.
-4. Python provider, incremental indexing, dashboard tab.
+4. Python provider, incremental indexing, dashboard tab. **Done**: Python files (`.py`, `.pyi`)
+   with methods, `self.` calls, relative and absolute imports and base classes; a "Code" tab
+   lists the indexed projects (files, symbols, last update) and searches their symbols.

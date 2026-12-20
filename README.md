@@ -20,7 +20,7 @@ and session tracking. No telemetry.
 | `ctx_stats`           | Shows how many bytes were kept out of the context.                                    |
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
-| `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript and JavaScript for now). |
+| `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
 | `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
 | `code_changes`        | What the uncommitted changes touch (`git diff`, or against a branch), then what uses it. |
@@ -266,6 +266,7 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 | Activity | Bytes saved per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
+| Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
 | Settings | Edit `protect.json`, `gateway.json`, `prices.json` and `embeddings.json`; each file is checked before it is saved. |
 
 To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).

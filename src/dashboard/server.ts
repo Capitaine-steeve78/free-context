@@ -12,6 +12,7 @@ import {
 } from "node:http";
 import { join } from "node:path";
 import { z } from "zod";
+import { CodeGraph } from "../code/graph.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
 import { Store } from "../core/store.js";
@@ -85,6 +86,17 @@ class HttpError extends Error {
 /** Same relative path from src/dashboard (tests) and dist/dashboard (installed). */
 const FONT_FILE = new URL("../../assets/jetbrains-mono.woff2", import.meta.url);
 
+/** Opened on first use, then kept: the dashboard may never show the Code tab. */
+const graphs = new Map<string, CodeGraph>();
+function codeGraph(dataDir: string): CodeGraph {
+	let graph = graphs.get(dataDir);
+	if (!graph) {
+		graph = new CodeGraph(join(dataDir, "index.sqlite"));
+		graphs.set(dataDir, graph);
+	}
+	return graph;
+}
+
 export function isLoopback(host: string): boolean {
 	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
@@ -151,6 +163,15 @@ async function handle(
 	}
 	if (method === "GET" && path === "/api/overview")
 		return send(res, 200, readOverview(dataDir));
+
+	// --- Code graph (read only: indexing happens when the agent uses the code_* tools) ---
+	if (method === "GET" && path === "/api/code")
+		return send(res, 200, codeGraph(dataDir).projects());
+	if (method === "GET" && path === "/api/code/search") {
+		const root = url.searchParams.get("root") ?? "";
+		const query = url.searchParams.get("q") ?? "";
+		return send(res, 200, codeGraph(dataDir).searchSymbols(root, query, 50));
+	}
 
 	// --- Settings files ---
 	const config = /^\/api\/config\/(\w+)$/.exec(path)?.[1];

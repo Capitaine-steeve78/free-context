@@ -1,6 +1,7 @@
 // Extracts the symbols, references and imports of one TypeScript or JavaScript file, with the
 // tree-sitter grammars in assets/grammars (MIT, run as WebAssembly: nothing to compile).
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { Language, type Node, Parser } from "web-tree-sitter";
 
 export type SymbolKind =
@@ -48,46 +49,86 @@ export interface FileExtract {
 export interface LanguageProvider {
 	extensions: readonly string[];
 	extract(path: string, text: string): Promise<FileExtract>;
+	/** The repository file an import of `from` points to, or null (a package, or unknown). */
+	resolve(from: string, source: string, paths: Set<string>): string | null;
 }
 
-const GRAMMARS = new URL("../../assets/grammars/", import.meta.url);
-
-let parsers: Promise<{ ts: Parser; tsx: Parser }> | undefined;
-
-/** Loads the grammars once, on first use. */
-function loadParsers() {
-	parsers ??= (async () => {
-		await Parser.init();
-		const make = async (file: string) => {
-			const parser = new Parser();
-			parser.setLanguage(
-				await Language.load(readFileSync(new URL(file, GRAMMARS))),
+/** Loads a grammar of assets/grammars once, on first use. */
+const parsers = new Map<string, Promise<Parser>>();
+export function parserFor(file: string): Promise<Parser> {
+	let parser = parsers.get(file);
+	if (!parser) {
+		parser = (async () => {
+			await Parser.init();
+			const p = new Parser();
+			p.setLanguage(
+				await Language.load(
+					readFileSync(
+						new URL(`../../assets/grammars/${file}`, import.meta.url),
+					),
+				),
 			);
-			return parser;
-		};
-		return {
-			ts: await make("tree-sitter-typescript.wasm"),
-			// The TSX grammar also reads JavaScript and JSX; plain .ts needs the other one for `<T>x` casts.
-			tsx: await make("tree-sitter-tsx.wasm"),
-		};
-	})();
-	return parsers;
+			return p;
+		})();
+		parsers.set(file, parser);
+	}
+	return parser;
+}
+
+/** Parses `text` and extracts from its tree, freeing the tree afterwards. */
+export async function extractWith(
+	file: string,
+	text: string,
+	extract: (root: Node) => FileExtract,
+): Promise<FileExtract> {
+	const tree = (await parserFor(file)).parse(text);
+	if (!tree) return { symbols: [], references: [], imports: [] };
+	try {
+		return extract(tree.rootNode);
+	} finally {
+		tree.delete();
+	}
 }
 
 export const typescriptProvider: LanguageProvider = {
 	extensions: [".ts", ".mts", ".cts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
-	async extract(path, text) {
-		const { ts, tsx } = await loadParsers();
-		const isTs = /\.[mc]?ts$/.test(path);
-		const tree = (isTs ? ts : tsx).parse(text);
-		if (!tree) return { symbols: [], references: [], imports: [] };
-		try {
-			return extractFrom(tree.rootNode);
-		} finally {
-			tree.delete();
-		}
+	extract(path, text) {
+		// The TSX grammar also reads JavaScript and JSX; plain .ts needs its own for `<T>x` casts.
+		const grammar = /\.[mc]?ts$/.test(path)
+			? "tree-sitter-typescript.wasm"
+			: "tree-sitter-tsx.wasm";
+		return extractWith(grammar, text, extractFrom);
 	},
+	resolve: resolveModule,
 };
+
+const MODULE_EXTENSIONS = [
+	".ts",
+	".tsx",
+	".mts",
+	".cts",
+	".js",
+	".jsx",
+	".mjs",
+	".cjs",
+];
+
+/** The repository file a relative import points to (`./a.js` may be `a.ts`), or null. */
+export function resolveModule(
+	from: string,
+	source: string,
+	paths: Set<string>,
+): string | null {
+	if (!source.startsWith(".")) return null; // a package: outside the repository
+	const base = posix.normalize(posix.join(posix.dirname(from), source));
+	const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
+	const candidates = [
+		base,
+		...MODULE_EXTENSIONS.map((e) => stem + e),
+		...MODULE_EXTENSIONS.map((e) => `${base}/index${e}`),
+	];
+	return candidates.find((c) => paths.has(c)) ?? null;
+}
 
 const DECLARATIONS: Record<string, SymbolKind> = {
 	function_declaration: "function",

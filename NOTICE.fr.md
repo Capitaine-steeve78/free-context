@@ -14,8 +14,9 @@ sous licence SIL Open Font License 1.1 (voir `assets/JetBrains-Mono-OFL.txt`).
 
 ## Grammaires d'analyse incluses
 
-Le graphe de code utilise les grammaires tree-sitter TypeScript et TSX (`assets/grammars`), Copyright
-(c) 2017 Max Brunsfeld, sous licence MIT (voir `assets/grammars/tree-sitter-typescript-LICENSE.txt`).
+Le graphe de code utilise les grammaires tree-sitter TypeScript, TSX et Python (`assets/grammars`),
+Copyright (c) 2016-2017 Max Brunsfeld, sous licence MIT (voir les fichiers `*-LICENSE.txt` de
+`assets/grammars`).
 
 ## Projet indépendant
 
