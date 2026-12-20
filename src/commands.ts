@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { adapters, getAdapter } from "./adapters/index.js";
+import { isStandalone } from "./assets.js";
 import { CLIENT_FILE } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { CodeGraph } from "./code/graph.js";
@@ -202,7 +203,8 @@ async function runInstall(
 		const done = await adapter[command]?.({
 			scope,
 			projectDir: process.cwd(),
-			cliPath,
+			// The binary starts itself; otherwise node runs the CLI entry point (not this module).
+			command: isStandalone() ? `"${process.execPath}"` : `node "${cliPath}"`,
 		});
 		for (const line of done ?? [])
 			console.log(`✓ ${adapter.info.name}: ${line}`);

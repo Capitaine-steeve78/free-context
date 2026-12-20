@@ -48,8 +48,8 @@ export function settingsPath(
 	return join(base, ".claude", "settings.json");
 }
 
-export function hookCommand(cliPath: string): string {
-	return `node "${cliPath}" ${HOOK_SUFFIX}`;
+export function hookCommand(command: string): string {
+	return `${command} ${HOOK_SUFFIX}`;
 }
 
 const isOurs = (entry: HookEntry) =>
@@ -102,14 +102,14 @@ const run = promisify(exec);
 
 export async function install(options: InstallOptions): Promise<string[]> {
 	const file = settingsPath(options);
-	updateSettingsFile(file, (s) => addHooks(s, hookCommand(options.cliPath)));
+	updateSettingsFile(file, (s) => addHooks(s, hookCommand(options.command)));
 
 	// Remove any previous declaration first, so that the installation can be re-run.
 	await run(`claude mcp remove ${MCP_NAME} --scope ${options.scope}`, {
 		cwd: options.projectDir,
 	}).catch(() => {});
 	await run(
-		`claude mcp add --scope ${options.scope} ${MCP_NAME} -- node "${options.cliPath}"`,
+		`claude mcp add --scope ${options.scope} ${MCP_NAME} -- ${options.command}`,
 		{ cwd: options.projectDir },
 	);
 

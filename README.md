@@ -36,7 +36,8 @@ per stream, keeping its beginning and end, cleaned environment). It does not pre
 
 ## Install
 
-Prerequisite: Node.js 24 or newer. No npm registry is involved.
+Nothing to install first: each GitHub release carries a standalone binary for Windows (x64),
+Linux (x64, arm64) and macOS (Apple silicon). No npm registry is involved.
 
 ```sh
 # Linux, macOS
@@ -48,9 +49,13 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
 ```
 
-The script takes the prebuilt archive of the latest GitHub release; if there is none, it builds
-the latest release's source, or the `main` branch when there is no release at all. It then
-installs the `free-context` command and runs `free-context install`.
+The script downloads the binary of the latest release for your system, into `~/.local/bin`
+(Linux, macOS) or `%LOCALAPPDATA%\Programs\free-context` (Windows, added to your PATH), then runs
+`free-context install`. Without a binary for your system, or before the first release, it needs
+Node.js 24 or newer: it installs the release's archive with npm, or builds the `main` branch.
+
+To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
+Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.
 
 While the repository is private, the one-liners above cannot download the script: clone the
 repository and run `sh install.sh` or `.\install.ps1` from it. The script then downloads with

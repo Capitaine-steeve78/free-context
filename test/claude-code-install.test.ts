@@ -9,7 +9,7 @@ import {
 	updateSettingsFile,
 } from "../src/adapters/claude-code-install.js";
 
-const command = hookCommand("/opt/free-context/dist/cli.js");
+const command = hookCommand('node "/opt/free-context/dist/cli.js"');
 const otherHook = {
 	matcher: "Write",
 	hooks: [{ type: "command", command: "mon-script.sh" }],

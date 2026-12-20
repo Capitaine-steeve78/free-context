@@ -5,10 +5,12 @@
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Connect http://server:8789 -Token fc_...
 #                                                                # a light client of a team server
 #
-# Where the code comes from, first that works:
-#   1. the prebuilt archive (free-context.tgz) of the latest GitHub release;
-#   2. the source of the latest release, or of the main branch if there is no release;
-#   3. git clone, which uses your own git credentials (useful for a private repository).
+# Where Free-Context comes from, first that works:
+#   1. the standalone binary of the latest GitHub release, which needs nothing else; it goes to
+#      %LOCALAPPDATA%\Programs\free-context, added to your PATH;
+#   2. with Node.js 24+ and npm: the prebuilt archive of the latest release;
+#   3. the source of the latest release, or of the main branch if there is no release;
+#   4. git clone, which uses your own git credentials (useful for a private repository).
 # Set $env:GITHUB_TOKEN to download from a private repository without git.
 param([switch]$Server, [string]$Connect, [string]$Token)
 $ErrorActionPreference = 'Stop'
@@ -19,11 +21,6 @@ $Repo = 'Capitaine-steeve78/free-context'
 # throw, not exit: with "irm | iex", exit would close the PowerShell window.
 function Fail($message) { throw "Free-Context install failed: $message" }
 function Step($message) { Write-Host "==> $message" }
-
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js 24 or newer is required: https://nodejs.org' }
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Fail 'npm is required (it comes with Node.js).' }
-$nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
-if ($nodeMajor -lt 24) { Fail "Node.js 24 or newer is required (found $(node -v))." }
 
 $headers = @{ 'User-Agent' = 'free-context-installer' }
 if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
@@ -38,8 +35,33 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "free-context-install-$([guid]::New
 New-Item -ItemType Directory $work | Out-Null
 try {
     Step 'Looking for the latest release'
+    $binDir = Join-Path $env:LOCALAPPDATA 'Programs\free-context'
+    $downloaded = Join-Path $work 'free-context.exe'
     $package = Join-Path $work 'free-context.tgz'
-    if (Fetch "https://github.com/$Repo/releases/latest/download/free-context.tgz" $package) {
+    # The name given by .github/workflows/release.yml.
+    if (Fetch "https://github.com/$Repo/releases/latest/download/free-context-windows-x64.exe" $downloaded) {
+        Step "Installing the standalone binary in $binDir"
+        New-Item -ItemType Directory -Force $binDir | Out-Null
+        $exe = Join-Path $binDir 'free-context.exe'
+        # Windows refuses to overwrite a running program but lets it be renamed: free-context may be in use.
+        if (Test-Path $exe) {
+            Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
+            Move-Item $exe "$exe.old" -Force
+        }
+        Move-Item $downloaded $exe
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        if (($userPath -split ';') -notcontains $binDir) {
+            [Environment]::SetEnvironmentVariable('Path', "$binDir;$userPath", 'User')
+            Write-Host "Added $binDir to your PATH (new terminals)."
+        }
+        $env:Path = "$binDir;$env:Path"
+    } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Fail 'no binary in the latest release yet: Node.js 24 or newer is required: https://nodejs.org'
+    } elseif ([int](node -p 'process.versions.node.split(".")[0]') -lt 24) {
+        Fail "Node.js 24 or newer is required (found $(node -v))."
+    } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        Fail 'npm is required (it comes with Node.js).'
+    } elseif (Fetch "https://github.com/$Repo/releases/latest/download/free-context.tgz" $package) {
         Step 'Using the prebuilt archive of the latest release'
     } else {
         # The tag of the latest release, or main when there is none.
@@ -74,9 +96,11 @@ try {
         $package = (Get-ChildItem $work -Filter 'free-context-*.tgz' | Select-Object -First 1).FullName
     }
 
-    Step 'Installing the free-context command'
-    npm install -g --silent --no-audit --no-fund $package
-    if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
+    if (Test-Path $package) {
+        Step 'Installing the free-context command'
+        npm install -g --silent --no-audit --no-fund $package
+        if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
+    }
 
     if ($Server) {
         # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).

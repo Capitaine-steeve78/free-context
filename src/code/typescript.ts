@@ -1,8 +1,8 @@
 // Extracts the symbols, references and imports of one TypeScript or JavaScript file, with the
 // tree-sitter grammars in assets/grammars (MIT, run as WebAssembly: nothing to compile).
-import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { Language, type Node, Parser } from "web-tree-sitter";
+import { isStandalone, readAsset } from "../assets.js";
 
 export type SymbolKind =
 	"function" | "class" | "method" | "interface" | "type" | "enum";
@@ -59,15 +59,14 @@ export function parserFor(file: string): Promise<Parser> {
 	let parser = parsers.get(file);
 	if (!parser) {
 		parser = (async () => {
-			await Parser.init();
-			const p = new Parser();
-			p.setLanguage(
-				await Language.load(
-					readFileSync(
-						new URL(`../../assets/grammars/${file}`, import.meta.url),
-					),
-				),
+			// Outside the binary, web-tree-sitter finds its own .wasm next to its code.
+			await Parser.init(
+				isStandalone()
+					? { wasmBinary: readAsset("web-tree-sitter.wasm") }
+					: undefined,
 			);
+			const p = new Parser();
+			p.setLanguage(await Language.load(readAsset(`grammars/${file}`)));
 			return p;
 		})();
 		parsers.set(file, parser);

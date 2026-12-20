@@ -1,0 +1,47 @@
+name: Release binaries
+
+# Runs only when a GitHub release is published: builds the standalone binary on each system
+# and attaches it to that release, where install.sh and install.ps1 download it.
+# It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
+# the binaries are then kept as workflow artifacts, not attached to anything.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write # attach files to the release
+
+jobs:
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Node builds a binary for the system it runs on only: one runner per system.
+          - { runner: ubuntu-latest, name: free-context-linux-x64 }
+          - { runner: ubuntu-24.04-arm, name: free-context-linux-arm64 }
+          - { runner: macos-latest, name: free-context-macos-arm64 }
+          - { runner: windows-latest, name: free-context-windows-x64.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26 # node --build-sea needs Node 25.5 or newer
+          cache: npm
+      - run: npm ci
+      - run: npm run build:binary -- --out build/${{ matrix.name }}
+      # A quick check that the binary starts on its own system.
+      - run: build/${{ matrix.name }} doctor
+        shell: bash
+      - if: github.event_name == 'release'
+        run: gh release upload "${{ github.event.release.tag_name }}" "build/${{ matrix.name }}" --clobber
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: build/${{ matrix.name }}

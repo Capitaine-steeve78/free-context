@@ -36,7 +36,8 @@ Attention : le sandbox est pour l'instant un simple sous-processus (délai maxim
 
 ## Installation
 
-Prérequis : Node.js 24 ou plus récent. Aucun registre npm n'est utilisé.
+Rien à installer avant : chaque release GitHub contient un binaire autonome pour Windows (x64),
+Linux (x64, arm64) et macOS (puces Apple). Aucun registre npm n'est utilisé.
 
 ```sh
 # Linux, macOS
@@ -48,9 +49,15 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
 ```
 
-Le script prend l'archive compilée de la dernière release GitHub ; s'il n'y en a pas, il compile
-le code de la dernière release, ou de la branche `main` s'il n'y a aucune release. Il installe
-ensuite la commande `free-context` et lance `free-context install`.
+Le script télécharge le binaire de la dernière release pour ton système, dans `~/.local/bin`
+(Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à ton PATH), puis lance
+`free-context install`. Sans binaire pour ton système, ou avant la première release, il lui faut
+Node.js 24 ou plus récent : il installe l'archive de la release avec npm, ou compile la branche
+`main`.
+
+Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus récent) l'écrit
+dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
+Node.js sur la machine.
 
 Tant que le dépôt est privé, les commandes ci-dessus ne peuvent pas télécharger le script : clone
 le dépôt et lance `sh install.sh` ou `.\install.ps1` depuis celui-ci. Le script télécharge alors

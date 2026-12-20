@@ -12,6 +12,7 @@ import {
 } from "node:http";
 import { join } from "node:path";
 import { z } from "zod";
+import { readAsset } from "../assets.js";
 import { CodeGraph } from "../code/graph.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
@@ -96,9 +97,6 @@ class HttpError extends Error {
 	}
 }
 
-/** Same relative path from src/dashboard (tests) and dist/dashboard (installed). */
-const FONT_FILE = new URL("../../assets/jetbrains-mono.woff2", import.meta.url);
-
 /** Opened on first use, then kept: the dashboard may never show the Code tab. */
 const graphs = new Map<string, CodeGraph>();
 function codeGraph(dataDir: string): CodeGraph {
@@ -119,7 +117,7 @@ export function createDashboard(options: DashboardOptions): Server {
 	const writeKey = randomBytes(24).toString("base64url");
 	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey).replace(
 		"{{FONT}}",
-		readFileSync(FONT_FILE).toString("base64"),
+		readAsset("jetbrains-mono.woff2").toString("base64"),
 	);
 
 	return createServer((req, res) => {

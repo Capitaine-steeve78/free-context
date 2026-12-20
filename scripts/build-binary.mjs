@@ -1,0 +1,71 @@
+// Builds the standalone binary of Free-Context for the system it runs on:
+//   build/free-context (Linux, macOS) or build/free-context.exe (Windows).
+// 1. esbuild bundles src/cli.ts and its dependencies into one ES module;
+// 2. Node's single executable application support (node --build-sea, Node >= 25.5) copies
+//    this Node.js into the binary with the bundle and the assets (grammars, font) inside.
+// Usage: npm run build:binary [-- --out <file>]
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { build } from "esbuild";
+
+const root = join(import.meta.dirname, "..");
+const buildDir = join(root, "build");
+const exe = process.platform === "win32" ? ".exe" : "";
+const { values } = parseArgs({
+	options: {
+		out: { type: "string", default: join(buildDir, `free-context${exe}`) },
+	},
+});
+mkdirSync(buildDir, { recursive: true });
+
+const bundle = join(buildDir, "free-context.mjs");
+await build({
+	entryPoints: [join(root, "src", "cli.ts")],
+	outfile: bundle,
+	bundle: true,
+	format: "esm",
+	platform: "node",
+	target: "node25",
+	// Some dependencies still call require(): give the ES module one.
+	banner: {
+		js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
+	},
+	logLevel: "warning",
+});
+
+const require = createRequire(import.meta.url);
+const assets = {
+	"jetbrains-mono.woff2": "assets/jetbrains-mono.woff2",
+	"grammars/tree-sitter-typescript.wasm":
+		"assets/grammars/tree-sitter-typescript.wasm",
+	"grammars/tree-sitter-tsx.wasm": "assets/grammars/tree-sitter-tsx.wasm",
+	"grammars/tree-sitter-python.wasm": "assets/grammars/tree-sitter-python.wasm",
+	"web-tree-sitter.wasm": require.resolve(
+		"web-tree-sitter/web-tree-sitter.wasm",
+	),
+};
+const config = join(buildDir, "sea-config.json");
+writeFileSync(
+	config,
+	JSON.stringify(
+		{
+			main: bundle,
+			mainFormat: "module",
+			output: values.out,
+			disableExperimentalSEAWarning: true,
+			assets: Object.fromEntries(
+				Object.entries(assets).map(([key, path]) => [key, resolve(root, path)]),
+			),
+		},
+		null,
+		2,
+	),
+);
+execFileSync(process.execPath, ["--build-sea", config], { stdio: "inherit" });
+// macOS refuses to run a modified binary without a signature: an ad-hoc one is enough.
+if (process.platform === "darwin")
+	execFileSync("codesign", ["--sign", "-", values.out], { stdio: "inherit" });
+console.log(`Built ${values.out}`);

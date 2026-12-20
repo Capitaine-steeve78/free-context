@@ -23,8 +23,8 @@ export interface InstallOptions {
 	/** user: for all projects; project: only for projectDir. */
 	scope: "user" | "project";
 	projectDir: string;
-	/** Absolute path of dist/cli.js, called by the hooks and by the MCP server. */
-	cliPath: string;
+	/** How to start Free-Context, used by the hooks and for the MCP server: `node "…/cli.js"` or `"…/free-context.exe"`. */
+	command: string;
 }
 
 export interface AgentAdapter {
