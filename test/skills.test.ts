@@ -46,7 +46,10 @@ describe("team skills", () => {
 			/needs a description/,
 		);
 		expect(() =>
-			skills.save("deploy", `${deploy}\nkey: AKIAIOSFODNN7EXAMPLE\n`),
+			skills.save(
+				"deploy",
+				`${deploy}\nkey: AKIA${"IOSFODNN7EXAMPLE"}\n` /* split: no scanner alert */,
+			),
 		).toThrow(/secret/);
 		// Never reads outside the skills folder.
 		expect(skills.read("../skills.json")).toBeUndefined();

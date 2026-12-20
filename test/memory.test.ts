@@ -85,11 +85,12 @@ describe("project memory", () => {
 });
 
 describe("secret detector", () => {
+	// Fake secrets split in two, so that secret scanners do not flag this file.
 	it.each([
-		["ghp_abcdefghijklmnopqrstuvwxyz0123456789", "GitHub token"],
-		["AKIAABCDEFGHIJKLMNOP", "AWS key"],
+		[`ghp_${"abcdefghijklmnopqrstuvwxyz0123456789"}`, "GitHub token"],
+		[`AKIA${"ABCDEFGHIJKLMNOP"}`, "AWS key"],
 		["password = hunter2hunter2", "plain-text password or key"],
-		["-----BEGIN RSA PRIVATE KEY-----", "private key"],
+		[`-----BEGIN RSA ${"PRIVATE KEY-----"}`, "private key"],
 	])("finds %s", (text, kind) => {
 		expect(findSecret(text)).toBe(kind);
 	});
