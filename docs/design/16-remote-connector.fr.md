@@ -42,6 +42,14 @@ requête ; le client léger (en-tête `x-free-context-client: thin`) est toujour
   d'injection automatique, il n'y a pas de hooks).
 - L'équipe garde ses skills sur le serveur partagé ; le dashboard les liste, active et édite.
 
+## Étape 2 : faite
+Les skills sont rangés dans le dossier de données du serveur, en `skills/<nom>/SKILL.md` (front
+matter avec `name` et `description`), vérifiés avant l'enregistrement (format du nom,
+description, taille, aucun secret). `skills.json` liste ceux qui sont désactivés. Chaque serveur
+MCP, local ou partagé, propose `skill_list` et `skill_read` ; la description de `skill_read`
+nomme déjà les skills actifs. Le dashboard a un onglet Skills. Les écrire dans `.claude/skills/`
+pour Claude Code viendra ensuite.
+
 ## Limites
 Sur mobile, le contexte vient de la conversation : le gain est la recherche et la mémoire, pas la
 compression automatique des sorties. Pas testé avec le vrai Claude.ai.

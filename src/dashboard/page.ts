@@ -77,6 +77,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="team">Team</button>
 	<button data-tab="memory">Memory</button>
 	<button data-tab="code">Code</button>
+	<button data-tab="skills">Skills</button>
 	<button data-tab="settings">Settings</button>
 </nav>
 <div class="status" id="status" role="status"></div>
@@ -119,6 +120,18 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		<button>Search</button>
 	</form>
 	<div id="code-results"></div>
+</section>
+
+<section id="tab-skills" hidden>
+	<h2>Team skills</h2>
+	<p class="hint">Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
+	<div id="skills"></div>
+	<h2 id="skill-title">New skill</h2>
+	<form id="skill-form">
+		<label>Name <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
+		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
+		<button>Save</button>
+	</form>
 </section>
 
 <section id="tab-settings" hidden>
@@ -277,7 +290,21 @@ async function loadCode() {
 	if (chosen) select.value = chosen;
 }
 
-const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, settings: loadSettings };
+const SKILL_TEMPLATE = (name) => "---\\nname: " + name + "\\ndescription: When to use this skill, in one sentence.\\n---\\n\\n# Steps\\n\\n1. ...\\n";
+
+async function loadSkills() {
+	table("skills", await api("api/skills"), [
+		{ title: "Skill", value: (r) => r.name },
+		{ title: "Description", value: (r) => r.description },
+		{ title: "", html: (r) => button(r.enabled ? "Enabled" : "Disabled", 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
+		{ title: "", html: (r) => button("Edit", 'data-edit-skill="' + escape(r.name) + '"') },
+		{ title: "", html: (r) => button("Delete", 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
+	]);
+	const form = document.getElementById("skill-form");
+	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
+}
+
+const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
@@ -298,6 +325,18 @@ document.addEventListener("click", (event) => {
 		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), "Account removed.");
 	else if (d.deleteNote && confirm("Delete this note?"))
 		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), "Note deleted.");
+	else if (d.toggleSkill)
+		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), "Skill updated.");
+	else if (d.deleteSkill && confirm("Delete the skill " + d.deleteSkill + "?"))
+		act(() => api("api/skills/" + encodeURIComponent(d.deleteSkill), "DELETE"), "Skill deleted.");
+	else if (d.editSkill)
+		api("api/skills/" + encodeURIComponent(d.editSkill)).then((skill) => {
+			const form = document.getElementById("skill-form");
+			form.elements.name.value = skill.name;
+			form.elements.content.value = skill.content;
+			document.getElementById("skill-title").textContent = "Edit " + skill.name;
+			form.scrollIntoView();
+		}).catch((error) => status(error.message, false));
 	else if (d.saveConfig) {
 		let content;
 		try { content = JSON.parse(target.previousElementSibling.value); }
@@ -334,6 +373,13 @@ document.getElementById("code-search").addEventListener("submit", async (event) 
 		]);
 		status(rows.length === 50 ? "First 50 matches: add a word to narrow." : "", true);
 	} catch (error) { status(error.message, false); }
+});
+
+document.getElementById("skill-form").addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const form = event.target;
+	const name = form.elements.name.value;
+	await act(() => api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value }), "Skill " + name + " saved.");
 });
 
 loadTab("activity");

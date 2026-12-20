@@ -39,6 +39,13 @@ members apart behind one connector. The remote access switch is `remote.json`
   injection, there are no hooks).
 - The team keeps its skills on the shared server; the dashboard lists, enables and edits them.
 
+## Step 2: done
+Skills are stored in the server's data folder as `skills/<name>/SKILL.md` (front matter with
+`name` and `description`), checked before saving (name format, description, size, no secret).
+`skills.json` lists the disabled ones. Every MCP server, local or shared, offers `skill_list` and
+`skill_read`; the description of `skill_read` already names the enabled skills. The dashboard
+has a Skills tab. Writing them into `.claude/skills/` for Claude Code comes next.
+
 ## Limits
 On mobile the context comes from the conversation, so the gain is search and memory, not
 automatic compression of command output. Not tested with the real Claude.ai.

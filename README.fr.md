@@ -23,6 +23,7 @@ agent, suivi de session. Aucune télémétrie.
 | `code_context`        | Où une fonction, une classe ou une méthode est définie, qui l'utilise et ce qu'elle utilise, sans lire les fichiers (TypeScript, JavaScript et Python). |
 | `code_impact`         | Ce qu'un changement d'un symbole peut toucher : ses utilisateurs, puis les leurs, niveau par niveau. |
 | `code_search`         | Trouve des symboles par des mots de leur nom, de leur classe ou de leur fichier (`protect refusal` → protectRefusal). |
+| `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande. |
 | `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
 
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
@@ -291,6 +292,7 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 | Activity | Octets économisés par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. |
 | Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
+| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
 | Settings | Modifier `protect.json`, `gateway.json`, `prices.json` et `embeddings.json` ; chaque fichier est vérifié avant d'être enregistré. |
 

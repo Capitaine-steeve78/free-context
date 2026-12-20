@@ -20,6 +20,7 @@ import {
 	LANGUAGES,
 	type Language,
 } from "./core/sandbox.js";
+import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
@@ -89,6 +90,7 @@ export function createServer(
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
 	if (deps.code && !deps.shared) registerCodeTools(server, deps.code);
+	registerSkillTools(server, new Skills(deps.dataDir));
 	if (deps.memory)
 		registerMemoryTools(
 			server,
@@ -336,6 +338,49 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			const rawBytes = summaries.reduce((sum, s) => sum + s.rawBytes, 0);
 			stats.record("ctx_batch_execute", rawBytes, Buffer.byteLength(answer));
 			return reply(answer);
+		},
+	);
+}
+
+function registerSkillTools(server: McpServer, skills: Skills): void {
+	// The list goes in the description, so the agent knows when a skill fits without a call.
+	const enabled = skills.list().filter((s) => s.enabled);
+	const catalog = enabled.length
+		? ` Available now: ${enabled.map((s) => `${s.name} (${s.description})`).join("; ")}.`
+		: "";
+	server.registerTool(
+		"skill_list",
+		{
+			title: "List the team's skills",
+			description:
+				"Lists the team's skills: instructions for recurring tasks (deploying, reviewing, writing a release…), " +
+				"with when to use each. Read one with skill_read when the task matches.",
+			inputSchema: z.object({}),
+		},
+		async () => {
+			const list = skills.list().filter((s) => s.enabled);
+			return reply(
+				list.length
+					? list.map((s) => `${s.name}: ${s.description}`).join("\n")
+					: "No skill yet. They are added in the dashboard (Skills tab).",
+			);
+		},
+	);
+	server.registerTool(
+		"skill_read",
+		{
+			title: "Read a team skill",
+			description: `Returns the full instructions of one of the team's skills. Use it when the task matches the skill's description.${catalog}`,
+			inputSchema: z.object({
+				name: z.string().min(1).describe("Skill name, from skill_list."),
+			}),
+		},
+		async ({ name }) => {
+			const known = skills.list().find((s) => s.name === name && s.enabled);
+			const text = known ? skills.read(name) : undefined;
+			return text === undefined
+				? failure(`No enabled skill named "${name}". See skill_list.`)
+				: reply(text);
 		},
 	);
 }

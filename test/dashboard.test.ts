@@ -34,7 +34,11 @@ afterAll(() => {
 describe("Insight dashboard", () => {
 	it("serves the page", async () => {
 		const response = await fetch(await start());
-		expect(await response.text()).toContain("Free-Context Insight");
+		const page = await response.text();
+		expect(page).toContain("Free-Context Insight");
+		// The script is written inside a template string: an escape slip breaks the whole page.
+		const script = /<script>([\s\S]*)<\/script>/.exec(page)?.[1] ?? "";
+		expect(() => new Function(script)).not.toThrow();
 	});
 
 	it("returns the overview from the local databases", async () => {
@@ -70,6 +74,43 @@ describe("Insight dashboard", () => {
 			path: "a.py",
 			start_line: 1,
 		});
+	});
+
+	it("creates, switches off and deletes team skills", async () => {
+		const base = await start();
+		const page = await (await fetch(base)).text();
+		const key = /name="write-key" content="([^"]+)"/.exec(page)?.[1] ?? "";
+		const write = (path: string, method: string, body?: unknown) =>
+			fetch(`${base}${path}`, {
+				method,
+				headers: {
+					[WRITE_KEY_HEADER]: key,
+					"content-type": "application/json",
+				},
+				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			});
+		const content =
+			"---\nname: review\ndescription: How we review code.\n---\nRead the diff.\n";
+		expect((await write("/api/skills/review", "PUT", { content })).status).toBe(
+			200,
+		);
+		const bad = await write("/api/skills/review", "PUT", {
+			content: "no front matter",
+		});
+		expect(bad.status).toBe(400);
+		expect((await bad.json()).error).toContain('name is "review"');
+
+		expect(
+			(await write("/api/skills/review", "PUT", { enabled: false })).status,
+		).toBe(200);
+		expect(await (await fetch(`${base}/api/skills`)).json()).toEqual([
+			{ name: "review", description: "How we review code.", enabled: false },
+		]);
+		expect(
+			(await (await fetch(`${base}/api/skills/review`)).json()).content,
+		).toBe(content);
+		expect((await write("/api/skills/review", "DELETE")).status).toBe(200);
+		expect((await fetch(`${base}/api/skills/review`)).status).toBe(404);
 	});
 
 	it("requires the token when one is set", async () => {

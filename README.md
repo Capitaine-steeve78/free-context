@@ -23,6 +23,7 @@ and session tracking. No telemetry.
 | `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
 | `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
+| `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand. |
 | `code_changes`        | What the uncommitted changes touch (`git diff`, or against a branch), then what uses it. |
 
 Measured on generated data (`npm run bench`, see [BENCHMARKS.md](BENCHMARKS.md)): a 3 MB log,
@@ -286,6 +287,7 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 | Activity | Bytes saved per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
+| Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
 | Settings | Edit `protect.json`, `gateway.json`, `prices.json` and `embeddings.json`; each file is checked before it is saved. |
 

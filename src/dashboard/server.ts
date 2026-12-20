@@ -15,6 +15,7 @@ import { z } from "zod";
 import { CodeGraph } from "../code/graph.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
+import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
 import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
@@ -71,6 +72,12 @@ const CONFIG_FILES = {
 			"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.",
 	},
 } as const;
+
+/** Either a new text (and optionally its state), or only a new state. */
+const skillBodySchema = z.object({
+	content: z.string().optional(),
+	enabled: z.boolean().optional(),
+});
 
 const teamMemberSchema = z.object({
 	name: z
@@ -234,6 +241,42 @@ async function handle(
 	}
 
 	// --- Personal memory notes (team notes live in each project's repository) ---
+	// --- Team skills ---
+	if (path === "/api/skills" && method === "GET")
+		return send(res, 200, new Skills(dataDir).list());
+	if (path.startsWith("/api/skills/")) {
+		const skills = new Skills(dataDir);
+		const name = decodeURIComponent(path.slice("/api/skills/".length));
+		if (method === "GET") {
+			const content = skills.read(name);
+			if (content === undefined)
+				throw new HttpError(404, `No skill named "${name}".`);
+			return send(res, 200, { name, content });
+		}
+		if (method === "PUT") {
+			const { content, enabled } = skillBodySchema.parse(await readBody(req));
+			try {
+				if (content === undefined) {
+					if (skills.read(name) === undefined)
+						throw new HttpError(404, `No skill named "${name}".`);
+					skills.setEnabled(name, enabled ?? true);
+				} else skills.save(name, content, enabled ?? true);
+			} catch (error) {
+				if (error instanceof HttpError) throw error;
+				throw new HttpError(
+					400,
+					error instanceof Error ? error.message : String(error),
+				);
+			}
+			return send(res, 200, { saved: name });
+		}
+		if (method === "DELETE") {
+			if (!skills.delete(name))
+				throw new HttpError(404, `No skill named "${name}".`);
+			return send(res, 200, { deleted: name });
+		}
+	}
+
 	if (method === "GET" && path === "/api/memory")
 		return send(res, 200, listPersonalNotes(dataDir));
 	if (method === "DELETE" && path.startsWith("/api/memory/")) {
