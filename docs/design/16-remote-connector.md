@@ -23,6 +23,14 @@ The shared server already speaks MCP over Streamable HTTP on `/mcp`, with a team
 3. Server-side tools only: index search, web fetch, team memory, skills, and the code graph
    (idea 15). Command execution stays reserved to the local client (Claude Code).
 
+## Step 1: done
+Checked in the current Claude docs (claude.com/docs/connectors/building/authentication): a
+custom connector can send a fixed header ("API key" sign-in), so the existing team token works
+as `Authorization: Bearer fc_...` without OAuth. OAuth stays an option for later, to tell team
+members apart behind one connector. The remote access switch is `remote.json`
+(`free-context remote on|off`, dashboard settings), read at each request; the light client
+(header `x-free-context-client: thin`) is always served.
+
 ## Skills
 - Claude Code: `install` writes `SKILL.md` files into `.claude/skills/` (loaded on demand, low
   context cost). Hooks can add a skill to the context only when the task matches (index search).

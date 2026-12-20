@@ -25,6 +25,7 @@ import {
 	type Deps,
 	protectRefusal,
 } from "../server.js";
+import { remoteAccessEnabled } from "./remote.js";
 
 /** Path of the MCP endpoint, the usual one for Streamable HTTP. */
 export const MCP_PATH = "/mcp";
@@ -52,7 +53,12 @@ const protectBody = z.object({
 	teamProtect: z.string().optional(),
 });
 
-export function createSharedServer(base: SharedDeps, users: UserStore): Server {
+export function createSharedServer(
+	base: SharedDeps,
+	users: UserStore,
+	/** Remote access when remote.json does not say: see remoteByDefault(host). */
+	remoteDefault: boolean,
+): Server {
 	const { dataDir } = base;
 	/** Team notes are shared; each member's personal notes are filed under their name. */
 	const memoryOf = (user: string) =>
@@ -91,6 +97,14 @@ export function createSharedServer(base: SharedDeps, users: UserStore): Server {
 				});
 
 			if (pathname === MCP_PATH) {
+				// The light client is the team's own tool: always served. Other MCP clients
+				// (Claude.ai connectors…) need remote access to be on.
+				const thin = req.headers[THIN_CLIENT_HEADER] === "thin";
+				if (!thin && !remoteAccessEnabled(dataDir, remoteDefault))
+					return reply(403, {
+						error:
+							"Remote access is off on this server: `free-context remote on`, or the dashboard settings.",
+					});
 				const response = await handler.fetch(toWebRequest(req), {
 					authInfo: { token, clientId: user.name, scopes: [] },
 				});

@@ -70,6 +70,8 @@ npm install -g --silent --no-audit --no-fund "$PACKAGE" ||
 	fail "npm could not install globally. On Linux, try with sudo or set an npm prefix you own."
 
 if [ "$SERVER" -eq 1 ]; then
+	# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
+	free-context remote on
 	step "Done. Start the team server with: free-context server --host 0.0.0.0"
 else
 	step "Plugging Free-Context into your agents"

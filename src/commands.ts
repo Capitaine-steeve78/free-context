@@ -1,7 +1,7 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,12 @@ import { processHook } from "./hook-runner.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH } from "./shared/http.js";
+import {
+	REMOTE_FILE,
+	remoteAccessEnabled,
+	remoteByDefault,
+	setRemoteAccess,
+} from "./shared/remote.js";
 
 const USAGE = `Usage :
   free-context [serve]                 runs the MCP server on stdin/stdout
@@ -49,7 +55,8 @@ const USAGE = `Usage :
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
                                        opens the local dashboard to see and manage Free-Context
   free-context team add <name> [--admin] | team list | team remove <name>
-                                       manages the gateway's developer accounts`;
+                                       manages the gateway's developer accounts
+  free-context remote [on|off]         shows or sets remote access (Claude.ai and mobile connectors)`;
 
 /** Runs one CLI command. `argv`: the arguments after "free-context". */
 export async function main(argv = process.argv.slice(2)): Promise<void> {
@@ -112,6 +119,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			break;
 		case "team":
 			runTeam(positionals[1], positionals[2], values.admin);
+			break;
+		case "remote":
+			runRemote(positionals[1]);
 			break;
 		case "dashboard":
 			runDashboard(
@@ -304,6 +314,25 @@ function runTeam(
 	}
 }
 
+/** `free-context remote [on|off]`: shows or sets remote access to the shared server. */
+function runRemote(choice: string | undefined): void {
+	const { dataDir } = loadConfig();
+	if (choice === "on" || choice === "off") {
+		mkdirSync(dataDir, { recursive: true });
+		setRemoteAccess(dataDir, choice === "on");
+	} else if (choice !== undefined) {
+		console.error("Usage: free-context remote [on|off]");
+		process.exitCode = 2;
+		return;
+	}
+	const file = join(dataDir, REMOTE_FILE);
+	console.log(
+		existsSync(file)
+			? `Remote access: ${remoteAccessEnabled(dataDir, false) ? "on" : "off"} (${file}). Applies at once.`
+			: "Remote access: default (off when the server listens on 127.0.0.1, on otherwise).",
+	);
+}
+
 /** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
 function runSharedServer(host: string, port: number): void {
 	const { dataDir } = loadConfig();
@@ -317,6 +346,7 @@ function runSharedServer(host: string, port: number): void {
 			embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
 		},
 		users,
+		remoteByDefault(host),
 	);
 	server.listen(port, host, () => {
 		console.error(
@@ -326,6 +356,9 @@ function runSharedServer(host: string, port: number): void {
 			console.error(
 				"No team account yet: create one with `free-context team add <name>`.",
 			);
+		console.error(
+			`Remote access (Claude.ai, mobile): ${remoteAccessEnabled(dataDir, remoteByDefault(host)) ? "on" : "off"}. Change it with \`free-context remote on|off\`.`,
+		);
 	});
 }
 

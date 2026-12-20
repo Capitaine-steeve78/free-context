@@ -79,6 +79,8 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
 
     if ($Server) {
+        # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
+        free-context remote on
         Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
     } else {
         Step 'Plugging Free-Context into your agents'

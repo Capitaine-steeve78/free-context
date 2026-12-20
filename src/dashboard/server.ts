@@ -18,6 +18,7 @@ import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
 import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
+import { remoteFileSchema } from "../shared/remote.js";
 import { readOverview } from "./data.js";
 import { DASHBOARD_HTML } from "./page.js";
 
@@ -57,6 +58,11 @@ const CONFIG_FILES = {
 			}),
 		),
 		appliesWhen: "At the next gateway start.",
+	},
+	remote: {
+		file: "remote.json",
+		schema: remoteFileSchema,
+		appliesWhen: "At once, on the shared server.",
 	},
 	embeddings: {
 		file: "embeddings.json",

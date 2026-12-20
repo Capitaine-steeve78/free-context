@@ -24,6 +24,14 @@ en `Authorization: Bearer`.
 3. Outils côté serveur uniquement : recherche dans l'index, web, mémoire d'équipe, skills, graphe
    de code (idée 15). L'exécution de commandes reste réservée au client local (Claude Code).
 
+## Étape 1 : faite
+Vérifié dans la doc actuelle de Claude (claude.com/docs/connectors/building/authentication) : un
+connecteur personnalisé peut envoyer un en-tête fixe (connexion « clé API »), donc le jeton
+d'équipe existant marche en `Authorization: Bearer fc_...` sans OAuth. OAuth reste une option
+pour plus tard, pour distinguer les membres derrière un même connecteur. L'interrupteur d'accès
+distant est `remote.json` (`free-context remote on|off`, réglages du dashboard), lu à chaque
+requête ; le client léger (en-tête `x-free-context-client: thin`) est toujours servi.
+
 ## Skills
 - Claude Code : `install` écrit des fichiers `SKILL.md` dans `.claude/skills/` (chargés à la
   demande, faible coût en contexte). Les hooks peuvent ajouter un skill au contexte seulement

@@ -23,6 +23,8 @@ const store = new Store(":memory:");
 const http = createSharedServer(
 	{ stats: new Stats(), store, dataDir: serverDir },
 	users,
+	// Off, as on a server listening on 127.0.0.1: the light client must still be served.
+	false,
 );
 await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
 const remote = {
