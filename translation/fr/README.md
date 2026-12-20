@@ -1,4 +1,4 @@
-🇬🇧 [English version](README.md)
+🇬🇧 [English version](../../README.md)
 
 # Free-Context
 
@@ -26,13 +26,13 @@ agent, suivi de session. Aucune télémétrie.
 | `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande. |
 | `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
 
-Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.fr.md](BENCHMARKS.fr.md)) : un
+Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.md](BENCHMARKS.md)) : un
 log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
 contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
 
 Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée
 à 20 Mo par flux en gardant le début et la fin, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
-[SECURITY.fr.md](SECURITY.fr.md).
+[SECURITY.md](SECURITY.md).
 
 ## Installation
 
@@ -91,7 +91,7 @@ privée, mot de passe) est refusée.
 
 ## Autres agents : OpenClaw
 
-[integrations/openclaw](integrations/openclaw/README.fr.md) contient un plugin qui transmet les
+[integrations/openclaw](integrations/openclaw/README.md) contient un plugin qui transmet les
 hooks d'OpenClaw à `free-context hook --agent openclaw` : mêmes règles Protect, même garde sur
 les gros fichiers, même suivi de session. Pas encore testé sur un vrai OpenClaw.
 
@@ -330,7 +330,7 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 
 `src/core` n'importe jamais `adapters` ni `providers`, et seuls les dossiers ci-dessus qui
 en ont besoin peuvent ouvrir ou accepter une connexion réseau : des tests vérifient les deux. Détails dans
-[HOW-IT-WORKS.fr.md](HOW-IT-WORKS.fr.md).
+[HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 ## Développement
 
@@ -341,17 +341,17 @@ npm install
 npm run check   # lint (Biome) + typecheck (tsc) + tests (Vitest)
 npm run build   # compile dans dist/
 npm run format  # corrige le formatage
-npm run bench   # banc d'essai reproductible (BENCHMARKS.fr.md)
+npm run bench   # banc d'essai reproductible (translation/fr/BENCHMARKS.md)
 ```
 
 La CI GitHub Actions se lance à la main : onglet Actions, workflow CI, « Run workflow ».
 
 ## Contribuer
 
-Lire d'abord [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) et [CLEAN-ROOM.fr.md](CLEAN-ROOM.fr.md) :
+Lire d'abord [CONTRIBUTING.md](CONTRIBUTING.md) et [CLEAN-ROOM.md](CLEAN-ROOM.md) :
 aucune ligne de code, de texte ou de test ne doit venir de context-mode. Failles de sécurité :
-[SECURITY.fr.md](SECURITY.fr.md).
+[SECURITY.md](SECURITY.md).
 
 ## Licence
 
-[Apache-2.0](LICENSE). Voir aussi [NOTICE.md](NOTICE.fr.md).
+[Apache-2.0](../../LICENSE). Voir aussi [NOTICE.md](NOTICE.md).

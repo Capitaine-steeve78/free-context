@@ -1,4 +1,4 @@
-🇬🇧 [English version](15-code-graph.md)
+🇬🇧 [English version](../../../../docs/design/15-code-graph.md)
 
 # Idée 15 : graphe de code (conception seulement, pas encore de code)
 

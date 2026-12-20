@@ -1,4 +1,4 @@
-🇬🇧 [English version](CLEAN-ROOM.md)
+🇬🇧 [English version](../../CLEAN-ROOM.md)
 
 # Règles clean-room
 

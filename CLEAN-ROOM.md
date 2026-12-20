@@ -1,4 +1,4 @@
-🇫🇷 [Version française](CLEAN-ROOM.fr.md)
+🇫🇷 [Version française](translation/fr/CLEAN-ROOM.md)
 
 # Clean-room rules
 

@@ -1,4 +1,4 @@
-🇬🇧 [English version](CONTRIBUTING.md)
+🇬🇧 [English version](../../CONTRIBUTING.md)
 
 # Contribuer
 
@@ -8,7 +8,7 @@ Merci de ton aide. Quelques règles gardent le projet libre et facile à lire.
 
 Free-Context est écrit de zéro. Ne copie et n'adapte jamais de code, de texte ou de test de
 context-mode, et ne lis pas sa source pendant que tu travailles sur une fonction équivalente. La
-documentation publique des agents et des API est permise. Détails dans [CLEAN-ROOM.fr.md](CLEAN-ROOM.fr.md).
+documentation publique des agents et des API est permise. Détails dans [CLEAN-ROOM.md](CLEAN-ROOM.md).
 
 ## Pour commencer
 
@@ -21,7 +21,8 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 ## Style de code
 
 - Le code, les commentaires, les messages et la doc sont en anglais. Chaque doc (`*.md`) a aussi
-  une version française (`*.fr.md`) ; mets les deux à jour.
+  une version française au même chemin sous `translation/fr/` (`docs/x.md` →
+  `translation/fr/docs/x.md`) ; mets les deux à jour.
 - Écris pour un lecteur humain : des noms clairs, et des commentaires qui disent pourquoi, pas quoi.
 - `src/core` reste pur : aucun import de `adapters` ni de `providers`, aucun réseau.
 - Une limite connue reçoit un commentaire : `shortcut: <la limite>, <quand l'améliorer>`.

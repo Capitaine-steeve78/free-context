@@ -13,8 +13,8 @@
 		"assets",
 		"integrations",
 		"NOTICE.md",
-		"NOTICE.fr.md",
-		"README.fr.md"
+		"translation/fr/NOTICE.md",
+		"translation/fr/README.md"
 	],
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",

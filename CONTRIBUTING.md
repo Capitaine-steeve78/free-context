@@ -1,4 +1,4 @@
-🇫🇷 [Version française](CONTRIBUTING.fr.md)
+🇫🇷 [Version française](translation/fr/CONTRIBUTING.md)
 
 # Contributing
 
@@ -21,7 +21,8 @@ npm run bench   # if you touch search, chunking or the tools' output
 ## Code style
 
 - Code, comments, messages and docs are in English. Each doc (`*.md`) also has a French
-  version (`*.fr.md`); update both.
+  version at the same path under `translation/fr/` (`docs/x.md` → `translation/fr/docs/x.md`);
+  update both.
 - Write for a human reader: clear names, and comments that explain why, not what.
 - `src/core` stays pure: no import of `adapters` or `providers`, no network.
 - A known limit gets a comment: `shortcut: <the limit>, <when to upgrade>`.

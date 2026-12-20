@@ -1,4 +1,4 @@
-🇬🇧 [English version](NOTICE.md)
+🇬🇧 [English version](../../NOTICE.md)
 
 # NOTICE
 

@@ -1,4 +1,4 @@
-🇬🇧 [English version](16-remote-connector.md)
+🇬🇧 [English version](../../../../docs/design/16-remote-connector.md)
 
 # Idée 16 : connecteur distant et skills (conception seulement, pas encore de code)
 

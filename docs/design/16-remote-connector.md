@@ -1,4 +1,4 @@
-🇫🇷 [Version française](16-remote-connector.fr.md)
+🇫🇷 [Version française](../../translation/fr/docs/design/16-remote-connector.md)
 
 # Idea 16: remote connector and skills (design only, no code yet)
 

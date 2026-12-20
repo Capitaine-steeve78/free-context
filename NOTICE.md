@@ -1,4 +1,4 @@
-🇫🇷 [Version française](NOTICE.fr.md)
+🇫🇷 [Version française](translation/fr/NOTICE.md)
 
 # NOTICE
 

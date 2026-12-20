@@ -1,4 +1,4 @@
-🇫🇷 [Version française](BENCHMARKS.fr.md)
+🇫🇷 [Version française](translation/fr/BENCHMARKS.md)
 
 # Benchmarks
 

@@ -1,4 +1,4 @@
-🇬🇧 [English version](SECURITY.md)
+🇬🇧 [English version](../../SECURITY.md)
 
 # Politique de sécurité
 

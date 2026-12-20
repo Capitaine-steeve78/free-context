@@ -1,4 +1,4 @@
-🇫🇷 [Version française](SECURITY.fr.md)
+🇫🇷 [Version française](translation/fr/SECURITY.md)
 
 # Security policy
 

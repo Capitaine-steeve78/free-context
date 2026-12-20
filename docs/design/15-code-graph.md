@@ -1,4 +1,4 @@
-🇫🇷 [Version française](15-code-graph.fr.md)
+🇫🇷 [Version française](../../translation/fr/docs/design/15-code-graph.md)
 
 # Idea 15: code graph (design only, no code yet)
 

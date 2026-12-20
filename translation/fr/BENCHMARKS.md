@@ -1,4 +1,4 @@
-🇬🇧 [English version](BENCHMARKS.md)
+🇬🇧 [English version](../../BENCHMARKS.md)
 
 # Benchmarks
 

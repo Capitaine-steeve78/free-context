@@ -1,4 +1,4 @@
-🇫🇷 [Version française](HOW-IT-WORKS.fr.md)
+🇫🇷 [Version française](translation/fr/HOW-IT-WORKS.md)
 
 # How it works
 

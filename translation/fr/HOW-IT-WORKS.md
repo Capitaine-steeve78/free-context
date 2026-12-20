@@ -1,4 +1,4 @@
-🇬🇧 [English version](HOW-IT-WORKS.md)
+🇬🇧 [English version](../../HOW-IT-WORKS.md)
 
 # Comment ça marche
 

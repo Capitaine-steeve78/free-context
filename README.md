@@ -1,4 +1,4 @@
-🇫🇷 [Version française](README.fr.md)
+🇫🇷 [Version française](translation/fr/README.md)
 
 # Free-Context
 
