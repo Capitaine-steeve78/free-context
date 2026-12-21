@@ -5,6 +5,8 @@ name: Release binaries
 # install.sh and install.ps1 download it.
 # The macOS and Windows runners stay: Node builds a binary from the node it runs on, and each
 # binary is tried on its own system before it is published.
+# The version number comes from the release's tag (v0.6.0 -> 0.6.0): it is written into the
+# project before each binary is built, then pushed to main so that the repository follows.
 # It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
 # the binaries are then kept as workflow artifacts, not attached to anything.
 on:
@@ -40,6 +42,8 @@ jobs:
           node-version: 26 # node --build-sea needs Node 25.5 or newer
           cache: npm
       - run: npm ci
+      - if: github.event_name == 'release'
+        run: node scripts/set-version.mjs "${{ github.event.release.tag_name }}"
       - run: npm run build:binary -- --out build/${{ matrix.name }}
       # A quick try on its own system before attaching it: starts, finds its data folder,
       # and answers as an MCP server.
@@ -66,3 +70,20 @@ jobs:
           path: |
             build/${{ matrix.name }}
             build/${{ matrix.name }}.sha256
+
+  # Once every binary is attached: the same version number on main, from a Linux runner.
+  version-on-main:
+    needs: binary
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: node scripts/set-version.mjs "${{ github.event.release.tag_name }}"
+      - run: |
+          git diff --quiet && { echo "main already has this version."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Version ${GITHUB_REF_NAME#v}"
+          git push origin main

@@ -19,3 +19,7 @@ fait tout (lint, types, tous les tests, build, Node 24 et 26). Windows lance les
 pour ses chemins et son dossier de données ; macOS ne lance que les tests du sandbox. Construire
 les binaires de release demande toujours un runner par système : Node construit un binaire à
 partir du node qui le lance, et chaque binaire est essayé sur son propre système.
+
+Le numéro de version suit tout seul le tag de la release : publier une release avec le tag
+`v0.6.0` écrit 0.6.0 dans le projet avant de construire les binaires (`scripts/set-version.mjs`),
+puis pousse ce changement sur `main`. Plus besoin de le changer à la main avant une release.
