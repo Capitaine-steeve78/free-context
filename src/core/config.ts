@@ -1,3 +1,4 @@
+import { cpSync, existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -20,15 +21,48 @@ function defaultDataDir(
 	env: NodeJS.ProcessEnv,
 	platform: NodeJS.Platform,
 ): string {
-	if (platform === "win32")
-		return join(
-			env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
-			"free-context",
+	if (platform === "win32") {
+		// Not under AppData: the Claude desktop app (an MSIX package) redirects what the programs it
+		// starts write there into its own private copy, so the agent's MCP server and a dashboard
+		// started from a terminal would each see different data.
+		const dir = join(env.USERPROFILE ?? homedir(), ".free-context");
+		moveFromAppData(
+			join(
+				env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+				"free-context",
+			),
+			dir,
 		);
+		return dir;
+	}
 	if (platform === "darwin")
 		return join(homedir(), "Library", "Application Support", "free-context");
 	return join(
 		env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
 		"free-context",
 	);
+}
+
+const MOVED_MARKER = "moved-from-appdata.txt";
+
+/**
+ * Before version 0.2.1 the Windows data folder was %LOCALAPPDATA%\free-context: it is copied
+ * once into the new one (the old one is left as it was).
+ */
+function moveFromAppData(oldDir: string, newDir: string): void {
+	const marker = join(newDir, MOVED_MARKER);
+	if (existsSync(marker) || !existsSync(oldDir)) return;
+	try {
+		cpSync(oldDir, newDir, {
+			recursive: true,
+			force: false,
+			errorOnExist: false,
+		});
+		writeFileSync(
+			marker,
+			`Copied from ${oldDir} on ${new Date().toISOString()}.\n`,
+		);
+	} catch {
+		// Not worth stopping for: the next start tries again.
+	}
 }
