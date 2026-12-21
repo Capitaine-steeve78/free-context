@@ -9,6 +9,7 @@ import { Memory } from "../src/core/memory.js";
 import { loadProtectFile } from "../src/core/protect.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
+import { readOverview } from "../src/dashboard/data.js";
 import { createDashboard, WRITE_KEY_HEADER } from "../src/dashboard/server.js";
 import { UserStore } from "../src/gateway/team.js";
 
@@ -249,5 +250,20 @@ describe("dashboard management", () => {
 		expect((await fetch(`${base}/api/team`, { method: "POST" })).status).toBe(
 			401,
 		);
+	});
+});
+
+describe("dashboard data", () => {
+	it("says which database it could not read instead of showing nothing", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-dash-broken-"));
+		writeFileSync(join(dir, "stats.sqlite"), "this is not a database");
+		const overview = readOverview(dir);
+		expect(overview.savingsByTool).toEqual([]);
+		expect(overview.errors).toHaveLength(2); // the two queries on stats.sqlite
+		expect(overview.errors[0]).toMatch(/^stats\.sqlite: /);
+		// An empty folder is just "no data yet".
+		expect(
+			readOverview(mkdtempSync(join(tmpdir(), "fc-dash-empty-"))).errors,
+		).toEqual([]);
 	});
 });

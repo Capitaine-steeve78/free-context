@@ -187,6 +187,7 @@ const button = (label, attrs) => "<button " + attrs + ">" + escape(label) + "</b
 
 async function loadActivity() {
 	const data = await api("api/overview");
+	if (data.errors.length) status("Could not read: " + data.errors.join("; "), false);
 
 	const raw = data.savingsByTool.reduce((sum, t) => sum + t.rawBytes, 0);
 	const returned = data.savingsByTool.reduce((sum, t) => sum + t.returnedBytes, 0);
@@ -304,6 +305,11 @@ async function loadSkills() {
 	const form = document.getElementById("skill-form");
 	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
 }
+
+// The numbers change while agents work: refresh them while the Activity tab is shown.
+setInterval(() => {
+	if (currentTab === "activity" && !document.hidden) loadActivity().catch((error) => status(error.message, false));
+}, 15000);
 
 const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";

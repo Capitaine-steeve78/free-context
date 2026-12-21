@@ -1,18 +1,25 @@
 // Read-only queries over Free-Context's local databases, for the dashboard.
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-/** Runs a query on a database opened read-only. A missing database simply means "no data yet". */
-function query<T>(file: string, sql: string): T[] {
+/**
+ * Runs a query on a database opened read-only. A missing database or table simply means "no data
+ * yet"; any other failure is added to `errors`, so the page says it instead of showing nothing.
+ */
+function query<T>(file: string, sql: string, errors: string[]): T[] {
 	if (!existsSync(file)) return [];
-	const db = new DatabaseSync(file, { readOnly: true });
+	let db: DatabaseSync | undefined;
 	try {
+		db = new DatabaseSync(file, { readOnly: true });
 		return db.prepare(sql).all() as T[];
-	} catch {
-		return []; // table not created yet (feature never used)
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (!/no such table/i.test(message))
+			errors.push(`${basename(file)}: ${message}`);
+		return [];
 	} finally {
-		db.close();
+		db?.close();
 	}
 }
 
@@ -44,37 +51,46 @@ export interface Overview {
 		expiresAt: number | null;
 	}[];
 	recentSessions: { sessionId: string; events: number; lastAt: number }[];
+	/** Databases that could not be read, with the reason. */
+	errors: string[];
 }
 
 export function readOverview(dataDir: string): Overview {
 	const stats = join(dataDir, "stats.sqlite");
+	const errors: string[] = [];
 	return {
 		savingsByDay: query(
 			stats,
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS calls,
 				SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
 			FROM tool_calls GROUP BY day ORDER BY day DESC LIMIT 30`,
+			errors,
 		),
 		savingsByTool: query(
 			stats,
 			`SELECT tool, COUNT(*) AS calls, SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
 			FROM tool_calls GROUP BY tool ORDER BY rawBytes DESC`,
+			errors,
 		),
 		gatewayByDay: query(
 			join(dataDir, "gateway.sqlite"),
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, model, COUNT(*) AS requests,
 				SUM(input_tokens) AS inputTokens, SUM(output_tokens) AS outputTokens, SUM(cost_usd) AS costUsd
 			FROM gateway_requests GROUP BY day, model ORDER BY day DESC, requests DESC LIMIT 100`,
+			errors,
 		),
 		indexedSources: query(
 			join(dataDir, "index.sqlite"),
 			`SELECT s.label, COUNT(c.id) AS chunks, s.indexed_at AS indexedAt, s.expires_at AS expiresAt
 			FROM sources s LEFT JOIN chunks c ON c.source_id = s.id GROUP BY s.id ORDER BY s.indexed_at DESC LIMIT 100`,
+			errors,
 		),
 		recentSessions: query(
 			join(dataDir, "sessions.sqlite"),
 			`SELECT session_id AS sessionId, COUNT(*) AS events, MAX(at) AS lastAt
 			FROM session_events GROUP BY session_id ORDER BY lastAt DESC LIMIT 20`,
+			errors,
 		),
+		errors,
 	};
 }
