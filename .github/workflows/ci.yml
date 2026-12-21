@@ -2,6 +2,8 @@ name: CI
 
 # Started by hand (Actions > CI > Run workflow), not at each push, and by the release
 # workflow, which builds the binaries only once these checks pass.
+# Linux does everything it can (lint, types, every test, build, two Node versions). Windows and
+# macOS only run what depends on the system, since their runners cost more and are slower.
 on:
   workflow_dispatch:
   workflow_call:
@@ -10,16 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  linux:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
         node: [24, 26]
-        # One Mac, for the sandbox-exec isolation.
-        include:
-          - { os: macos-latest, node: 26 }
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,11 +27,35 @@ jobs:
       - run: npm ci
       # bubblewrap, so that the sandbox tests cover full isolation on Linux. Ubuntu 24.04 forbids
       # the user namespaces it needs unless this AppArmor rule is relaxed (CI machine only).
-      - if: runner.os == 'Linux'
-        run: |
+      - run: |
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Windows paths, the data folder, the updater replacing a running .exe, Node's permission
+  # model as the only sandbox: the whole suite, once.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  # The sandbox-exec isolation only: the rest is covered on Linux.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run test/escape.test.ts test/isolation.test.ts test/sandbox.test.ts

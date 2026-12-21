@@ -1,8 +1,10 @@
 name: Release binaries
 
-# Runs when a GitHub release is published: first the CI checks (lint, types, tests, build on
-# Linux and Windows), then, only if they pass, the standalone binary of each system, tried once
-# and attached to that release, where install.sh and install.ps1 download it.
+# Runs when a GitHub release is published: first the CI checks (see ci.yml), then, only if they
+# pass, the standalone binary of each system, tried once and attached to that release, where
+# install.sh and install.ps1 download it.
+# The macOS and Windows runners stay: Node builds a binary from the node it runs on, and each
+# binary is tried on its own system before it is published.
 # It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
 # the binaries are then kept as workflow artifacts, not attached to anything.
 on:

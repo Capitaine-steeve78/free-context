@@ -12,4 +12,8 @@ npm run format  # fixes formatting
 npm run bench   # reproducible benchmark (BENCHMARKS.md)
 ```
 
-The GitHub Actions CI runs manually: Actions tab, CI workflow, "Run workflow".
+The GitHub Actions CI runs manually: Actions tab, CI workflow, "Run workflow". Linux does
+everything (lint, types, every test, build, Node 24 and 26). Windows runs the tests once, for
+its paths and data folder; macOS runs only the sandbox tests. Building the release binaries still
+needs one runner per system: Node builds a binary from the node it runs on, and each binary is
+tried on its own system.
