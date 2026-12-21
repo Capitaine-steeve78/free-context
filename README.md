@@ -6,6 +6,11 @@ Free-Context keeps large tool outputs out of the context window of coding agents
 Claude Code. The agent runs commands, reads logs and web pages through it, and only the passages
 it needs reach its context. Free (Apache-2.0), self-hostable, no telemetry.
 
+> [!CAUTION]
+> Free-Context is still under active development. It may still have security flaws, including
+> in its sandbox: do not rely on it alone to protect a machine or sensitive data. Please report
+> any flaw you find as described in [SECURITY.md](SECURITY.md).
+
 ## Install
 
 Each GitHub release carries a standalone binary for Windows (x64), Linux (x64, arm64) and macOS

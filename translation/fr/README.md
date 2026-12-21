@@ -7,6 +7,12 @@ code comme Claude Code. L'agent lance ses commandes, lit ses logs et ses pages w
 et seuls les passages utiles arrivent dans son contexte. Libre (Apache-2.0), auto-hébergeable,
 sans télémétrie.
 
+> [!CAUTION]
+> Free-Context est encore en plein développement. Il peut encore contenir des failles de
+> sécurité, y compris dans son sandbox : ne comptez pas sur lui seul pour protéger une machine ou
+> des données sensibles. Signalez toute faille trouvée comme expliqué dans
+> [SECURITY.md](SECURITY.md).
+
 ## Installation
 
 Chaque release GitHub contient un binaire autonome pour Windows (x64), Linux (x64, arm64) et
