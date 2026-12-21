@@ -67,6 +67,14 @@ describe("HTML to text", () => {
 		expect(text).not.toMatch(/Menu|track\(\)|©/);
 	});
 
+	it("leaves no tag behind when tags are nested to dodge the cleanup", () => {
+		const text = htmlToText(
+			"<p>ok</p><scr<script>x</script>ipt>evil()</script><<b>i>",
+		);
+		expect(text).not.toMatch(/<|script|evil/);
+		expect(text).toContain("ok");
+	});
+
 	it("reads the title and decodes entities", () => {
 		expect(extractTitle(html)).toBe("API & Guide");
 	});
