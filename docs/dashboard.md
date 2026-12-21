@@ -21,6 +21,6 @@ To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOA
 Every change also needs a write key that only the page served by the dashboard knows, so
 another website open in your browser cannot change anything.
 
-Data is stored in `%USERPROFILE%\.free-context` (Windows; `%LOCALAPPDATA%\free-context` before 0.2.1, copied over once), `~/.local/share/free-context`
+Data is stored in `%USERPROFILE%\.free-context` (Windows; `%LOCALAPPDATA%\free-context` before 0.3.0, copied over once), `~/.local/share/free-context`
 (Linux), or `~/Library/Application Support/free-context` (macOS). The variable
 `FREE_CONTEXT_DATA_DIR` changes this folder.

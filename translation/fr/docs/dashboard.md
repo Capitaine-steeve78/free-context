@@ -21,6 +21,6 @@ Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONT
 Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard
 connaît : un autre site ouvert dans ton navigateur ne peut rien changer.
 
-Les données sont rangées dans `%USERPROFILE%\.free-context` (Windows ; `%LOCALAPPDATA%\free-context` avant la 0.2.1, recopié une fois), `~/.local/share/free-context`
+Les données sont rangées dans `%USERPROFILE%\.free-context` (Windows ; `%LOCALAPPDATA%\free-context` avant la 0.3.0, recopié une fois), `~/.local/share/free-context`
 (Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
 `FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.

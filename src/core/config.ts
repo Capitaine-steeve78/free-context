@@ -46,7 +46,7 @@ function defaultDataDir(
 const MOVED_MARKER = "moved-from-appdata.txt";
 
 /**
- * Before version 0.2.1 the Windows data folder was %LOCALAPPDATA%\free-context: it is copied
+ * Before version 0.3.0 the Windows data folder was %LOCALAPPDATA%\free-context: it is copied
  * once into the new one (the old one is left as it was).
  */
 function moveFromAppData(oldDir: string, newDir: string): void {
