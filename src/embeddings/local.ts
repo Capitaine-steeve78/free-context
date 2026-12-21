@@ -55,6 +55,9 @@ export const DEFAULT_LOCAL_MODEL = "multilingual-e5-small";
 /** The longest text both models read (their limit); a longer passage is cut. */
 const MAX_TOKENS = 512;
 
+/** Stored with each vector: changing what the model reads must recompute the old ones. */
+export const modelId = (name: string) => `${name}:${MAX_TOKENS}`;
+
 /** Downloads the model files once, into `dir`, checking each one. */
 async function modelFiles(
 	model: LocalModel,
@@ -126,8 +129,7 @@ export function localEmbedder(
 		};
 	};
 	return {
-		// Stored with each vector: changing what the model reads must recompute the old ones.
-		model: `${name}:${MAX_TOKENS}`,
+		model: modelId(name),
 		async embed(texts, kind = "passage") {
 			if (texts.length === 0) return [];
 			ready ??= load().catch((error) => {
@@ -138,7 +140,11 @@ export function localEmbedder(
 			const encoded = texts.map((t) =>
 				tokenizer.encode(model.prefix[kind] + t).ids.slice(0, MAX_TOKENS),
 			);
-			return Promise.all(encoded.map((ids) => embedOne(session, ids)));
+			// One after the other: the model runs on one thread anyway, and running them all at
+			// once only holds every passage's working memory at the same time.
+			const vectors: Float32Array[] = [];
+			for (const ids of encoded) vectors.push(await embedOne(session, ids));
+			return vectors;
 		},
 	};
 }

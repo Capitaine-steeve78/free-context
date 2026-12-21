@@ -2,7 +2,9 @@
 // Used by `free-context hook` on the developer's machine, and by the shared server for thin clients.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { getAdapter } from "./adapters/index.js";
+import { loadConfig } from "./core/config.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
 import { Memory } from "./core/memory.js";
 import {
@@ -77,5 +79,27 @@ export function processHook(
 		log.close();
 		outputs?.store.close();
 		outputs?.stats.close();
+	}
+}
+
+/** `free-context hook --agent <id>`: reads the hook JSON on stdin, writes the answer on stdout. */
+export async function runHookCommand(
+	agentId: string | undefined,
+): Promise<void> {
+	if (!agentId) {
+		console.error("Missing --agent.");
+		process.exit(2);
+	}
+	try {
+		const output = processHook(agentId, JSON.parse(await text(process.stdin)), {
+			dataDir: loadConfig().dataDir,
+		});
+		if (output !== undefined) process.stdout.write(output);
+	} catch (error) {
+		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
+		console.error(
+			`free-context hook : ${error instanceof Error ? error.message : error}`,
+		);
+		process.exit(1);
 	}
 }

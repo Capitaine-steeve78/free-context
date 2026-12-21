@@ -63,6 +63,7 @@ writeFileSync(
 			mainFormat: "module",
 			output: values.out,
 			disableExperimentalSEAWarning: true,
+			useCodeCache: true,
 			assets: Object.fromEntries(
 				Object.entries(assets).map(([key, path]) => [key, resolve(root, path)]),
 			),

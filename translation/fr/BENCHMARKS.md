@@ -98,6 +98,25 @@ corrections, elle sauvait le cas français et celui de fin de log, et en perdait
 | Mémoire maximale du processus             | 338 Mo                         |
 | Base de données                           | 25 Mo                          |
 
+## Vitesse et mémoire, avant et après (21/12/2026)
+
+Portable avec un Intel i5-4210U (2 cœurs, 2014), Windows 10, Node v26.13.0. « Avant » = v0.4.0.
+Les chiffres sur Django ci-dessus datent d'avant ces changements.
+
+| Quoi                                             | Avant           | Après          | Pourquoi |
+| ------------------------------------------------ | --------------- | -------------- | -------- |
+| Un appel de hook, binaire (médiane de 12)        | 478 ms          | 336 ms         | Un hook ne charge que le code des hooks, et le binaire embarque son code déjà compilé |
+| Un appel de hook, avec Node (`dist/cli.js`)      | 719 ms          | 313 ms         | Idem |
+| Mémoire du serveur MCP avec la recherche par le sens | environ 870 Mo | environ 50 Mo | Le modèle tourne dans son propre processus, arrêté après 5 minutes sans travail |
+| `ctx_search` juste après un crawl de 30 pages    | attend tous les vecteurs (plus d'une minute) | 5 s au plus, puis mots-clés et vecteurs déjà prêts | Les vecteurs sont calculés en tâche de fond dès l'indexation ; la question d'une recherche passe devant |
+| Graphe de code, premier index (projet Python synthétique : 3 030 fichiers, 90 000 symboles) | 94 s | 24 s | Fichiers écrits 200 par 200, journal WAL |
+| Graphe de code, pic de mémoire (même projet)     | 434 Mo          | 226 Mo         | Liens entre références calculés 5 000 par 5 000 au lieu de tous d'un coup |
+| Indexer 200 documents de 6 Ko                    | 2,8 s           | 1,1 s          | Journal WAL pour l'index de recherche |
+
+Calculer un vecteur avec le modèle intégré prend toujours environ 1,3 s pour un passage de
+1,5 Ko sur cette machine, et le processus du modèle utilise toujours environ 800 Mo pendant
+qu'il travaille.
+
 ## Limites de ce banc d'essai
 
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.

@@ -14,12 +14,23 @@ import {
 import { dirname, extname, join, posix, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pythonProvider } from "./python.js";
-import { type LanguageProvider, typescriptProvider } from "./typescript.js";
+import {
+	type FileExtract,
+	type LanguageProvider,
+	typescriptProvider,
+} from "./typescript.js";
 
 const PROVIDERS: LanguageProvider[] = [typescriptProvider, pythonProvider];
 /** Larger files are usually generated or minified: their symbols are noise. */
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FILES = 50_000;
+/**
+ * Files read and parsed before they are written to the database together: only this many are
+ * kept in memory, and one write for many files is much faster than one per file.
+ */
+const WRITE_BATCH = 200;
+/** References resolved per round: the others stay in the database meanwhile. */
+const RESOLVE_PAGE = 5_000;
 /** Folders never worth indexing when the repository is not a git checkout. */
 const SKIPPED_DIRS = new Set([
 	"node_modules",
@@ -33,6 +44,8 @@ const SKIPPED_DIRS = new Set([
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
 CREATE TABLE IF NOT EXISTS code_roots (
 	root TEXT PRIMARY KEY,
 	indexed_at INTEGER NOT NULL
@@ -87,6 +100,15 @@ export interface IndexReport {
 	ms: number;
 }
 
+/** A file read and parsed, waiting to be written. */
+interface Parsed {
+	path: string;
+	oldId: number | undefined;
+	stat: { size: number; mtimeMs: number };
+	hash: string;
+	extract: FileExtract;
+}
+
 export interface SymbolRow {
 	id: number;
 	path: string;
@@ -129,6 +151,7 @@ export class CodeGraph {
 		);
 
 		let changed = 0;
+		let parsed: Parsed[] = [];
 		for (const path of files) {
 			const full = join(root, path);
 			let stat: ReturnType<typeof statSync>;
@@ -147,47 +170,13 @@ export class CodeGraph {
 			if (!provider) continue;
 			const extract = await provider.extract(path, text);
 			changed++;
-			this.#transaction(() => {
-				if (old) db.prepare("DELETE FROM code_files WHERE id = ?").run(old.id);
-				const { lastInsertRowid: fileId } = db
-					.prepare(
-						"INSERT INTO code_files (root, path, size, mtime, hash) VALUES (?, ?, ?, ?, ?)",
-					)
-					.run(root, path, stat.size, stat.mtimeMs, hash);
-				const insertSymbol = db.prepare(
-					"INSERT INTO code_symbols (file_id, name, kind, container, start_line, end_line, exported) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				);
-				const ids = extract.symbols.map(
-					(s) =>
-						insertSymbol.run(
-							fileId,
-							s.name,
-							s.kind,
-							s.container,
-							s.startLine,
-							s.endLine,
-							s.exported ? 1 : 0,
-						).lastInsertRowid,
-				);
-				const insertRef = db.prepare(
-					"INSERT INTO code_refs (file_id, from_symbol, kind, name, receiver, line) VALUES (?, ?, ?, ?, ?, ?)",
-				);
-				for (const r of extract.references)
-					insertRef.run(
-						fileId,
-						r.from === null ? null : (ids[r.from] ?? null),
-						r.kind,
-						r.name,
-						r.receiver,
-						r.line,
-					);
-				const insertImport = db.prepare(
-					"INSERT INTO code_imports (file_id, local, imported, source, line) VALUES (?, ?, ?, ?, ?)",
-				);
-				for (const i of extract.imports)
-					insertImport.run(fileId, i.local, i.imported, i.source, i.line);
-			});
+			parsed.push({ path, oldId: old?.id, stat, hash, extract });
+			if (parsed.length >= WRITE_BATCH) {
+				this.#write(root, parsed);
+				parsed = [];
+			}
 		}
+		this.#write(root, parsed);
 
 		// Files that disappeared.
 		for (const gone of known.values())
@@ -202,6 +191,60 @@ export class CodeGraph {
 			removed: known.size,
 			ms: Date.now() - started,
 		};
+	}
+
+	/** Writes parsed files, replacing their old version, in one transaction. */
+	#write(root: string, parsed: Parsed[]): void {
+		if (parsed.length === 0) return;
+		const db = this.#db;
+		const removeFile = db.prepare("DELETE FROM code_files WHERE id = ?");
+		const insertFile = db.prepare(
+			"INSERT INTO code_files (root, path, size, mtime, hash) VALUES (?, ?, ?, ?, ?)",
+		);
+		const insertSymbol = db.prepare(
+			"INSERT INTO code_symbols (file_id, name, kind, container, start_line, end_line, exported) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		);
+		const insertRef = db.prepare(
+			"INSERT INTO code_refs (file_id, from_symbol, kind, name, receiver, line) VALUES (?, ?, ?, ?, ?, ?)",
+		);
+		const insertImport = db.prepare(
+			"INSERT INTO code_imports (file_id, local, imported, source, line) VALUES (?, ?, ?, ?, ?)",
+		);
+		this.#transaction(() => {
+			for (const { path, oldId, stat, hash, extract } of parsed) {
+				if (oldId !== undefined) removeFile.run(oldId);
+				const { lastInsertRowid: fileId } = insertFile.run(
+					root,
+					path,
+					stat.size,
+					stat.mtimeMs,
+					hash,
+				);
+				const ids = extract.symbols.map(
+					(s) =>
+						insertSymbol.run(
+							fileId,
+							s.name,
+							s.kind,
+							s.container,
+							s.startLine,
+							s.endLine,
+							s.exported ? 1 : 0,
+						).lastInsertRowid,
+				);
+				for (const r of extract.references)
+					insertRef.run(
+						fileId,
+						r.from === null ? null : (ids[r.from] ?? null),
+						r.kind,
+						r.name,
+						r.receiver,
+						r.line,
+					);
+				for (const i of extract.imports)
+					insertImport.run(fileId, i.local, i.imported, i.source, i.line);
+			}
+		});
 	}
 
 	/**
@@ -224,7 +267,9 @@ export class CodeGraph {
 		const byId = new Map<number, SymbolRow>();
 		for (const s of symbols) {
 			const key = `${s.path}\0${s.name}`;
-			byFileAndName.set(key, [...(byFileAndName.get(key) ?? []), s]);
+			const same = byFileAndName.get(key);
+			if (same) same.push(s);
+			else byFileAndName.set(key, [s]);
 			byId.set(s.id, s);
 		}
 		const inFile = (path: string, name: string) =>
@@ -260,19 +305,29 @@ export class CodeGraph {
 				importsByFile.set(i.path, map);
 			}
 
-			const refs = db
-				.prepare(
-					// extends first: `this.x()` needs the parent classes to look into.
-					"SELECT r.id, r.kind, f.path, r.from_symbol, r.name, r.receiver FROM code_refs r JOIN code_files f ON f.id = r.file_id WHERE f.root = ? ORDER BY r.kind != 'extends'",
-				)
-				.all(root) as {
-				id: number;
-				kind: string;
-				path: string;
-				from_symbol: number | null;
-				name: string;
-				receiver: string | null;
-			}[];
+			// A page of references at a time, extends first: `this.x()` needs the parent classes
+			// to look into.
+			const page = db.prepare(
+				"SELECT r.id, r.kind, f.path, r.from_symbol, r.name, r.receiver FROM code_refs r JOIN code_files f ON f.id = r.file_id WHERE f.root = ? AND (r.kind = 'extends') = ? AND r.id > ? ORDER BY r.id LIMIT ?",
+			);
+			function* refs() {
+				for (const extendsFirst of [1, 0]) {
+					let after = 0;
+					for (;;) {
+						const rows = page.all(root, extendsFirst, after, RESOLVE_PAGE) as {
+							id: number;
+							kind: string;
+							path: string;
+							from_symbol: number | null;
+							name: string;
+							receiver: string | null;
+						}[];
+						yield* rows;
+						if (rows.length < RESOLVE_PAGE) break;
+						after = (rows.at(-1) as { id: number }).id;
+					}
+				}
+			}
 			const setTo = db.prepare(
 				"UPDATE code_refs SET to_symbol = ? WHERE id = ?",
 			);
@@ -292,7 +347,7 @@ export class CodeGraph {
 				}
 				return [];
 			};
-			for (const r of refs) {
+			for (const r of refs()) {
 				const imported = importsByFile.get(r.path);
 				let candidates: SymbolRow[] = [];
 				if (r.receiver === "this" || r.receiver === "self") {

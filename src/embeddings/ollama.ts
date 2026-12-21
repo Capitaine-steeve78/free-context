@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Embedder } from "../core/store.js";
-import { localEmbedder } from "./local.js";
+import { workerEmbedder } from "./worker.js";
 
 /** Default local Ollama address. */
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
@@ -74,7 +74,7 @@ export function embedderFromEnv(
 		.toLowerCase();
 	if (kind === "off") return undefined;
 	if (kind === "local" && dataDir)
-		return localEmbedder(
+		return workerEmbedder(
 			join(dataDir, "models"),
 			env.FREE_CONTEXT_EMBEDDING_MODEL || saved?.model,
 		);

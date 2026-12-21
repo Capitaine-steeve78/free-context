@@ -95,6 +95,25 @@ end-of-log case and lost 5 of 10.
 | Peak memory of the process                | 338 MB                    |
 | Database                                  | 25 MB                     |
 
+These Django figures were taken before the changes below.
+
+## Speed and memory, before and after (2026-12-21)
+
+Laptop with an Intel i5-4210U (2 cores, 2014), Windows 10, Node v26.13.0. "Before" is v0.4.0.
+
+| What                                             | Before          | After          | Why it changed |
+| ------------------------------------------------ | --------------- | -------------- | -------------- |
+| One hook call, binary (median of 12)             | 478 ms          | 336 ms         | A hook loads only the hook code, and the binary carries its compiled code |
+| One hook call, with Node (`dist/cli.js`)         | 719 ms          | 313 ms         | Same |
+| MCP server memory with semantic search           | about 870 MB    | about 50 MB    | The model runs in a process of its own, stopped after 5 idle minutes |
+| `ctx_search` right after a 30-page crawl         | waits for every vector (over a minute) | 5 s at most, then full-text plus the vectors ready | Vectors are computed in the background as soon as text is indexed; a search's query passes ahead |
+| Code graph, first index (synthetic Python project: 3,030 files, 90,000 symbols) | 94 s | 24 s | Files written 200 at a time, WAL journal |
+| Code graph, peak memory (same project)           | 434 MB          | 226 MB         | References linked 5,000 at a time instead of all at once |
+| Indexing 200 documents of 6 KB                   | 2.8 s           | 1.1 s          | WAL journal for the search index |
+
+Computing one vector with the built-in model still takes about 1.3 s for a 1.5 KB passage on
+this machine, and the model's process still uses about 800 MB while it works.
+
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.

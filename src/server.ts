@@ -44,6 +44,20 @@ const INLINE_LIMIT_BYTES = 4000;
 const PREVIEW_CHARS = 1000;
 /** Indexed execution outputs are purged after one day. */
 const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
+/** How long ctx_search waits for the vectors before answering with full-text search alone. */
+const SEARCH_WAIT_MS = 5_000;
+
+/** Rejects if `promise` takes longer than `ms`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+	let timer: NodeJS.Timeout | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("still computing the vectors, try again later")),
+			ms,
+		);
+	});
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 export interface Deps {
 	stats: Stats;
@@ -109,6 +123,7 @@ export function createServer(
 	},
 ): McpServer {
 	const server = new McpServer({ name: "free-context", version: VERSION });
+	if (deps.embedder) deps.store.embedInBackground(deps.embedder);
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
@@ -757,11 +772,14 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			let semantic: { model: string; vector: Float32Array } | undefined;
 			let note = "";
 			if (deps.embedder) {
-				// shortcut: chunks are embedded lazily here, so the first search after indexing a big
-				// output waits for it; move it to a background queue if that becomes annoying.
+				// Passages are embedded in the background since they were indexed: a short wait for
+				// the last ones, then the search goes on with the vectors that are ready.
 				try {
-					await store.embedPending(deps.embedder);
-					const [vector] = await deps.embedder.embed([query], "query");
+					await withTimeout(store.embedded(), SEARCH_WAIT_MS).catch(() => {});
+					const [vector] = await withTimeout(
+						deps.embedder.embed([query], "query"),
+						SEARCH_WAIT_MS,
+					);
 					if (vector) semantic = { model: deps.embedder.model, vector };
 				} catch (error) {
 					// The embedding server being down must not break search: fall back to full-text.

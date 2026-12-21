@@ -67,3 +67,29 @@ describe("FTS5 index", () => {
 		expect(store.search("temporary")).toEqual([]);
 	});
 });
+
+describe("background embedding", () => {
+	it("embeds what is indexed without being asked", async () => {
+		const store = new Store(":memory:");
+		const seen: string[] = [];
+		store.embedInBackground({
+			model: "fake",
+			embed: async (texts) => {
+				seen.push(...texts);
+				return texts.map(() => Float32Array.from([1, 0]));
+			},
+		});
+		store.index("doc", "# Title\n\nsome text about apples");
+		store.index("doc2", "# Other\n\nsome text about pears");
+		await store.embedded();
+		expect(seen.join(" ")).toContain("apples");
+		expect(seen.join(" ")).toContain("pears");
+		expect(
+			store.search("x", 2, {
+				model: "fake",
+				vector: Float32Array.from([1, 0]),
+			}),
+		).toHaveLength(2);
+		store.close();
+	});
+});

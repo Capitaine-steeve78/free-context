@@ -30,7 +30,7 @@ import {
 	teamMiddlewares,
 	UserStore,
 } from "./gateway/team.js";
-import { processHook } from "./hook-runner.js";
+import { runHookCommand } from "./hook-runner.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
@@ -134,7 +134,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			await runUpdate(positionals[1], positionals[2], values.check);
 			break;
 		case "hook":
-			await runHook(values.agent);
+			await runHookCommand(values.agent);
 			break;
 		case "gateway":
 			try {
@@ -170,25 +170,6 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 	}
 
 	/** Reads the agent's event from stdin, has the core process it, writes the response to stdout. */
-}
-
-async function runHook(agentId: string | undefined): Promise<void> {
-	if (!agentId) {
-		console.error(`Missing --agent.\n${USAGE}`);
-		process.exit(2);
-	}
-	try {
-		const output = processHook(agentId, JSON.parse(await text(process.stdin)), {
-			dataDir: loadConfig().dataDir,
-		});
-		if (output !== undefined) process.stdout.write(output);
-	} catch (error) {
-		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
-		console.error(
-			`free-context hook : ${error instanceof Error ? error.message : error}`,
-		);
-		process.exit(1);
-	}
 }
 
 async function runInstall(

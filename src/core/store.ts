@@ -16,6 +16,11 @@ export interface Embedder {
 
 /** Texts sent to the embedder in one request. */
 const EMBED_BATCH = 32;
+/**
+ * In the background, one at a time: with the built-in model a passage takes about a second,
+ * and a search's query must not wait long behind them.
+ */
+const BACKGROUND_BATCH = 1;
 
 export interface SearchResult {
 	source: string;
@@ -25,6 +30,12 @@ export interface SearchResult {
 
 const SCHEMA = `
 	PRAGMA foreign_keys = ON;
+	-- Hooks and the server write to the same file: wait for each other instead of failing,
+	-- and let readers go on while one writes. NORMAL: no disk flush on every write (the last
+	-- writes may be lost if the machine itself crashes, never corrupted).
+	PRAGMA busy_timeout = 5000;
+	PRAGMA journal_mode = WAL;
+	PRAGMA synchronous = NORMAL;
 
 	CREATE TABLE IF NOT EXISTS sources (
 		id          INTEGER PRIMARY KEY,
@@ -65,6 +76,9 @@ const RRF_K = 60;
 /** Local knowledge base: indexes text and finds it again through ranked full-text search. */
 export class Store {
 	readonly #db: DatabaseSync;
+	#embedder: Embedder | undefined;
+	#embedding: Promise<void> | undefined;
+	#embedAgain = false;
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
 	constructor(path: string) {
@@ -115,6 +129,7 @@ export class Store {
 				insertTrigram.run(id, chunk.title, chunk.body);
 			}
 		});
+		this.#embedLater();
 		return { chunks: chunks.length };
 	}
 
@@ -213,11 +228,45 @@ export class Store {
 		);
 	}
 
+	/** From now on, what is indexed gets its vectors in the background (and what is waiting now). */
+	embedInBackground(embedder: Embedder): void {
+		this.#embedder = embedder;
+		this.#embedLater();
+	}
+
+	/** Resolves when the background embedding has caught up. */
+	embedded(): Promise<void> {
+		return this.#embedding ?? Promise.resolve();
+	}
+
+	#embedLater(): void {
+		const embedder = this.#embedder;
+		if (!embedder) return;
+		if (this.#embedding) {
+			this.#embedAgain = true; // the running pass may already have read the pending list
+			return;
+		}
+		this.#embedding = (async () => {
+			do {
+				this.#embedAgain = false;
+				await this.embedPending(embedder, BACKGROUND_BATCH);
+			} while (this.#embedAgain);
+		})()
+			// Embedder down or index closed: search stays full-text; the next indexing tries again.
+			.catch(() => {})
+			.finally(() => {
+				this.#embedding = undefined;
+			});
+	}
+
 	/**
 	 * Computes the vectors of the chunks that have none yet for this model.
 	 * Vectors of another model are dropped: two models' vectors cannot be compared.
 	 */
-	async embedPending(embedder: Embedder): Promise<{ embedded: number }> {
+	async embedPending(
+		embedder: Embedder,
+		batchSize = EMBED_BATCH,
+	): Promise<{ embedded: number }> {
 		this.purgeExpired(); // no point embedding what is about to expire
 		this.#db
 			.prepare("DELETE FROM chunk_vectors WHERE model <> ?")
@@ -230,8 +279,8 @@ export class Store {
 		const insert = this.#db.prepare(
 			"INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vector) VALUES (?, ?, ?)",
 		);
-		for (let i = 0; i < pending.length; i += EMBED_BATCH) {
-			const batch = pending.slice(i, i + EMBED_BATCH);
+		for (let i = 0; i < pending.length; i += batchSize) {
+			const batch = pending.slice(i, i + batchSize);
 			const vectors = await embedder.embed(
 				batch.map((c) => `${c.title}\n${c.body}`),
 			);
