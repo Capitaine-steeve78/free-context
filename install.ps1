@@ -132,6 +132,9 @@ try {
         if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
     }
 
+    # The daily update follows the same channel.
+    try { free-context update channel $Channel | Out-Null } catch {}
+
     if ($Server) {
         # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
         free-context remote on

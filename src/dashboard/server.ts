@@ -22,6 +22,13 @@ import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
 import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
 import { remoteFileSchema } from "../shared/remote.js";
+import {
+	readUpdateSettings,
+	UPDATE_FILE,
+	update,
+	updateFileSchema,
+} from "../update.js";
+import { VERSION } from "../version.js";
 import { readOverview } from "./data.js";
 import { DASHBOARD_HTML } from "./page.js";
 
@@ -71,6 +78,11 @@ const CONFIG_FILES = {
 		file: "remote.json",
 		schema: remoteFileSchema,
 		appliesWhen: "At once, on the shared server.",
+	},
+	update: {
+		file: UPDATE_FILE,
+		schema: updateFileSchema,
+		appliesWhen: "At the next daily check (when the MCP server starts).",
 	},
 	embeddings: {
 		file: "embeddings.json",
@@ -180,6 +192,16 @@ async function handle(
 	}
 	if (method === "GET" && path === "/api/overview")
 		return send(res, 200, readOverview(dataDir));
+
+	// --- Updates: the version, a check, and the install of a newer one (Settings tab) ---
+	if (method === "GET" && path === "/api/version")
+		return send(res, 200, { version: VERSION, ...readUpdateSettings(dataDir) });
+	if (method === "POST" && path === "/api/update") {
+		const { checkOnly } = z
+			.object({ checkOnly: z.boolean().default(false) })
+			.parse(await readBody(req));
+		return send(res, 200, await update(dataDir, { checkOnly }));
+	}
 
 	// --- Code graph (read only: indexing happens when the agent uses the code_* tools) ---
 	if (method === "GET" && path === "/api/code")

@@ -46,8 +46,14 @@ jobs:
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
             build/${{ matrix.name }} | grep -q '"serverInfo"'
         shell: bash
+      # Its SHA-256, which `free-context update` checks before replacing the installed binary.
+      - run: |
+          cd build
+          { sha256sum "${{ matrix.name }}" 2>/dev/null || shasum -a 256 "${{ matrix.name }}"; } > "${{ matrix.name }}.sha256"
+          cat "${{ matrix.name }}.sha256"
+        shell: bash
       - if: github.event_name == 'release'
-        run: gh release upload "${{ github.event.release.tag_name }}" "build/${{ matrix.name }}" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "build/${{ matrix.name }}" "build/${{ matrix.name }}.sha256" --clobber
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,4 +61,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: build/${{ matrix.name }}
+          path: |
+            build/${{ matrix.name }}
+            build/${{ matrix.name }}.sha256

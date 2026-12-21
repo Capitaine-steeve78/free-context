@@ -1,0 +1,102 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	assetName,
+	compareVersions,
+	readUpdateSettings,
+	saveUpdateSettings,
+	update,
+} from "../src/update.js";
+
+// A fake GitHub: no network in tests.
+function fakeGitHub(tag: string, binary: string, published = binary) {
+	const name = assetName() ?? "free-context-linux-x64";
+	const sha = createHash("sha256").update(published).digest("hex");
+	const release = {
+		tag_name: tag,
+		assets: [
+			{ name, browser_download_url: "https://x/bin" },
+			{ name: `${name}.sha256`, browser_download_url: "https://x/sum" },
+		],
+	};
+	return (async (url: string | URL | Request) => {
+		const u = String(url);
+		if (u.endsWith("/latest")) return Response.json(release);
+		if (u === "https://x/bin") return new Response(binary);
+		if (u === "https://x/sum") return new Response(`${sha}  ${name}\n`);
+		return new Response("", { status: 404 });
+	}) as typeof fetch;
+}
+
+function setup() {
+	const dir = mkdtempSync(join(tmpdir(), "fc-update-"));
+	const executable = join(dir, "free-context.exe");
+	writeFileSync(executable, "old binary");
+	return { dir, executable };
+}
+
+describe.skipIf(assetName() === undefined)("update", () => {
+	it("compares versions by their numbers", () => {
+		expect(compareVersions("v0.10.0", "0.9.9")).toBe(1);
+		expect(compareVersions("v0.2.0", "0.2.0")).toBe(0);
+		expect(compareVersions("v0.2.0-beta", "0.2.1")).toBe(-1);
+	});
+
+	it("replaces the binary with a newer one whose SHA-256 matches", async () => {
+		const { dir, executable } = setup();
+		const result = await update(dir, {
+			executable,
+			fetchFn: fakeGitHub("v99.0.0", "new binary"),
+		});
+		expect(result.updated).toBe(true);
+		expect(readFileSync(executable, "utf8")).toBe("new binary");
+		// Windows: the running program was moved aside, not overwritten.
+		if (process.platform === "win32")
+			expect(readFileSync(`${executable}.old`, "utf8")).toBe("old binary");
+	});
+
+	it("changes nothing when the download does not match its checksum", async () => {
+		const { dir, executable } = setup();
+		await expect(
+			update(dir, {
+				executable,
+				fetchFn: fakeGitHub("v99.0.0", "tampered", "new binary"),
+			}),
+		).rejects.toThrow(/SHA-256/);
+		expect(readFileSync(executable, "utf8")).toBe("old binary");
+		expect(existsSync(`${executable}.new`)).toBe(false);
+	});
+
+	it("says when it is up to date, only checks with checkOnly, and leaves main alone", async () => {
+		const { dir, executable } = setup();
+		const old = await update(dir, {
+			executable,
+			fetchFn: fakeGitHub("v0.0.1", "x"),
+		});
+		expect(old.updated).toBe(false);
+		expect(old.message).toMatch(/up to date/);
+		const check = await update(dir, {
+			executable,
+			checkOnly: true,
+			fetchFn: fakeGitHub("v99.0.0", "x"),
+		});
+		expect(check.message).toMatch(/v99\.0\.0 is available/);
+		expect(readFileSync(executable, "utf8")).toBe("old binary");
+		saveUpdateSettings(dir, { channel: "main" });
+		expect((await update(dir, { executable })).message).toMatch(/main branch/);
+	});
+
+	it("keeps the channel and the daily check in update.json", () => {
+		const { dir } = setup();
+		expect(readUpdateSettings(dir)).toEqual({ channel: "stable", auto: true });
+		saveUpdateSettings(dir, { channel: "prerelease" });
+		saveUpdateSettings(dir, { auto: false });
+		expect(readUpdateSettings(dir)).toEqual({
+			channel: "prerelease",
+			auto: false,
+		});
+	});
+});

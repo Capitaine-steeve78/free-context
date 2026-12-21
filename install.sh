@@ -134,6 +134,9 @@ else
 	FC=free-context
 fi
 
+# The daily update follows the same channel.
+"$FC" update channel "$CHANNEL" >/dev/null 2>&1 || true
+
 if [ "$SERVER" -eq 1 ]; then
 	# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 	"$FC" remote on

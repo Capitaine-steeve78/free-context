@@ -135,6 +135,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </section>
 
 <section id="tab-settings" hidden>
+	<h2>Version</h2>
+	<p id="version" class="hint"></p>
+	<button data-update="check">Check for updates</button> <button data-update="install">Update now</button>
 	<p class="hint">Each file is checked before it is saved: an invalid file is refused and nothing changes.</p>
 	<div id="configs"></div>
 </section>
@@ -263,9 +266,13 @@ const CONFIGS = {
 	sandbox: { title: "Sandbox of ctx_execute (network, isolation)", example: { network: false, isolation: "auto" } },
 	remote: { title: "Remote access (Claude.ai and mobile connectors)", example: { enabled: false } },
 	embeddings: { title: "Semantic search", example: { provider: "local" } },
+	update: { title: "Updates (channel, daily check)", example: { channel: "stable", auto: true } },
 };
 
 async function loadSettings() {
+	const info = await api("api/version");
+	document.getElementById("version").textContent =
+		"Free-Context " + info.version + ", " + info.channel + " channel, daily check " + (info.auto ? "on" : "off") + ".";
 	const target = document.getElementById("configs");
 	target.innerHTML = "";
 	for (const [name, info] of Object.entries(CONFIGS)) {
@@ -337,6 +344,11 @@ document.addEventListener("click", (event) => {
 		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), "Account removed.");
 	else if (d.deleteNote && confirm("Delete this note?"))
 		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), "Note deleted.");
+	else if (d.update) {
+		status(d.update === "check" ? "Checking..." : "Updating...", true);
+		api("api/update", "POST", { checkOnly: d.update === "check" })
+			.then((result) => status(result.message, true), (error) => status(error.message, false));
+	}
 	else if (d.toggleSkill)
 		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), "Skill updated.");
 	else if (d.deleteSkill && confirm("Delete the skill " + d.deleteSkill + "?"))

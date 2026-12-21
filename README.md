@@ -24,7 +24,9 @@ irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/insta
 The script downloads the binary of the latest release for your system, into `~/.local/bin`
 (Linux, macOS) or `%LOCALAPPDATA%\Programs\free-context` (Windows, added to your PATH), then plugs
 Free-Context into the agents it finds. Restart your agent afterwards. Without a binary for your
-system, it needs Node.js 24 or newer. Running the script again updates Free-Context.
+system, it needs Node.js 24 or newer. The binary then updates itself: once a day, when your agent
+starts it, it installs the newest version of the channel you chose, after checking its SHA-256
+(`free-context update auto off` to stop; `free-context update` to update now).
 
 The script first asks what to install: the latest release (default), the latest pre-release, or
 the main branch (built from source, needs Node.js 24+). Without a terminal it takes the latest
@@ -44,6 +46,7 @@ release; `FREE_CONTEXT_CHANNEL=stable|prerelease|main` answers without asking.
 | `free-context install --connect <url> --token <fc_...>` | Makes this machine a light client of a team server. |
 | `free-context remote on\|off`     | Lets Claude.ai and the mobile apps reach the team server, or not.   |
 | `free-context embeddings`         | Chooses the semantic search model (multilingual, light or off).     |
+| `free-context update`             | Installs the newest version now (`--check` to only look).           |
 
 ## What Free-Context does
 

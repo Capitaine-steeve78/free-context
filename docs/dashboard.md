@@ -15,7 +15,7 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 | Memory   | See and delete your personal notes, all projects.                                       |
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
-| Settings | Edit `protect.json`, `gateway.json`, `prices.json` and `embeddings.json`; each file is checked before it is saved. |
+| Settings | The version, with buttons to check for and install updates; edit `protect.json`, `gateway.json`, `prices.json`, `sandbox.json`, `remote.json`, `embeddings.json` and `update.json`; each file is checked before it is saved. |
 
 To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
 Every change also needs a write key that only the page served by the dashboard knows, so

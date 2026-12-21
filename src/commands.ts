@@ -40,6 +40,12 @@ import {
 	remoteByDefault,
 	setRemoteAccess,
 } from "./shared/remote.js";
+import {
+	saveUpdateSettings,
+	update,
+	updateDaily,
+	updateFileSchema,
+} from "./update.js";
 
 const USAGE = `Usage :
   free-context [serve]                 runs the MCP server on stdin/stdout
@@ -53,6 +59,8 @@ const USAGE = `Usage :
                                        plugs Free-Context into an agent (default: claude-code, user)
   free-context embeddings [multilingual|light|off]
                                        chooses the semantic search model (asks without a choice)
+  free-context update [--check] | update channel stable|prerelease|main | update auto on|off
+                                       installs the newest version of the channel (checked daily)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
   free-context server [--host 127.0.0.1] [--token <secret>] [--tls-cert <file> --tls-key <file>]
@@ -80,6 +88,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			http: { type: "boolean", default: false },
 			connect: { type: "string" },
 			embeddings: { type: "string" },
+			check: { type: "boolean", default: false },
 			"tls-cert": { type: "string" },
 			"tls-key": { type: "string" },
 		},
@@ -98,6 +107,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			}
 			const deps = localDeps();
 			serveStdio(() => createServer(deps));
+			updateDaily(deps.dataDir);
 			break;
 		}
 		case "doctor": {
@@ -119,6 +129,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			break;
 		case "embeddings":
 			await chooseEmbeddings(loadConfig().dataDir, positionals[1]);
+			break;
+		case "update":
+			await runUpdate(positionals[1], positionals[2], values.check);
 			break;
 		case "hook":
 			await runHook(values.agent);
@@ -281,6 +294,47 @@ function runGateway(host: string, port: number): void {
 			`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
 		);
 	});
+}
+
+async function runUpdate(
+	action: string | undefined,
+	value: string | undefined,
+	checkOnly: boolean,
+): Promise<void> {
+	const { dataDir } = loadConfig();
+	mkdirSync(dataDir, { recursive: true });
+	if (action === "channel" || action === "auto") {
+		const parsed = updateFileSchema
+			.partial()
+			.safeParse(
+				action === "channel"
+					? { channel: value }
+					: { auto: value === "on" ? true : value === "off" ? false : value },
+			);
+		if (!parsed.success) {
+			console.error(
+				`Usage: free-context update channel stable|prerelease|main, or update auto on|off.`,
+			);
+			process.exit(2);
+		}
+		const settings = saveUpdateSettings(dataDir, parsed.data);
+		console.log(
+			`Updates: ${settings.channel} channel, daily check ${settings.auto ? "on" : "off"}.`,
+		);
+		return;
+	}
+	if (action !== undefined) {
+		console.error(`Unknown: update ${action}.\n${USAGE}`);
+		process.exit(2);
+	}
+	try {
+		console.log((await update(dataDir, { checkOnly })).message);
+	} catch (error) {
+		console.error(
+			`Update failed: ${error instanceof Error ? error.message : error}`,
+		);
+		process.exitCode = 1;
+	}
 }
 
 function runDashboard(
