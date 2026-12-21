@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { detectRuntimes, execute } from "../src/core/sandbox.js";
+import { detectRuntimes, execute, isWslLauncher } from "../src/core/sandbox.js";
 import { call, connect } from "./helpers.js";
 
 describe("sandbox", () => {
+	it("never uses WSL's bash for shell scripts on Windows", () => {
+		expect(isWslLauncher("C:\\WINDOWS\\system32\\bash.EXE")).toBe(true);
+		expect(isWslLauncher("C:\\Program Files\\Git\\bin\\bash.exe")).toBe(false);
+		const shell = detectRuntimes().shell;
+		if (shell) expect(isWslLauncher(shell)).toBe(false);
+	});
+
 	it("detects at least Node", () => {
 		expect(detectRuntimes().javascript).toBeDefined();
 	});

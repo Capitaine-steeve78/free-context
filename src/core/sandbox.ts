@@ -2,10 +2,10 @@
 // a disposable temporary folder and a cleaned environment. isolation.ts then limits what the
 // code can reach (files, network) where the system allows it.
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { loadConfig } from "./config.js";
 import {
 	detectIsolationTools,
@@ -129,10 +129,21 @@ export function detectRuntimes(): Partial<Record<Language, string>> {
 function resolveRuntime(language: Language): string | undefined {
 	for (const command of RUNTIMES[language].commands) {
 		const path = findExecutable(command);
-		if (path) return path;
+		// On Windows, the bash.exe of System32 starts WSL: it runs Linux and cannot open the
+		// script's Windows path.
+		if (path && !(language === "shell" && isWslLauncher(path))) return path;
+	}
+	// Git for Windows' bash, which is often not on the PATH (only git.exe is).
+	if (language === "shell" && process.platform === "win32") {
+		const git = findExecutable("git");
+		const bash = git && join(dirname(dirname(git)), "bin", "bash.exe");
+		if (bash && existsSync(bash)) return bash;
 	}
 	return undefined;
 }
+
+export const isWslLauncher = (path: string): boolean =>
+	/[\\/](system32|WindowsApps)[\\/](bash|sh)\.exe$/i.test(path);
 
 function cleanEnv(): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
