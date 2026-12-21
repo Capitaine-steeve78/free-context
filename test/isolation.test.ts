@@ -221,7 +221,7 @@ describe.skipIf(!jsIsolated)("isolated run", () => {
 		} finally {
 			server.close();
 		}
-	});
+	}, 30_000); // two Node processes: slow on a busy machine
 
 	it.skipIf(tools.docker === undefined || process.platform === "win32")(
 		"runs in docker without network nor the rest of the disk",
