@@ -55,7 +55,7 @@ export function isBlockedAddress(address: string): boolean {
 }
 
 /** Refuses URLs that are not http(s) or whose host resolves to a blocked address. */
-async function assertPublicUrl(url: URL): Promise<void> {
+export async function assertPublicUrl(url: URL): Promise<void> {
 	if (url.protocol !== "http:" && url.protocol !== "https:")
 		throw new Error(`Only http and https URLs are allowed (${url.protocol}).`);
 	if (url.username || url.password)

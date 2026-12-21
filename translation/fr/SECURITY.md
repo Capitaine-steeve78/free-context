@@ -41,6 +41,9 @@ l'exécution.
 - `ctx_fetch_and_index` et chaque page de `ctx_crawl` refusent les adresses privées, de bouclage, link-local et multicast, vérifie
   chaque redirection, respectent `robots.txt` et limitent le temps (20 s) et la taille (5 Mo). Faille
   connue : une réponse DNS peut changer entre la vérification et la connexion (DNS rebinding).
+- Le rendu par navigateur (serveur d'équipe, désactivé par défaut) exécute les scripts du site dans
+  un navigateur sans fenêtre : chacune de leurs requêtes passe par la même vérification d'adresse ;
+  téléchargements et pop-ups refusés.
 - Le gateway n'écoute au-delà de cette machine que si les comptes sont obligatoires. Les jetons
   sont stockés sous forme d'empreinte SHA-256 et retirés avant la transmission de la requête. Les
   clés d'API ne sont jamais stockées.

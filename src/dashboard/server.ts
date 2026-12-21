@@ -29,6 +29,7 @@ import {
 	updateFileSchema,
 } from "../update.js";
 import { VERSION } from "../version.js";
+import { WEB_FILE, webFileSchema } from "../web/browser.js";
 import { readOverview } from "./data.js";
 import { DASHBOARD_HTML } from "./page.js";
 
@@ -83,6 +84,12 @@ const CONFIG_FILES = {
 		file: UPDATE_FILE,
 		schema: updateFileSchema,
 		appliesWhen: "At the next daily check (when the MCP server starts).",
+	},
+	web: {
+		file: WEB_FILE,
+		schema: webFileSchema,
+		appliesWhen:
+			"At once, on the shared team server (not on this machine's MCP server).",
 	},
 	embeddings: {
 		file: "embeddings.json",

@@ -35,6 +35,7 @@ import {
 	type Deps,
 	protectRefusal,
 } from "../server.js";
+import { teamFetcher } from "../web/browser.js";
 import { remoteAccessEnabled } from "./remote.js";
 
 /** Path of the MCP endpoint, the usual one for Streamable HTTP. */
@@ -83,6 +84,8 @@ export function createSharedServer(
 	const handler = createMcpHandler(
 		(ctx) =>
 			createMcpServer({
+				// Pages that need JavaScript are rendered here, if web.json asks for it.
+				fetchPage: teamFetcher(dataDir),
 				...base,
 				memory: memoryOf(ctx.authInfo?.clientId ?? ""),
 				shared: true,

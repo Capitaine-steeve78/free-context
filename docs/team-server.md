@@ -46,5 +46,15 @@ each check. The server's own `protect.json` (editable in the dashboard) is the p
 Command outputs travel to the server: use HTTPS when it leaves your local network, with
 `--tls-cert` and `--tls-key` or a reverse proxy (see [the Claude.ai connector](claude-ai-connector.md)).
 
+**Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in
+`web.json` (dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML
+pages in the Chrome or Edge installed on the server, so text built by scripts is indexed too.
+Nothing is downloaded: it needs `playwright-core` in the data folder
+(`npm install playwright-core` there; the npm install already has it) and Chrome, Edge or
+Chromium (or `FREE_CONTEXT_BROWSER` set to one). Without them the page is indexed as before and
+the server log says why. It is slower and runs the site's code, which is why it stays on the
+server. Every request the page makes is checked like a plain fetch; downloads and pop-ups are
+refused; 20 s per page.
+
 Other MCP clients can also use the server's index and memory directly, without running code:
 `claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."`.

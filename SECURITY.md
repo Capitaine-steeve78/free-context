@@ -40,6 +40,8 @@ them, for example by building the command at run time.
 - `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and multicast addresses, checks
   each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). Known gap: a DNS
   answer can change between the check and the connection (DNS rebinding).
+- Browser rendering (team server, off by default) runs the site's scripts in a headless browser:
+  every request they make goes through the same address check; downloads and pop-ups are refused.
 - The gateway only listens beyond this machine when accounts are required. Tokens are stored as
   SHA-256 hashes and removed before the request is forwarded. API keys are never stored.
 - The dashboard only listens beyond this machine with a token, compared in constant time, and

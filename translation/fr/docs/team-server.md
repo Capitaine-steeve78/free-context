@@ -50,6 +50,16 @@ de niveau personnel. Les sorties des commandes partent vers le serveur : utilise
 dès qu'il sort de ton réseau local, avec `--tls-cert` et `--tls-key` ou un reverse proxy (voir
 [le connecteur Claude.ai](claude-ai-connector.md)).
 
+**Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec
+`"render": "browser"` dans `web.json` (Paramètres du dashboard, « Web pages »),
+`ctx_fetch_and_index` et `ctx_crawl` ouvrent les pages HTML dans le Chrome ou l'Edge installé sur
+le serveur : le texte construit par les scripts est indexé aussi. Rien n'est téléchargé : il faut
+`playwright-core` dans le dossier de données (`npm install playwright-core` dedans ; l'installation
+npm l'a déjà) et Chrome, Edge ou Chromium (ou `FREE_CONTEXT_BROWSER` qui pointe vers l'un d'eux).
+Sans eux, la page est indexée comme avant et le journal du serveur dit pourquoi. C'est plus lent
+et ça exécute le code du site : c'est pour ça que ça reste sur le serveur. Chaque requête de la
+page est vérifiée comme un fetch simple ; téléchargements et pop-ups refusés ; 20 s par page.
+
 D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
 exécuter de code :
 `claude mcp add --transport http free-context-team http://<serveur>:8789/mcp --header "Authorization: Bearer fc_..."`.

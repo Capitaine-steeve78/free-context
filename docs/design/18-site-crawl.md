@@ -52,4 +52,4 @@ returns.
 1. **Done.** `src/web/crawl.ts`: sitemap reading, link extraction, queue with the limits, robots.txt and
    delay; tests with a local test site (no network).
 2. **Done.** `ctx_crawl` in the MCP server and the shared server; docs EN/FR; compatibility table.
-3. Optional browser rendering (`web.json`), if the maintainer wants it.
+3. **Done.** Browser rendering (`web.json`, `src/web/browser.ts`), on the team server only.

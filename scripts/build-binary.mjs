@@ -33,6 +33,8 @@ await build({
 	banner: {
 		js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
 	},
+	// Rendering pages with a browser is for the team server installed with npm, not the binary.
+	external: ["playwright-core"],
 	logLevel: "warning",
 });
 

@@ -58,4 +58,4 @@ L'extraction structurée selon un schéma : l'agent le fait déjà bien à parti
 1. **Fait.** `src/web/crawl.ts` : lecture du sitemap, extraction des liens, file d'attente avec les
    limites, robots.txt et délai ; tests avec un site de test local (sans réseau).
 2. **Fait.** `ctx_crawl` dans le serveur MCP et le serveur partagé ; doc EN/FR ; tableau de compatibilité.
-3. Rendu par navigateur en option (`web.json`), si le mainteneur le veut.
+3. **Fait.** Rendu par navigateur (`web.json`, `src/web/browser.ts`), sur le serveur d'équipe seulement.

@@ -280,6 +280,7 @@ const CONFIGS = {
 	protect: "Protect rules (personal)",
 	gateway: "Gateway",
 	remote: "Remote access (Claude.ai and mobile connectors)",
+	web: "Web pages (team server)",
 };
 
 /** One line of help under some fields; the others are clear from their name. */
@@ -301,6 +302,7 @@ const HELP = {
 	"gateway.quota.mode": "soft: warn only. hard: refuse beyond the limit plus the overage.",
 	"gateway.compressToolResultsOver": "Bytes. Larger tool results are shortened before the model sees them. Empty: off.",
 	"remote.enabled": "Let Claude.ai and the mobile apps reach this server.",
+	"web.render": "browser: open HTML pages in the server's Chrome or Edge, so pages built by JavaScript are indexed too. Slower.",
 };
 
 /** "compressToolResultsOver" -> "Compress tool results over" */
