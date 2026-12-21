@@ -1,7 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ActivityLog, estimateCost } from "../src/gateway/activity.js";
+import {
+	ActivityLog,
+	estimateCost,
+	loadPrices,
+} from "../src/gateway/activity.js";
 import { GatewayRefusal } from "../src/gateway/pipeline.js";
 import { createGateway } from "../src/gateway/server.js";
 import { anthropic } from "../src/providers/anthropic.js";
@@ -207,5 +212,106 @@ describe("neighboring routes", () => {
 			body: '{"model":"test-model"}',
 		});
 		expect(response.status).toBe(200);
+	});
+});
+
+describe("gateway with an OpenAI client", () => {
+	// Fake OpenAI API: answers with a dated model name, as OpenAI does.
+	let seen: { path?: string; auth?: string } = {};
+	const fakeOpenAi = createServer(async (req, res) => {
+		let raw = "";
+		for await (const chunk of req) raw += chunk;
+		const body = JSON.parse(raw) as { stream?: boolean };
+		seen = { path: req.url ?? "", auth: req.headers.authorization ?? "" };
+		const usage = {
+			prompt_tokens: 1000,
+			completion_tokens: 100,
+			prompt_tokens_details: { cached_tokens: 200 },
+		};
+		const model = "gpt-5.4-2026-03-05";
+		if (body.stream) {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ model, choices: [{ delta: { content: "Hi" } }] })}\n\n`,
+			);
+			res.write(`data: ${JSON.stringify({ model, choices: [], usage })}\n\n`);
+			res.end("data: [DONE]\n\n");
+			return;
+		}
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(
+			JSON.stringify({
+				model,
+				choices: [{ message: { content: "Hi" } }],
+				usage,
+			}),
+		);
+	});
+	// The prices shipped in docs/prices.json.
+	const log = new ActivityLog(
+		":memory:",
+		loadPrices(join(import.meta.dirname, "..", "docs", "prices.json")),
+	);
+	let url = "";
+	let server: Server;
+	beforeAll(async () => {
+		const port = await listen(fakeOpenAi);
+		server = createGateway({
+			activity: log,
+			upstreams: { openai: `http://127.0.0.1:${port}` },
+		});
+		url = `http://127.0.0.1:${await listen(server)}`;
+	});
+	afterAll(() => {
+		server.close();
+		fakeOpenAi.close();
+	});
+
+	const chat = (body: object) =>
+		fetch(`${url}/v1/chat/completions`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: "Bearer sk-openai-test",
+			},
+			body: JSON.stringify({
+				model: "gpt-5.4",
+				messages: [{ role: "user", content: "hi" }],
+				...body,
+			}),
+		});
+
+	it("relays Chat Completions, plain and streamed, and prices them from prices.json", async () => {
+		const plain = await chat({});
+		expect(plain.status).toBe(200);
+		expect((await plain.json()).choices[0].message.content).toBe("Hi");
+		expect(seen).toEqual({
+			path: "/v1/chat/completions",
+			auth: "Bearer sk-openai-test",
+		});
+		const streamed = await chat({
+			stream: true,
+			stream_options: { include_usage: true },
+		});
+		expect(await streamed.text()).toContain("[DONE]");
+
+		const row = (
+			log.dailyTotals() as {
+				model: string;
+				requests: number;
+				costUsd: number;
+			}[]
+		).find((r) => r.model === "gpt-5.4-2026-03-05");
+		expect(row?.requests).toBe(2);
+		// gpt-5.4: $2.50 input, $0.25 cached input, $15 output per million tokens.
+		const once = (800 * 2.5 + 200 * 0.25 + 100 * 15) / 1_000_000;
+		expect(row?.costUsd).toBeCloseTo(2 * once);
+	});
+
+	it("does not offer the Responses API (only Chat Completions)", async () => {
+		expect(
+			(await fetch(`${url}/v1/responses`, { method: "POST", body: "{}" }))
+				.status,
+		).toBe(404);
 	});
 });

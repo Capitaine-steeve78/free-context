@@ -33,12 +33,24 @@ export function loadPrices(file: string): PriceTable {
 		: {};
 }
 
+/**
+ * The price of a model, or of its name without a date at the end: APIs often answer with a dated
+ * version (gpt-5.4-2026-03-05, claude-x-20261001) of the name the table holds.
+ */
+export function priceOf(
+	model: string,
+	prices: PriceTable,
+): PriceTable[string] | undefined {
+	return prices[model] ?? prices[model.replace(/-\d{4}-?\d{2}-?\d{2}$/, "")];
+}
+
 /** Estimated cost in dollars, or null if the model has no price in the table. */
 export function estimateCost(
 	usage: Usage | undefined,
 	prices: PriceTable,
 ): number | null {
-	const price = usage?.model === undefined ? undefined : prices[usage.model];
+	const price =
+		usage?.model === undefined ? undefined : priceOf(usage.model, prices);
 	if (!usage || !price) return null;
 	const perToken = (dollarsPerMillion: number) => dollarsPerMillion / 1_000_000;
 	return (
