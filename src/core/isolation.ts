@@ -213,7 +213,8 @@ export function bwrapArgs(
 		args.push("--ro-bind-try", dir, dir);
 	// An interpreter installed outside /usr (nvm, pyenv…) needs its own folder.
 	const runtimeRoot = dirname(dirname(input.command));
-	if (!runtimeRoot.startsWith("/usr"))
+	// Not for /bin/bash: its "install" would be the whole disk (/bin, /lib are bound above).
+	if (runtimeRoot !== "/" && !runtimeRoot.startsWith("/usr"))
 		args.push("--ro-bind-try", runtimeRoot, runtimeRoot);
 	args.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp");
 	// After /tmp, so that a temporary folder inside it is bound on top of the empty tmpfs.
@@ -252,9 +253,13 @@ export function seatbeltProfile(
 		"/private/var/folders",
 		...(home ? [home] : []),
 	];
+	// The interpreter's own install, when it lives in a user folder (nvm, a CI tool cache).
+	// Not for /bin/bash: its "install" would be the whole disk.
+	const runtime = dirname(dirname(input.command));
+	const runtimeAllow = runtime === "/" ? "" : ` (subpath ${quote(runtime)})`;
 	lines.push(
 		`(deny file-read-data ${userFiles.map((p) => `(subpath ${quote(p)})`).join(" ")})`,
-		`(allow file-read-data ${dirs} (subpath ${quote(dirname(dirname(input.command)))}))`,
+		`(allow file-read-data ${dirs}${runtimeAllow})`,
 	);
 	return lines.join("\n");
 }

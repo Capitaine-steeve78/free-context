@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	bwrapArgs,
 	dockerArgs,
 	isolate,
 	readSandboxSettings,
@@ -100,6 +101,13 @@ describe("isolation choice", () => {
 		expect(
 			seatbeltProfile({ ...input, settings: open }, "/home/me"),
 		).not.toContain("network");
+		// A shell in /bin must not open the whole disk to reading.
+		expect(
+			seatbeltProfile({ ...input, command: "/bin/bash" }, "/home/me"),
+		).not.toMatch(/subpath "(\/|[A-Z]:\\\\)"/);
+		expect(
+			bwrapArgs({ ...input, command: "/bin/bash" }).join(" "),
+		).not.toContain("--ro-bind-try / /");
 	});
 
 	it("runs in a throwaway container with isolation docker", () => {
