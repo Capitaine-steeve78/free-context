@@ -226,6 +226,8 @@ async function handle(
 				// The raw text, so a broken file can still be seen and fixed.
 				content: existsSync(fullPath) ? readFileSync(fullPath, "utf8") : null,
 				appliesWhen,
+				// What the page builds its form from: field types, choices, limits and defaults.
+				schema: z.toJSONSchema(schema, { io: "input" }),
 				...(config === "protect" ? { defaultRules: DEFAULT_RULES } : {}),
 			});
 		}

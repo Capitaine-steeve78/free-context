@@ -15,7 +15,7 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
-| Settings | La version, avec des boutons pour chercher et installer une mise à jour ; modifier `protect.json`, `gateway.json`, `prices.json`, `sandbox.json`, `remote.json`, `embeddings.json` et `update.json` ; chaque fichier est vérifié avant d'être enregistré. |
+| Settings | La version, avec des boutons pour chercher et installer une mise à jour. Des formulaires pour la recherche sémantique, les mises à jour, le sandbox, les prix des modèles (avec le modèle de référence de la carte « $ saved »), les règles de protection, le gateway et l'accès distant ; le fichier JSON reste modifiable sous « Advanced ». Chaque changement est vérifié avant d'être enregistré. |
 
 Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
 Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard

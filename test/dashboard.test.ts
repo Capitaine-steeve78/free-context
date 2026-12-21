@@ -205,6 +205,8 @@ describe("dashboard management", () => {
 		const read = await (await send("GET", "/api/config/protect")).json();
 		expect(JSON.parse(read.content)).toEqual(rules);
 		expect(read.defaultRules.length).toBeGreaterThan(0);
+		// The page builds its form from this: the choices come from the same rules as the check.
+		expect(read.schema.properties.mode.enum).toEqual(["enforce", "audit"]);
 	});
 
 	it("adds and removes gateway accounts, showing the token once", async () => {

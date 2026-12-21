@@ -56,6 +56,19 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 	input[type="checkbox"] { accent-color: var(--accent); }
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+	.fields { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+	.field { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+	.field > span { min-width: 15rem; color: var(--dim); }
+	.field-help { margin: -.2rem 0 .2rem 16rem; font-size: .78rem; }
+	.list { display: grid; gap: .5rem; flex: 1; }
+	.list > button { justify-self: start; }
+	.item { display: flex; gap: .8rem; align-items: flex-start; border-left: 2px solid var(--line); padding-left: .8rem; }
+	.item > .fields { margin: 0; flex: 1; }
+	.item.record > .fields { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+	.item.record .field > span { min-width: 0; }
+	.item.record .field-help { display: none; }
+	.item.record input[type="number"] { width: 5rem; }
+	.config .error { color: var(--error); }
 	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .82rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
 	details { margin: .8rem 0; color: var(--dim); }
 	summary { cursor: pointer; }
@@ -260,14 +273,170 @@ async function loadMemory() {
 }
 
 const CONFIGS = {
-	protect: { title: "Protect rules (personal)", example: { mode: "enforce", rules: [] } },
-	gateway: { title: "Gateway", example: { auth: "off", retentionDays: 30 } },
-	prices: { title: "Model prices (dollars per million tokens)", example: {} },
-	sandbox: { title: "Sandbox of ctx_execute (network, isolation)", example: { network: false, isolation: "auto" } },
-	remote: { title: "Remote access (Claude.ai and mobile connectors)", example: { enabled: false } },
-	embeddings: { title: "Semantic search", example: { provider: "local" } },
-	update: { title: "Updates (channel, daily check)", example: { channel: "stable", auto: true } },
+	embeddings: "Semantic search",
+	update: "Updates",
+	sandbox: "Sandbox of ctx_execute",
+	prices: "Model prices (dollars per million tokens)",
+	protect: "Protect rules (personal)",
+	gateway: "Gateway",
+	remote: "Remote access (Claude.ai and mobile connectors)",
 };
+
+/** One line of help under some fields; the others are clear from their name. */
+const HELP = {
+	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: full-text search only.",
+	"embeddings.model": "Empty: the default model of the provider.",
+	"update.channel": "stable: releases. prerelease: the newest release of all. main: run the install script to update.",
+	"update.auto": "Check once a day, when the MCP server starts, and install a newer version.",
+	"sandbox.network": "Let the code run by ctx_execute reach the network.",
+	"sandbox.isolation": "auto: the best available on this system. off: a plain process with your rights. docker: a container.",
+	"sandbox.images": "Only with docker: a language (python, shell...) and the image to use for it.",
+	"protect.mode": "audit: only record what would be blocked, to try rules out.",
+	"protect.rules.kind": "Empty: every kind of action.",
+	"protect.rules.command": "Regular expression tested against the shell command.",
+	"protect.rules.path": "Glob pattern tested against the file path, e.g. **/.env",
+	"protect.rules.outsideProject": "Only files outside the project folder.",
+	"gateway.auth": "required: each request needs a developer token (Team tab).",
+	"gateway.quota": "Leave the limit empty for no quota.",
+	"gateway.quota.mode": "soft: warn only. hard: refuse beyond the limit plus the overage.",
+	"gateway.compressToolResultsOver": "Bytes. Larger tool results are shortened before the model sees them. Empty: off.",
+	"remote.enabled": "Let Claude.ai and the mobile apps reach this server.",
+};
+
+/** "compressToolResultsOver" -> "Compress tool results over" */
+const label = (name) => { const words = name.replace(/([A-Z])/g, " $1").toLowerCase(); return words[0].toUpperCase() + words.slice(1); };
+const el = (tag, attributes = {}, ...children) => {
+	const node = document.createElement(tag);
+	for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+	node.append(...children);
+	return node;
+};
+
+/**
+ * Builds the input for a value from its JSON Schema (sent by the server, made from the same rules
+ * that check the file when it is saved). Each input has a read() that gives the value back, or
+ * undefined when left empty.
+ */
+function field(schema, value, path, required) {
+	if (value === undefined) value = schema.default;
+	const optional = !required && schema.default === undefined;
+	if (schema.enum) {
+		const select = el("select", { "aria-label": path });
+		if (optional) select.append(el("option", { value: "" }, "—"));
+		for (const choice of schema.enum) select.append(el("option", { value: choice }, choice));
+		select.value = value ?? "";
+		select.read = () => select.value || undefined;
+		return select;
+	}
+	if (schema.type === "boolean") {
+		const box = el("input", { type: "checkbox", "aria-label": path });
+		box.checked = value === true;
+		box.read = () => box.checked || (optional ? undefined : false);
+		return box;
+	}
+	if (schema.type === "number" || schema.type === "integer") {
+		const input = el("input", { type: "number", "aria-label": path, step: schema.type === "integer" ? "1" : "any" });
+		if (schema.minimum !== undefined) input.min = schema.minimum;
+		if (schema.exclusiveMinimum !== undefined) input.min = schema.exclusiveMinimum;
+		input.value = value ?? "";
+		input.read = () => input.value === "" ? undefined : Number(input.value);
+		return input;
+	}
+	if (schema.type === "array") return list(schema.items, value ?? [], path);
+	if (schema.type === "object" && schema.additionalProperties && !schema.properties)
+		return record(schema.additionalProperties, value ?? {}, path);
+	if (schema.type === "object") return form(schema, value ?? {}, path, optional);
+	const input = el("input", { "aria-label": path, size: "40" });
+	input.value = value ?? "";
+	input.read = () => input.value === "" ? undefined : input.value;
+	return input;
+}
+
+/** An object: one line per property. An optional one is left out while its required fields are empty. */
+function form(schema, value, path, optional) {
+	const box = el("div", { class: "fields" });
+	const inputs = {};
+	for (const [name, child] of Object.entries(schema.properties ?? {})) {
+		const childPath = path + "." + name;
+		const required = (schema.required ?? []).includes(name);
+		const input = field(child, value[name], childPath, required);
+		inputs[name] = { input, required };
+		const help = HELP[childPath.replace(/\\.\\d+/g, "")];
+		box.append(el("label", { class: "field" }, el("span", {}, label(name)), input),
+			...(help ? [el("p", { class: "hint field-help" }, help)] : []));
+	}
+	box.read = () => {
+		const result = {};
+		for (const [name, { input }] of Object.entries(inputs)) {
+			const read = input.read();
+			if (read !== undefined) result[name] = read;
+		}
+		const requiredEmpty = Object.entries(inputs).some(([name, { required }]) => required && result[name] === undefined);
+		return optional && requiredEmpty && Object.keys(inputs).some((n) => inputs[n].required) ? undefined : result;
+	};
+	return box;
+}
+
+/** A list (e.g. protect rules): one block per item, with Remove, and an Add button. */
+function list(itemSchema, values, path) {
+	const box = el("div", { class: "list" });
+	const items = el("div");
+	const add = (value) => {
+		const input = field(itemSchema, value, path + "." + items.children.length, true);
+		const remove = el("button", { type: "button", class: "danger" }, "Remove");
+		const item = el("div", { class: "item" }, input, remove);
+		remove.onclick = () => item.remove();
+		item.read = input.read;
+		items.append(item);
+	};
+	values.forEach(add);
+	const more = el("button", { type: "button" }, "+ Add");
+	more.onclick = () => add(undefined);
+	box.append(items, more);
+	box.read = () => [...items.children].map((item) => item.read());
+	return box;
+}
+
+/**
+ * A name -> value table (model prices, Docker images). For prices, the reference model of the
+ * "$ saved" card is the first one: picked here, it is written first.
+ */
+function record(valueSchema, values, path) {
+	const box = el("div", { class: "list" });
+	const rows = el("div");
+	const reference = path === "prices" ? el("select", { "aria-label": "Reference model" }) : null;
+	const refreshReference = () => {
+		if (!reference) return;
+		const current = reference.value || Object.keys(values)[0] || "";
+		reference.replaceChildren(...[...rows.children].map((row) => row.key.value).filter(Boolean)
+			.map((key) => el("option", { value: key }, key)));
+		reference.value = current;
+	};
+	const add = (key, value) => {
+		const name = el("input", { "aria-label": "Name", placeholder: "name", size: "22" });
+		name.value = key ?? "";
+		name.onchange = refreshReference;
+		const input = field(valueSchema, value, path + ".value", true);
+		const remove = el("button", { type: "button", class: "danger" }, "Remove");
+		const row = el("div", { class: "item record" }, name, input, remove);
+		remove.onclick = () => { row.remove(); refreshReference(); };
+		row.key = name;
+		row.read = input.read;
+		rows.append(row);
+	};
+	for (const [key, value] of Object.entries(values)) add(key, value);
+	const more = el("button", { type: "button" }, "+ Add");
+	more.onclick = () => add();
+	if (reference) box.append(el("label", { class: "field" }, el("span", {}, "Reference model of the $ saved card"), reference));
+	box.append(rows, more);
+	refreshReference();
+	box.read = () => {
+		const entries = [...rows.children].filter((row) => row.key.value).map((row) => [row.key.value, row.read()]);
+		if (reference) entries.sort((a, b) => (b[0] === reference.value) - (a[0] === reference.value));
+		return Object.fromEntries(entries);
+	};
+	return box;
+}
 
 async function loadSettings() {
 	const info = await api("api/version");
@@ -275,19 +444,35 @@ async function loadSettings() {
 		"Free-Context " + info.version + ", " + info.channel + " channel, daily check " + (info.auto ? "on" : "off") + ".";
 	const target = document.getElementById("configs");
 	target.innerHTML = "";
-	for (const [name, info] of Object.entries(CONFIGS)) {
+	for (const [name, title] of Object.entries(CONFIGS)) {
 		const data = await api("api/config/" + name);
-		const section = document.createElement("div");
-		section.innerHTML = "<h2>" + escape(info.title) + "</h2>" +
-			'<p class="hint">' + escape(data.file) + (data.content === null ? " (does not exist yet: example below)" : "") +
-			". Applies: " + escape(data.appliesWhen) + "</p>" +
-			'<textarea spellcheck="false" aria-label="' + escape(info.title) + '"></textarea>' +
-			button("Save", 'data-save-config="' + name + '"') +
-			(data.defaultRules ? "<details><summary>Default rules (always active, weakest level)</summary><pre>" +
-				escape(JSON.stringify(data.defaultRules, null, 2)) + "</pre></details>" : "");
-		section.querySelector("textarea").value = data.content ?? JSON.stringify(info.example, null, "\t");
+		const section = el("section", { class: "config" }, el("h2", {}, title));
+		let value;
+		try { value = data.content === null ? undefined : JSON.parse(data.content); }
+		catch { section.append(el("p", { class: "error" }, "This file is not valid JSON: fix it in Advanced below.")); }
+		const editor = field(data.schema, value, name, true);
+		const save = el("button", { type: "button" }, "Save");
+		save.onclick = () => saveConfig(name, editor.read());
+		const raw = el("textarea", { spellcheck: "false", "aria-label": title + " (JSON)" });
+		raw.value = data.content ?? "";
+		const saveRaw = el("button", { type: "button" }, "Save JSON");
+		saveRaw.onclick = () => {
+			try { saveConfig(name, JSON.parse(raw.value)); }
+			catch (error) { status("Not valid JSON: " + error.message, false); }
+		};
+		section.append(editor, save,
+			el("p", { class: "hint" }, "Applies: " + data.appliesWhen),
+			el("details", {}, el("summary", {}, "Advanced: " + data.file), raw, saveRaw));
+		if (data.defaultRules) section.append(el("details", {}, el("summary", {}, "Default rules (always active, weakest level)"),
+			el("pre", {}, JSON.stringify(data.defaultRules, null, 2))));
 		target.append(section);
 	}
+}
+
+function saveConfig(name, content) {
+	api("api/config/" + name, "PUT", content)
+		.then((r) => { status(CONFIGS[name] + ": saved. Applies: " + r.appliesWhen, true); loadSettings(); })
+		.catch((error) => status(CONFIGS[name] + " not saved: " + error.message, false));
 }
 
 async function loadCode() {
@@ -361,14 +546,6 @@ document.addEventListener("click", (event) => {
 			document.getElementById("skill-title").textContent = "Edit " + skill.name;
 			form.scrollIntoView();
 		}).catch((error) => status(error.message, false));
-	else if (d.saveConfig) {
-		let content;
-		try { content = JSON.parse(target.previousElementSibling.value); }
-		catch (error) { status("Not valid JSON: " + error.message, false); return; }
-		api("api/config/" + d.saveConfig, "PUT", content)
-			.then((r) => status("Saved to " + r.saved + ". Applies: " + r.appliesWhen, true))
-			.catch((error) => status(error.message, false));
-	}
 });
 
 document.getElementById("add-member").addEventListener("submit", async (event) => {
