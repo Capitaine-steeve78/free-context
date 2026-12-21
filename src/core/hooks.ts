@@ -117,10 +117,15 @@ function checkFileRead(
 	};
 }
 
+/** Images and PDFs: the agent's reader shows them, they cannot be indexed as text. */
+const NOT_TEXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf)$/i;
+
 /** The file path if the action reads it in full, otherwise undefined. */
 function fileReadInFull(action: ToolAction): string | undefined {
 	if (action.kind === "read_file")
-		return action.partial ? undefined : action.path;
+		return action.partial || NOT_TEXT.test(action.path)
+			? undefined
+			: action.path;
 	if (action.kind === "shell") {
 		const match = DUMP_FILE_COMMAND.exec(action.command);
 		return match ? (match[1] ?? match[2] ?? match[3]) : undefined;

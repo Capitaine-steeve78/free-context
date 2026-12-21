@@ -8,6 +8,7 @@ import { handleEvent } from "../src/core/hooks.js";
 const dir = mkdtempSync(join(tmpdir(), "free-context-hooks-"));
 writeFileSync(join(dir, "gros.log"), "x".repeat(60_000));
 writeFileSync(join(dir, "petit.txt"), "bonjour");
+writeFileSync(join(dir, "capture.png"), "x".repeat(60_000));
 
 function preToolUse(action: ToolAction): Event {
 	return {
@@ -33,6 +34,17 @@ describe("interception rules", () => {
 			type: "deny",
 			message: expect.stringContaining("ctx_index"),
 		});
+	});
+
+	it("lets a large image through: it cannot be indexed as text", () => {
+		const decision = handleEvent(
+			preToolUse({
+				kind: "read_file",
+				path: join(dir, "capture.png"),
+				partial: false,
+			}),
+		);
+		expect(decision).toEqual({ type: "allow" });
 	});
 
 	it("lets a partial read through", () => {
