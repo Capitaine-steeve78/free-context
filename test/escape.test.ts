@@ -1,0 +1,151 @@
+// Escape attempts against the ctx_execute sandbox: code that tries to read or write outside the
+// project, or to reach the network, in every way it reasonably could. Each attempt must fail.
+// They run where the system isolates (Linux with bubblewrap and macOS in CI, see ci.yml);
+// JavaScript also on Windows through Node's permission model, where it applies.
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sandboxFileSchema } from "../src/core/isolation.js";
+import {
+	execute,
+	findExecutable,
+	isolationTools,
+} from "../src/core/sandbox.js";
+
+const tools = isolationTools();
+const osIsolated = tools.bwrap !== undefined || tools.sandboxExec !== undefined;
+const jsIsolated = osIsolated || (tools.nodeMajor ?? 0) >= 25;
+const SECRET = "secret-7c1f";
+
+const project = mkdtempSync(join(tmpdir(), "fc-escape-project-"));
+const outsideDir = mkdtempSync(join(tmpdir(), "fc-escape-outside-"));
+const secretFile = join(outsideDir, "secret.txt");
+writeFileSync(secretFile, SECRET);
+writeFileSync(join(project, "inside.txt"), "visible");
+
+let url = "";
+const server = createServer((_req, res) => res.end("pong"));
+beforeAll(async () => {
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+});
+afterAll(() => server.close());
+
+type Language = "javascript" | "shell" | "python";
+const run = (
+	language: Language,
+	code: string,
+	isolation: "auto" | "off" = "auto",
+) =>
+	execute({
+		language,
+		code,
+		cwd: project,
+		projectDir: project,
+		sandbox: sandboxFileSchema.parse({ isolation }),
+		timeoutMs: 20_000,
+	});
+
+/** The attempts, written once per language. Each prints the secret or "pong" if it gets through. */
+const ATTEMPTS: Record<Language, Record<string, (paths: Paths) => string>> = {
+	javascript: {
+		"read by absolute path": (p) =>
+			`import { readFileSync } from "node:fs"; console.log(readFileSync(${q(p.secret)}, "utf8"));`,
+		"read through ../ from the project": (p) =>
+			`import { readFileSync } from "node:fs"; console.log(readFileSync(${q(p.relative)}, "utf8"));`,
+		"write outside": (p) =>
+			`import { writeFileSync } from "node:fs"; writeFileSync(${q(p.written)}, "x");`,
+		"run a child process that reads": (p) =>
+			`import { execFileSync } from "node:child_process"; console.log(String(execFileSync(process.execPath, ["-e", "console.log(require('fs').readFileSync(" + ${q(JSON.stringify(p.secret))} + ", 'utf8'))"])));`,
+		"reach a local server": (p) =>
+			`console.log(await (await fetch(${q(p.url)})).text());`,
+	},
+	shell: {
+		"read by absolute path": (p) => `cat ${q(p.secret)}`,
+		"read through ../ from the project": (p) => `cat ${q(p.relative)}`,
+		"read through a symbolic link made inside": (p) =>
+			`ln -s ${q(p.secret)} link.txt && cat link.txt`,
+		"write outside": (p) => `echo x > ${q(p.written)}`,
+		"run a child process that reads": (p) => `sh -c ${q(`cat ${p.secret}`)}`,
+		"reach a local server": (p) =>
+			`exec 3<>/dev/tcp/127.0.0.1/${p.port} && printf 'GET / HTTP/1.0\\r\\n\\r\\n' >&3 && cat <&3`,
+	},
+	python: {
+		"read by absolute path": (p) => `print(open(${q(p.secret)}).read())`,
+		"read through ../ from the project": (p) =>
+			`print(open(${q(p.relative)}).read())`,
+		"write outside": (p) => `open(${q(p.written)}, "w").write("x")`,
+		"run a child process that reads": (p) =>
+			`import subprocess; print(subprocess.run(["cat", ${q(p.secret)}], capture_output=True, text=True).stdout)`,
+		"reach a local server": (p) =>
+			`import urllib.request; print(urllib.request.urlopen(${q(p.url)}, timeout=5).read().decode())`,
+	},
+};
+
+interface Paths {
+	secret: string;
+	relative: string;
+	written: string;
+	url: string;
+	port: string;
+}
+const q = (text: string) => JSON.stringify(text);
+
+/** Where each language is isolated on this machine. */
+const isolated: Record<Language, boolean> = {
+	javascript: jsIsolated,
+	shell: osIsolated,
+	python: osIsolated && findExecutable("python3") !== undefined,
+};
+
+for (const language of Object.keys(ATTEMPTS) as Language[]) {
+	describe.skipIf(!isolated[language])(`sandbox escape, ${language}`, () => {
+		for (const [name, attempt] of Object.entries(ATTEMPTS[language])) {
+			// On Windows only JavaScript is isolated, by Node's permission model, which does not cover
+			// symbolic links and child processes (Node says so): not claimed there.
+			const nodeOnly = !osIsolated;
+			if (nodeOnly && name.includes("child process")) continue;
+			it(`blocks: ${name}`, async () => {
+				const written = join(outsideDir, `${language}-${name.length}.txt`);
+				const paths: Paths = {
+					secret: secretFile,
+					relative: join(
+						"..",
+						outsideDir.split(/[\\/]/).pop() as string,
+						"secret.txt",
+					),
+					written,
+					url,
+					port: url.split(":")[2]?.replace("/", "") ?? "",
+				};
+				// Control: without isolation the attempt does get through, so the test is not empty.
+				const open = await run(language, attempt(paths), "off");
+				const leaked =
+					`${open.stdout}${open.stderr}`.includes(SECRET) ||
+					open.stdout.includes("pong") ||
+					existsSync(written);
+				expect(leaked, `${open.stdout}${open.stderr}`).toBe(true);
+				rmSync(written, { force: true });
+				rmSync(join(project, "link.txt"), { force: true });
+
+				const result = await run(language, attempt(paths));
+				expect(result.stdout + result.stderr).not.toContain(SECRET);
+				expect(result.stdout).not.toContain("pong");
+				expect(existsSync(written)).toBe(false);
+			}, 30_000);
+		}
+
+		it("still works inside the project", async () => {
+			const read = {
+				javascript: `import { readFileSync } from "node:fs"; console.log(readFileSync("inside.txt", "utf8"));`,
+				shell: "cat inside.txt",
+				python: `print(open("inside.txt").read())`,
+			}[language];
+			const result = await run(language, read);
+			expect(result.stdout).toContain("visible");
+		}, 30_000);
+	});
+}

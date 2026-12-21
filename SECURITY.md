@@ -23,6 +23,11 @@ sees only its temporary folder and the project folder, and has no network, unles
 - Python, shell and PowerShell on Windows: not isolated yet.
 - On a server, `"isolation": "docker"` runs every script in a throwaway container instead.
 
+`test/escape.test.ts` tries to get out in each isolated language: reading a file outside by its
+path, through `../` and through a symbolic link, writing outside, a child process that reads,
+and a request to a local server. Each attempt is first run without isolation to prove it works,
+then must fail with it. The CI runs it on Linux (bubblewrap) and macOS.
+
 `free-context doctor` shows what applies on your machine. Treat what the agent runs there like
 what it runs in its own shell until doctor shows full isolation.
 

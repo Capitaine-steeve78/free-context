@@ -23,6 +23,11 @@ sauf si `sandbox.json` l'autorise :
 - Python, shell et PowerShell sous Windows : pas encore isolés.
 - Sur un serveur, `"isolation": "docker"` lance plutôt chaque script dans un conteneur jetable.
 
+`test/escape.test.ts` essaie d'en sortir dans chaque langage isolé : lire un fichier extérieur
+par son chemin, par `../` et par un lien symbolique, écrire dehors, un processus enfant qui lit,
+et une requête vers un serveur local. Chaque tentative est d'abord lancée sans isolation pour
+prouver qu'elle marche, puis doit échouer avec. La CI le lance sous Linux (bubblewrap) et macOS.
+
 `free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
 comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.
 
