@@ -330,7 +330,8 @@ export function withLimits(
 	input: Pick<IsolationInput, "command" | "args" | "isNode">,
 ): string[] {
 	const limits = [
-		`ulimit -u ${MAX_USER_PROCESSES}`,
+		// -u in bash and zsh; dash (Debian's sh) calls it -p.
+		`ulimit -u ${MAX_USER_PROCESSES} 2>/dev/null || ulimit -p ${MAX_USER_PROCESSES}`,
 		`ulimit -f ${MAX_FILE_BLOCKS}`,
 		...(input.isNode ? [] : [`ulimit -v ${MAX_MEMORY_MB * 1024}`]),
 	];
@@ -359,7 +360,8 @@ export function interpreterRoot(
 	// POSIX paths: only bubblewrap and macOS use it.
 	const { dirname, isAbsolute, relative, sep } = posix;
 	const root = dirname(dirname(real));
-	if (dirname(root) === root) return undefined;
+	// A system interpreter (/bin/bash is /usr/bin/bash on most Linux): nothing more to open.
+	if (dirname(root) === root || root === "/usr") return undefined;
 	let realHome = home;
 	try {
 		realHome = realpathSync(home);
