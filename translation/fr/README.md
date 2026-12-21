@@ -26,6 +26,11 @@ Le script télécharge le binaire de la dernière release pour ton système, dan
 (Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à ton PATH), puis
 branche Free-Context sur les agents qu'il trouve. Redémarre ensuite ton agent. Sans binaire pour
 ton système, il faut Node.js 24 ou plus récent. Relancer le script met Free-Context à jour.
+
+Le script demande d'abord quoi installer : la dernière release (par défaut), la dernière
+pre-release, ou la branche main (construite depuis le code source, il faut Node.js 24+). Sans
+terminal, il prend la dernière release ; `FREE_CONTEXT_CHANNEL=stable|prerelease|main` répond sans
+demander.
 [Ce que l'installation change](docs/install.md).
 
 ## Commandes de base

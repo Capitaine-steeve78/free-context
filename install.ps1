@@ -5,6 +5,11 @@
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Connect http://server:8789 -Token fc_...
 #                                                                # a light client of a team server
 #
+# It asks what to install: the latest release (default), the latest pre-release, or the main
+# branch. -Channel stable|prerelease|main (or $env:FREE_CONTEXT_CHANNEL) answers without asking;
+# with no console, the latest release is taken (the newest pre-release when there is no full
+# release yet).
+#
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release, which needs nothing else; it goes to
 #      %LOCALAPPDATA%\Programs\free-context, added to your PATH;
@@ -12,7 +17,7 @@
 #   3. the source of the latest release, or of the main branch if there is no release;
 #   4. git clone, which uses your own git credentials (useful for a private repository).
 # Set $env:GITHUB_TOKEN to download from a private repository without git.
-param([switch]$Server, [string]$Connect, [string]$Token)
+param([switch]$Server, [string]$Connect, [string]$Token, [string]$Channel)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads very slow
 
@@ -34,12 +39,38 @@ function Fetch($url, $file) {
 $work = Join-Path ([IO.Path]::GetTempPath()) "free-context-install-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $work | Out-Null
 try {
-    Step 'Looking for the latest release'
+    # With "irm | iex" there are no parameters: the variable is the only way.
+    if (-not $Channel) { $Channel = $env:FREE_CONTEXT_CHANNEL }
+    if (-not $Channel -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)"
+        $answer = Read-Host 'Your choice [1]'
+        $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } default { 'stable' } }
+    }
+    if (-not $Channel) { $Channel = 'stable' }
+    if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease or main.' }
+
+    # The tag of a release from the GitHub API, $null when there is none or the API is out of reach.
+    function Get-ReleaseTag($url) {
+        try { return @(Invoke-RestMethod $url -Headers $headers)[0].tag_name } catch { return $null }
+    }
+    $api = "https://api.github.com/repos/$Repo/releases"
+    $tag = $null
+    # releases/latest skips pre-releases; with none, the newest pre-release.
+    if ($Channel -eq 'stable') { $tag = Get-ReleaseTag "$api/latest" }
+    if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=1" }
+    if ($tag) {
+        Step "Installing $tag"
+        $download = "https://github.com/$Repo/releases/download/$tag"
+    } else {
+        # API out of reach (rate limit): GitHub's own link to the latest full release.
+        if ($Channel -eq 'main') { Step 'Installing the main branch' }
+        $download = "https://github.com/$Repo/releases/latest/download"
+    }
     $binDir = Join-Path $env:LOCALAPPDATA 'Programs\free-context'
     $downloaded = Join-Path $work 'free-context.exe'
     $package = Join-Path $work 'free-context.tgz'
     # The name given by .github/workflows/release.yml.
-    if (Fetch "https://github.com/$Repo/releases/latest/download/free-context-windows-x64.exe" $downloaded) {
+    if ($Channel -ne 'main' -and (Fetch "$download/free-context-windows-x64.exe" $downloaded)) {
         Step "Installing the standalone binary in $binDir"
         New-Item -ItemType Directory -Force $binDir | Out-Null
         $exe = Join-Path $binDir 'free-context.exe'
@@ -56,17 +87,16 @@ try {
         }
         $env:Path = "$binDir;$env:Path"
     } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Fail 'no binary in the latest release yet: Node.js 24 or newer is required: https://nodejs.org'
+        Fail 'no binary to download: Node.js 24 or newer is required to build Free-Context: https://nodejs.org'
     } elseif ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 24) {
         Fail "Node.js 24 or newer is required (found $(node -v))."
     } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         Fail 'npm is required (it comes with Node.js).'
-    } elseif (Fetch "https://github.com/$Repo/releases/latest/download/free-context.tgz" $package) {
+    } elseif ($Channel -ne 'main' -and (Fetch "$download/free-context.tgz" $package)) {
         Step 'Using the prebuilt archive of the latest release'
     } else {
         # The tag of the latest release, or main when there is none.
-        $ref = 'main'
-        try { $ref = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers).tag_name } catch {}
+        $ref = if ($tag) { $tag } else { 'main' }
         Step "No prebuilt archive: building from source ($ref)"
         $src = Join-Path $work 'src'
         New-Item -ItemType Directory $src | Out-Null

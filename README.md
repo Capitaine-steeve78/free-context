@@ -25,6 +25,10 @@ The script downloads the binary of the latest release for your system, into `~/.
 (Linux, macOS) or `%LOCALAPPDATA%\Programs\free-context` (Windows, added to your PATH), then plugs
 Free-Context into the agents it finds. Restart your agent afterwards. Without a binary for your
 system, it needs Node.js 24 or newer. Running the script again updates Free-Context.
+
+The script first asks what to install: the latest release (default), the latest pre-release, or
+the main branch (built from source, needs Node.js 24+). Without a terminal it takes the latest
+release; `FREE_CONTEXT_CHANNEL=stable|prerelease|main` answers without asking.
 [What the install changes](docs/install.md).
 
 ## Basic commands
