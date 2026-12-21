@@ -47,6 +47,10 @@ export class Stats {
 		this.#byTool.set(tool, s);
 	}
 
+	close(): void {
+		this.#db?.close();
+	}
+
 	summary() {
 		const tools = Object.fromEntries(this.#byTool);
 		let raw = 0;

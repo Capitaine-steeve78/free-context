@@ -141,6 +141,17 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 		}
 	}
 
+	if (event.type === "post_tool_use" && decision.type === "replace_output") {
+		// Same shape as the Bash result: Claude Code refuses an output of another shape.
+		const result = event.result as Record<string, unknown>;
+		return json({
+			hookSpecificOutput: {
+				hookEventName: "PostToolUse",
+				updatedToolOutput: { ...result, stdout: decision.text, stderr: "" },
+			},
+		});
+	}
+
 	if (decision.type === "deny")
 		return json({ decision: "block", reason: decision.message });
 
@@ -185,6 +196,7 @@ export const claudeCode: AgentAdapter = {
 		mcp: true,
 		instructionsFile: true,
 		baseUrlOverride: true,
+		replaceToolOutput: true,
 	},
 	detect,
 	parseEvent,

@@ -2,13 +2,18 @@
 // - Protect rules (protect.ts): block or ask for confirmation on dangerous actions;
 // - interception: before an agent dumps a large file into its context, it is blocked
 //   with a message pointing to the Free-Context tool to use instead;
+// - long shell outputs: once the command ran, its output goes to the index and the agent only
+//   sees its start, its end and the lines that look like problems;
 // - session continuity (session.ts).
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
 import type { Memory } from "./memory.js";
+import { problemLines } from "./output.js";
 import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
+import type { Stats } from "./stats.js";
+import type { Store } from "./store.js";
 
 export interface HookOptions {
 	/** Above this size, reading a whole file is redirected to the index. */
@@ -20,6 +25,10 @@ export interface HookOptions {
 	 * Default: the local file system. The shared server receives the sizes from the developer's machine.
 	 */
 	fileSize?: (path: string, cwd: string) => number | undefined;
+	/** Above this size, a shell command's output goes to the index instead of the context. */
+	maxShellOutputBytes: number;
+	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
+	outputs?: { store: Store; stats: Stats };
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
 	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
@@ -33,6 +42,7 @@ export interface HookOptions {
 
 export const DEFAULT_HOOK_OPTIONS: HookOptions = {
 	maxReadBytes: 50_000,
+	maxShellOutputBytes: 10_000,
 	protect: buildProtectConfig(undefined, undefined),
 };
 
@@ -68,9 +78,60 @@ export function handleEvent(
 				? checkFileRead(event.action, event.cwd, options)
 				: protect;
 		}
+		case "post_tool_use":
+			return options.outputs
+				? keepShellOutput(
+						event.action,
+						event.result,
+						options.maxShellOutputBytes,
+						options.outputs,
+					)
+				: { type: "allow" };
 		default:
 			return { type: "allow" };
 	}
+}
+
+/** Characters kept from the start and from the end of a long output. */
+const KEPT_CHARS = 1500;
+/** An indexed output stays searchable for a day, like ctx_execute's. */
+const OUTPUT_TTL_MS = 24 * 3_600_000;
+
+/**
+ * A long shell output goes to the index; the agent sees its start, its end, the lines that look
+ * like problems, and how to search the rest. Short outputs are left untouched.
+ */
+function keepShellOutput(
+	action: ToolAction,
+	result: unknown,
+	maxBytes: number,
+	{ store, stats }: { store: Store; stats: Stats },
+): Decision {
+	if (action.kind !== "shell" || !result || typeof result !== "object")
+		return { type: "allow" };
+	const { stdout, stderr } = result as { stdout?: unknown; stderr?: unknown };
+	if (typeof stdout !== "string") return { type: "allow" };
+	const output =
+		typeof stderr === "string" && stderr ? `${stdout}\n${stderr}` : stdout;
+	const bytes = Buffer.byteLength(output);
+	if (bytes <= maxBytes) return { type: "allow" };
+
+	const source = `shell-${new Date().toISOString()}`;
+	store.index(source, `$ ${action.command}\n${output}`, {
+		ttlMs: OUTPUT_TTL_MS,
+	});
+	const problems = problemLines(output);
+	const text = [
+		output.slice(0, KEPT_CHARS),
+		`\n[… Free-Context: this output is ${bytes} bytes. All of it is indexed as '${source}' for 24 hours: ` +
+			`search it with ctx_search (source: '${source}'). Its start and end are shown here …]\n`,
+		output.slice(-KEPT_CHARS),
+		problems.length
+			? `\n\nLines that look like problems:\n${problems.join("\n")}`
+			: "",
+	].join("\n");
+	stats.record("Bash (hook)", bytes, Buffer.byteLength(text));
+	return { type: "replace_output", text };
 }
 
 function checkProtect(

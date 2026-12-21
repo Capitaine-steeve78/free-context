@@ -11,6 +11,8 @@ import {
 	type ProtectFile,
 } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
+import { Stats } from "./core/stats.js";
+import { Store } from "./core/store.js";
 
 export interface HookSources {
 	/** Data folder: personal Protect rules, audit log and session journal. */
@@ -20,6 +22,8 @@ export interface HookSources {
 	/** Team rules. Default: read from the project's .free-context/protect.json. */
 	teamProtect?: ProtectFile | undefined;
 	fileSize?: (path: string, cwd: string) => number | undefined;
+	/** Index and stats files in dataDir where long shell outputs go. Default: the local server's. */
+	outputFiles?: { index: string; stats: string };
 }
 
 export function processHook(
@@ -35,6 +39,20 @@ export function processHook(
 			? sources.teamProtect
 			: loadProtectFile(join(event.cwd, ".free-context", "protect.json"));
 	const log = new SessionLog(join(dataDir, "sessions.sqlite"));
+	// Opened only when a shell output may have to be indexed, to keep the other hooks quick.
+	const files = sources.outputFiles ?? {
+		index: "index.sqlite",
+		stats: "stats.sqlite",
+	};
+	const outputs =
+		event.type === "post_tool_use" &&
+		event.action.kind === "shell" &&
+		adapter.capabilities.replaceToolOutput
+			? {
+					store: new Store(join(dataDir, files.index)),
+					stats: new Stats(join(dataDir, files.stats)),
+				}
+			: undefined;
 	try {
 		const decision = handleEvent(event, log, {
 			...DEFAULT_HOOK_OPTIONS,
@@ -47,6 +65,7 @@ export function processHook(
 				loadProtectFile(join(dataDir, "protect.json")),
 			),
 			...(sources.fileSize ? { fileSize: sources.fileSize } : {}),
+			...(outputs ? { outputs } : {}),
 			onAudit: (entry) =>
 				appendFileSync(
 					join(dataDir, "protect-audit.jsonl"),
@@ -56,5 +75,7 @@ export function processHook(
 		return adapter.renderDecision(event, decision);
 	} finally {
 		log.close();
+		outputs?.store.close();
+		outputs?.stats.close();
 	}
 }

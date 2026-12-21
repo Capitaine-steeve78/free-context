@@ -17,6 +17,8 @@ export interface Capabilities {
 	instructionsFile: boolean;
 	/** The agent can be redirected to another API endpoint (for the gateway). */
 	baseUrlOverride: boolean;
+	/** A hook can replace what the agent sees of a shell command's output, after it ran. */
+	replaceToolOutput: boolean;
 }
 
 export interface InstallOptions {

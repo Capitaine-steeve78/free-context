@@ -1,9 +1,12 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import type { Event, ToolAction } from "../src/core/events.js";
 import { handleEvent } from "../src/core/hooks.js";
+import { Store } from "../src/core/store.js";
+import { processHook } from "../src/hook-runner.js";
 
 const dir = mkdtempSync(join(tmpdir(), "free-context-hooks-"));
 writeFileSync(join(dir, "gros.log"), "x".repeat(60_000));
@@ -88,4 +91,50 @@ describe("interception rules", () => {
 			);
 		},
 	);
+});
+
+describe("long shell outputs", () => {
+	const bash = (stdout: string) => ({
+		hook_event_name: "PostToolUse",
+		session_id: "s",
+		transcript_path: "",
+		cwd: dir,
+		tool_name: "Bash",
+		tool_input: { command: "npm test" },
+		tool_response: { stdout, stderr: "", interrupted: false, isImage: false },
+	});
+
+	it("go to the index; the agent sees the start, the end and the problems", () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "free-context-out-"));
+		const lines = Array.from({ length: 2000 }, (_, i) => `ok test ${i}`);
+		lines[1000] = "FAIL needle-in-the-middle";
+		const raw = processHook("claude-code", bash(lines.join("\n")), { dataDir });
+		const output = JSON.parse(raw ?? "{}").hookSpecificOutput;
+		expect(output.hookEventName).toBe("PostToolUse");
+		const shown: string = output.updatedToolOutput.stdout;
+		expect(output.updatedToolOutput.interrupted).toBe(false);
+		expect(shown).toContain("ok test 0");
+		expect(shown).toContain("ok test 1999");
+		expect(shown).toContain("FAIL needle-in-the-middle");
+		expect(shown.length).toBeLessThan(5000);
+
+		const source = /indexed as '([^']+)'/.exec(shown)?.[1] ?? "";
+		const store = new Store(join(dataDir, "index.sqlite"));
+		expect(store.search("needle", 1, undefined, source)[0]?.body).toContain(
+			"needle-in-the-middle",
+		);
+		store.close();
+		const stats = new DatabaseSync(join(dataDir, "stats.sqlite"));
+		expect(stats.prepare("SELECT tool FROM tool_calls").get()).toEqual({
+			tool: "Bash (hook)",
+		});
+		stats.close();
+	});
+
+	it("leave a short output alone", () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "free-context-out-"));
+		expect(
+			processHook("claude-code", bash("all good"), { dataDir }),
+		).toBeUndefined();
+	});
 });

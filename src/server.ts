@@ -9,6 +9,7 @@ import {
 	type Memory,
 	type MemoryScope,
 } from "./core/memory.js";
+import { problemLines } from "./core/output.js";
 import { insideProject } from "./core/project.js";
 import {
 	buildProtectConfig,
@@ -72,21 +73,6 @@ export interface Deps {
 	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
-}
-
-const PROBLEM =
-	/\w*(error|errors|exception|warning)\b|\b(fatal|panic|traceback|fail|failed|failure|failing|denied|refused|cannot|unable)\b|échec|erreur|✗|✘|\bE_[A-Z]+/iu;
-const MAX_PROBLEM_LINES = 8;
-
-/** The first distinct lines of an output that look like errors, failures or warnings. */
-export function problemLines(output: string): string[] {
-	const found = new Set<string>();
-	for (const line of output.split("\n")) {
-		const trimmed = line.trim().slice(0, 300);
-		if (trimmed && PROBLEM.test(trimmed)) found.add(trimmed);
-		if (found.size >= MAX_PROBLEM_LINES) break;
-	}
-	return [...found];
 }
 
 /** Converts a fetched page to text and indexes it under its URL. */
@@ -759,9 +745,15 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					.max(20)
 					.default(5)
 					.describe("Maximum number of passages."),
+				source: z
+					.string()
+					.optional()
+					.describe(
+						"Only search sources whose name starts with this, e.g. the name given when an output was indexed.",
+					),
 			}),
 		},
-		async ({ query, limit }) => {
+		async ({ query, limit, source }) => {
 			let semantic: { model: string; vector: Float32Array } | undefined;
 			let note = "";
 			if (deps.embedder) {
@@ -776,7 +768,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					note = `\n\n(Semantic search unavailable, full-text only: ${error instanceof Error ? error.message : error})`;
 				}
 			}
-			const results = store.search(query, limit, semantic);
+			const results = store.search(query, limit, semantic, source);
 			if (results.length === 0)
 				return reply(`No results for '${query}'.${note}`);
 			return reply(

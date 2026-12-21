@@ -166,6 +166,7 @@ export const openclaw: AgentAdapter = {
 		mcp: false,
 		instructionsFile: false,
 		baseUrlOverride: false,
+		replaceToolOutput: false,
 	},
 	detect,
 	parseEvent,

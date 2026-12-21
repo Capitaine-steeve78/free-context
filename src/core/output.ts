@@ -1,0 +1,16 @@
+// Helpers to keep a long command output out of the agent's context while showing what matters.
+
+const PROBLEM =
+	/\w*(error|errors|exception|warning)\b|\b(fatal|panic|traceback|fail|failed|failure|failing|denied|refused|cannot|unable)\b|échec|erreur|✗|✘|\bE_[A-Z]+/iu;
+const MAX_PROBLEM_LINES = 8;
+
+/** The first distinct lines of an output that look like errors, failures or warnings. */
+export function problemLines(output: string): string[] {
+	const found = new Set<string>();
+	for (const line of output.split("\n")) {
+		const trimmed = line.trim().slice(0, 300);
+		if (trimmed && PROBLEM.test(trimmed)) found.add(trimmed);
+		if (found.size >= MAX_PROBLEM_LINES) break;
+	}
+	return [...found];
+}

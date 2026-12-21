@@ -136,6 +136,10 @@ export function createSharedServer(
 					memory: () => memoryOf(user.name),
 					teamProtect: parseTeamProtect(body.teamProtect),
 					fileSize: (path) => body.fileSizes[path],
+					outputFiles: {
+						index: "shared-index.sqlite",
+						stats: "shared-stats.sqlite",
+					},
 				});
 				return reply(200, { output: output ?? null });
 			}

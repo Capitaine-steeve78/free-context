@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { problemLines } from "../src/core/output.js";
 import { detectRuntimes, execute, isWslLauncher } from "../src/core/sandbox.js";
-import { problemLines } from "../src/server.js";
 import { call, connect } from "./helpers.js";
 
 describe("sandbox", () => {
