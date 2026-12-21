@@ -244,6 +244,20 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	}
 }
 
+/** Stops a process and every process it started. */
+function killTree(pid: number | undefined): void {
+	if (pid === undefined) return;
+	try {
+		if (process.platform === "win32")
+			spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+				windowsHide: true,
+			});
+		else process.kill(-pid, "SIGKILL"); // minus: the whole process group
+	} catch {
+		// Already gone.
+	}
+}
+
 let tools: IsolationTools | undefined;
 /** What this machine can isolate with, probed at the first run. */
 export function isolationTools(): IsolationTools {
@@ -260,13 +274,13 @@ function run(
 ): Promise<ExecuteResult> {
 	return new Promise((resolve, reject) => {
 		const started = Date.now();
-		// shortcut: only the main process is killed on timeout, not its children. Kill the whole tree
-		// (process group on Unix, taskkill /T on Windows) when we move to level 2.
 		const child = spawn(command, args, {
 			cwd,
 			env: cleanEnv(),
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
+			// Its own process group on Unix, so a timeout can stop the processes it started too.
+			detached: process.platform !== "win32",
 		});
 
 		// Raw bytes are kept until the end, so a UTF-8 character split across two chunks stays whole.
@@ -278,7 +292,7 @@ function run(
 
 		const timer = setTimeout(() => {
 			timedOut = true;
-			child.kill();
+			killTree(child.pid);
 		}, timeoutMs);
 
 		child.on("error", (error) => {

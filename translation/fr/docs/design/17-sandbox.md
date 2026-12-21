@@ -35,9 +35,13 @@ sous-processus.
    JavaScript/TypeScript ailleurs ; `free-context doctor` dit ce qui s'applique. Testé sous
    Windows (JavaScript ne peut ni lire hors du projet ni joindre le réseau) ; la CI installe
    bubblewrap sous Linux pour tester tous les langages.
-2. macOS : profil `sandbox-exec`. Il faut un Mac pour tester (le workflow de release en a un).
+2. **Faite.** macOS : un profil `sandbox-exec` par exécution : pas de réseau, écriture seulement
+   dans les deux dossiers, pas de lecture du contenu des fichiers de l'utilisateur ailleurs
+   (`/Users`, autres disques, dossiers temporaires). Pas encore essayé sur un Mac : la CI en a
+   maintenant un, qui lance les mêmes tests.
 3. Docker en option pour les serveurs (`"isolation": "docker"`).
-4. Tuer tout l'arbre de processus au délai dépassé, pas seulement le processus principal.
+4. **Faite.** Au délai dépassé, tout l'arbre de processus s'arrête (groupe de processus sous
+   Unix, `taskkill /T` sous Windows), pas seulement le processus principal.
 
 ## Limites
 - Le dossier du projet est celui de `cwd`, ou le dossier où l'agent a lancé Free-Context. Si

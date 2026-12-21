@@ -33,9 +33,12 @@ subprocess.
    JavaScript/TypeScript elsewhere; `free-context doctor` says what applies. Tested on
    Windows (JavaScript cannot read outside the project nor reach the network); the CI installs
    bubblewrap on Linux to test every language.
-2. macOS: `sandbox-exec` profile. Needs a Mac to test (the release workflow has one).
+2. **Done.** macOS: a `sandbox-exec` profile per run: no network, writes only in the two
+   folders, no reading the content of user files elsewhere (`/Users`, other disks, temporary
+   folders). Not tried on a Mac yet: the CI now has one, which runs the same tests.
 3. Docker as an option for servers (`"isolation": "docker"`).
-4. Kill the whole process tree on timeout, not only the main process.
+4. **Done.** On timeout, the whole process tree stops (process group on Unix, `taskkill /T` on
+   Windows), not only the main process.
 
 ## Limits
 - The project folder is the folder of `cwd`, or the folder the agent started Free-Context in.

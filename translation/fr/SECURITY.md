@@ -17,9 +17,10 @@ En plus, le code ne voit que son dossier temporaire et le dossier du projet, et 
 sauf si `sandbox.json` l'autorise :
 
 - Linux avec bubblewrap (`bwrap`) : tous les langages, dans leurs propres espaces de noms.
+- macOS : tous les langages, avec `sandbox-exec` (pas encore essayé sur un vrai Mac).
 - Ailleurs, JavaScript et TypeScript seulement, avec le modèle de permissions de Node (Node 25 ou
   plus récent pour le réseau). Node prévient lui-même que ce modèle n'arrête pas un code malveillant.
-- Python, shell et PowerShell sous Windows et macOS : pas encore isolés.
+- Python, shell et PowerShell sous Windows : pas encore isolés.
 
 `free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
 comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.

@@ -64,7 +64,7 @@ et [OpenClaw](docs/openclaw.md) par un plugin. Comment c'est construit :
 [développement](docs/development.md).
 
 Le code lancé par l'agent ne voit que son dossier temporaire et le projet, sans réseau :
-entièrement sous Linux avec bubblewrap, pour JavaScript et TypeScript ailleurs. Voir
+entièrement sous Linux (bubblewrap) et macOS, pour JavaScript et TypeScript sous Windows. Voir
 [SECURITY.md](SECURITY.md).
 
 ## Inspiration

@@ -2,11 +2,12 @@
 // The code sees only its temporary folder and the project folder, and has no network, unless
 // sandbox.json says otherwise. How, by system:
 // - Linux with bubblewrap: a new mount, network, PID and user namespace (every language);
+// - macOS: sandbox-exec, with a profile written for the run (every language);
 // - otherwise, for JavaScript and TypeScript: Node's permission model (Node 25+ for the network);
 // - otherwise: no isolation, and `free-context doctor` says so.
-// shortcut: no macOS sandbox-exec and no Docker yet (docs/design/17-sandbox.md, steps 2 and 3).
+// shortcut: no Docker yet (docs/design/17-sandbox.md, step 3).
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
@@ -56,6 +57,8 @@ export interface IsolationTools {
 	platform: NodeJS.Platform;
 	/** Path of a working bwrap, if any. */
 	bwrap?: string;
+	/** Path of macOS's sandbox-exec, if any. */
+	sandboxExec?: string;
 	/** Major version of the `node` that runs JavaScript, if found. */
 	nodeMajor?: number;
 }
@@ -77,6 +80,13 @@ export function isolate(
 			command: tools.bwrap,
 			args: [...bwrapArgs(input), "--", command, ...args],
 			level: "bubblewrap",
+			networkBlocked: !settings.network,
+		};
+	if (tools.platform === "darwin" && tools.sandboxExec)
+		return {
+			command: tools.sandboxExec,
+			args: ["-p", seatbeltProfile(input), command, ...args],
+			level: "sandbox-exec",
 			networkBlocked: !settings.network,
 		};
 	if (input.isNode && tools.nodeMajor !== undefined && tools.nodeMajor >= 22) {
@@ -133,6 +143,44 @@ export function bwrapArgs(
 	return args;
 }
 
+/**
+ * macOS sandbox profile: everything allowed except the network, writes outside `dirs`, and
+ * reading the content of user files (home, other users, disks, temporary folders) outside `dirs`
+ * and the interpreter's folder. File names and sizes stay visible, so paths still resolve.
+ */
+export function seatbeltProfile(
+	input: Pick<IsolationInput, "command" | "dirs" | "settings">,
+	home = process.env.HOME,
+): string {
+	// The profile language wants real paths (/tmp is /private/tmp on macOS).
+	const real = (path: string) => {
+		try {
+			return realpathSync(path);
+		} catch {
+			return path;
+		}
+	};
+	const quote = (path: string) => JSON.stringify(real(path));
+	const dirs = input.dirs.map((d) => `(subpath ${quote(d)})`).join(" ");
+	const lines = ["(version 1)", "(allow default)"];
+	if (!input.settings.network) lines.push("(deny network*)");
+	lines.push(
+		"(deny file-write*)",
+		`(allow file-write* ${dirs} (subpath "/dev"))`,
+	);
+	const userFiles = [
+		"/Users",
+		"/Volumes",
+		"/private/var/folders",
+		...(home ? [home] : []),
+	];
+	lines.push(
+		`(deny file-read-data ${userFiles.map((p) => `(subpath ${quote(p)})`).join(" ")})`,
+		`(allow file-read-data ${dirs} (subpath ${quote(dirname(dirname(input.command)))}))`,
+	);
+	return lines.join("\n");
+}
+
 /** Finds what this machine offers. Each probe runs a tiny command, so it is done once. */
 export function detectIsolationTools(
 	findExecutable: (name: string) => string | undefined,
@@ -147,6 +195,10 @@ export function detectIsolationTools(
 		} catch {
 			// No usable node: JavaScript will fail anyway, with a clear error.
 		}
+	}
+	if (platform === "darwin") {
+		const sandboxExec = findExecutable("sandbox-exec");
+		if (sandboxExec) tools.sandboxExec = sandboxExec;
 	}
 	const bwrap = platform === "linux" ? findExecutable("bwrap") : undefined;
 	if (bwrap) {

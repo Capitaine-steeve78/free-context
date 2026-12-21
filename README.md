@@ -61,7 +61,7 @@ supported today, and [OpenClaw](docs/openclaw.md) through a plugin. How it is bu
 [development](docs/development.md).
 
 Code run by the agent sees only its temporary folder and the project, without network: fully on
-Linux with bubblewrap, for JavaScript and TypeScript elsewhere. See [SECURITY.md](SECURITY.md).
+Linux (bubblewrap) and macOS, for JavaScript and TypeScript on Windows. See [SECURITY.md](SECURITY.md).
 
 ## Inspiration
 

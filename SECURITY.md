@@ -17,9 +17,10 @@ sees only its temporary folder and the project folder, and has no network, unles
 `sandbox.json` allows it:
 
 - Linux with bubblewrap (`bwrap`): every language, in its own namespaces.
+- macOS: every language, through `sandbox-exec` (not yet tried on a real Mac).
 - Elsewhere, JavaScript and TypeScript only, through Node's permission model (Node 25 or newer
   for the network). Node itself warns that this model does not stop malicious code.
-- Python, shell and PowerShell on Windows and macOS: not isolated yet.
+- Python, shell and PowerShell on Windows: not isolated yet.
 
 `free-context doctor` shows what applies on your machine. Treat what the agent runs there like
 what it runs in its own shell until doctor shows full isolation.

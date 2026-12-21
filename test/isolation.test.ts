@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,8 +8,13 @@ import {
 	isolate,
 	readSandboxSettings,
 	sandboxFileSchema,
+	seatbeltProfile,
 } from "../src/core/isolation.js";
-import { execute, isolationTools } from "../src/core/sandbox.js";
+import {
+	execute,
+	findExecutable,
+	isolationTools,
+} from "../src/core/sandbox.js";
 
 const closed = sandboxFileSchema.parse({});
 const open = sandboxFileSchema.parse({ network: true });
@@ -73,6 +78,26 @@ describe("isolation choice", () => {
 		expect(old.networkBlocked).toBe(false);
 	});
 
+	it("writes a macOS profile: no network, writes and home reads only in the folders", () => {
+		const result = isolate(input, {
+			platform: "darwin",
+			sandboxExec: "/usr/bin/sandbox-exec",
+		});
+		expect(result.args.slice(0, 1)).toEqual(["-p"]);
+		const profile = seatbeltProfile(input, "/home/me");
+		expect(profile).toContain("(deny network*)");
+		expect(profile).toContain(
+			'(allow file-write* (subpath "/tmp/run") (subpath "/home/me/project")',
+		);
+		// User files: /Users, other disks, temporary folders and the home folder.
+		expect(profile).toMatch(
+			/\(deny file-read-data .*Volumes.*\(subpath "\/home\/me"\)\)/,
+		);
+		expect(
+			seatbeltProfile({ ...input, settings: open }, "/home/me"),
+		).not.toContain("network");
+	});
+
 	it("says when nothing isolates, and obeys isolation off", () => {
 		expect(isolate(input, { platform: "win32" }).level).toBe("none");
 		const off = isolate(
@@ -97,7 +122,8 @@ describe("isolation choice", () => {
 
 // On a real machine: what the code can and cannot reach.
 const tools = isolationTools();
-const jsIsolated = tools.bwrap !== undefined || (tools.nodeMajor ?? 0) >= 25;
+const osIsolated = tools.bwrap !== undefined || tools.sandboxExec !== undefined;
+const jsIsolated = osIsolated || (tools.nodeMajor ?? 0) >= 25;
 
 describe.skipIf(!jsIsolated)("isolated run", () => {
 	const project = mkdtempSync(join(tmpdir(), "fc-project-"));
@@ -146,8 +172,8 @@ describe.skipIf(!jsIsolated)("isolated run", () => {
 		}
 	});
 
-	it.skipIf(tools.bwrap === undefined)(
-		"isolates shell scripts too with bubblewrap",
+	it.skipIf(!osIsolated)(
+		"isolates shell scripts too (bubblewrap, sandbox-exec)",
 		async () => {
 			const denied = await run(
 				`cat ${JSON.stringify(outside)}`,
@@ -166,4 +192,29 @@ describe.skipIf(!jsIsolated)("isolated run", () => {
 			).toContain("visible");
 		},
 	);
+});
+
+describe.skipIf(
+	findExecutable("python") === undefined &&
+		findExecutable("python3") === undefined,
+)("timeout", () => {
+	it("stops the processes the script started, not only the script", async () => {
+		const project = mkdtempSync(join(tmpdir(), "fc-tree-"));
+		const marker = join(project, "late.txt");
+		// The child writes the marker 3 s later; the script itself would wait 30 s.
+		const code = [
+			"import subprocess, sys, time",
+			`subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3); open(${JSON.stringify(JSON.stringify(marker)).slice(1, -1)}, 'w').write('x')"])`,
+			"time.sleep(30)",
+		].join("\n");
+		const result = await execute({
+			language: "python",
+			code,
+			projectDir: project,
+			timeoutMs: 1000,
+		});
+		expect(result.timedOut).toBe(true);
+		await new Promise((done) => setTimeout(done, 4000));
+		expect(existsSync(marker)).toBe(false);
+	}, 15_000);
 });
