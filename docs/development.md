@@ -23,3 +23,4 @@ tried on its own system.
 The version number follows the release's tag by itself: publishing a release tagged `v0.6.0`
 writes 0.6.0 into the project before the binaries are built (`scripts/set-version.mjs`), then
 pushes that change to `main`. There is no need to change it by hand before a release.
+Its notes start from `.github/RELEASE_TEMPLATE.md`, to copy into the release.
