@@ -26,6 +26,11 @@ export const gatewayConfigSchema = z.object({
 		.optional(),
 	/** Protects the bill from an agent stuck in a loop: requests per minute, per developer. */
 	requestsPerMinute: z.number().int().positive().optional(),
+	/**
+	 * Tool results larger than this (bytes) are shortened before they reach the model, their full
+	 * text indexed for ctx_search. Off when absent.
+	 */
+	compressToolResultsOver: z.number().int().min(1000).optional(),
 	/** Log lines older than this are deleted (checked at start, then daily). */
 	retentionDays: z.number().int().positive().default(30),
 });

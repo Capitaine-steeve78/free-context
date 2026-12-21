@@ -21,6 +21,7 @@ import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { embedderFromEnv } from "./embeddings/ollama.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
+import { compressionMiddleware } from "./gateway/compress.js";
 import { createGateway } from "./gateway/server.js";
 import {
 	loadGatewayConfig,
@@ -236,6 +237,14 @@ function runGateway(host: string, port: number): void {
 		);
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	const middlewares = teamMiddlewares(config, users, activity);
+	// Last: requests refused above are not indexed. Same index as the local MCP server.
+	if (config.compressToolResultsOver)
+		middlewares.push(
+			compressionMiddleware(
+				config.compressToolResultsOver,
+				new Store(join(dataDir, "index.sqlite")),
+			),
+		);
 
 	const purge = () => activity.purgeOlderThan(config.retentionDays);
 	purge();

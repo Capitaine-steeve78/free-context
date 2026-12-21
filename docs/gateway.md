@@ -30,6 +30,21 @@ million tokens). No prices are provided by default because they change often:
 }
 ```
 
+## Compressing tool results
+
+The whole conversation is sent to the model again at each turn, so a 300 KB build log read
+once is paid for at every later request. With this line in `gateway.json`:
+
+```json
+{ "compressToolResultsOver": 20000 }
+```
+
+any tool result larger than 20,000 bytes is shortened to its beginning and end before it leaves
+for the API. Its full text is indexed in Free-Context, and the shortened text tells the agent
+the source to give `ctx_search` to find any line of it. The same output always gives the same
+shortened text, so the API's prompt cache keeps working. Off when the line is absent; text
+typed by the user is never touched.
+
 ## Teams
 
 To share one gateway between several developers, create `gateway.json` in the data folder:

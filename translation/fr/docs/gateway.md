@@ -30,6 +30,21 @@ données (dollars par million de tokens) ; aucun prix n'est fourni par défaut c
 }
 ```
 
+## Compression des résultats d'outils
+
+Toute la conversation est renvoyée au modèle à chaque tour : un log de build de 300 Ko lu une
+fois est donc payé à chaque requête suivante. Avec cette ligne dans `gateway.json` :
+
+```json
+{ "compressToolResultsOver": 20000 }
+```
+
+tout résultat d'outil de plus de 20 000 octets est réduit à son début et à sa fin avant de partir
+vers l'API. Son texte complet est indexé dans Free-Context, et le texte réduit donne à l'agent la
+source à passer à `ctx_search` pour en retrouver n'importe quelle ligne. Une même sortie donne
+toujours le même texte réduit, donc le cache de prompt de l'API continue de marcher. Désactivé
+sans cette ligne ; le texte tapé par l'utilisateur n'est jamais touché.
+
 ## Équipes
 
 Pour partager un gateway entre plusieurs développeurs, crée `gateway.json` dans le dossier de données :
