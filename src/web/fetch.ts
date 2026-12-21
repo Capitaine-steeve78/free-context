@@ -16,6 +16,8 @@ const TEXT_TYPES = [
 	"text/markdown",
 	"application/json",
 	"application/xhtml+xml",
+	"application/xml", // sitemaps
+	"text/xml",
 ];
 
 /** Addresses an agent must never make us reach. */
@@ -97,6 +99,22 @@ export function robotsAllows(robotsTxt: string, path: string): boolean {
 	return longest(allowed) >= longest(disallowed);
 }
 
+/** The Crawl-delay (seconds) that robots.txt asks of every crawler ("*"), if any. */
+export function robotsCrawlDelay(robotsTxt: string): number | undefined {
+	let appliesToUs = false;
+	for (const rawLine of robotsTxt.split(/\r?\n/)) {
+		const [field = "", ...rest] = rawLine.replace(/#.*/, "").split(":");
+		const key = field.trim().toLowerCase();
+		const value = rest.join(":").trim();
+		if (key === "user-agent") appliesToUs = value === "*";
+		else if (appliesToUs && key === "crawl-delay") {
+			const seconds = Number(value);
+			if (Number.isFinite(seconds) && seconds >= 0) return seconds;
+		}
+	}
+	return undefined;
+}
+
 async function fetchChecked(url: URL): Promise<Response> {
 	await assertPublicUrl(url);
 	return fetch(url, {
@@ -106,12 +124,24 @@ async function fetchChecked(url: URL): Promise<Response> {
 	});
 }
 
+/** robots.txt per site for 10 minutes, so a crawl reads it once and not before each page. */
+const robotsCache = new Map<string, { text: string; at: number }>();
+const ROBOTS_CACHE_MS = 10 * 60_000;
+
+async function robotsTxt(origin: string): Promise<string> {
+	const cached = robotsCache.get(origin);
+	if (cached && Date.now() - cached.at < ROBOTS_CACHE_MS) return cached.text;
+	const response = await fetchChecked(new URL("/robots.txt", origin));
+	const text = response.ok ? await response.text() : "";
+	robotsCache.set(origin, { text, at: Date.now() });
+	return text;
+}
+
 async function checkRobots(url: URL): Promise<void> {
 	try {
-		const response = await fetchChecked(new URL("/robots.txt", url.origin));
 		if (
-			response.ok &&
-			robotsAllows(await response.text(), url.pathname + url.search) === false
+			robotsAllows(await robotsTxt(url.origin), url.pathname + url.search) ===
+			false
 		) {
 			throw new Error(`Refused by ${url.origin}/robots.txt.`);
 		}

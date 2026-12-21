@@ -54,5 +54,5 @@ same SQLite files, read-only.
 Everything lives in one data folder (see the README), in SQLite files and JSON lines:
 `index.sqlite`, `stats.sqlite`, `sessions.sqlite`, `gateway.sqlite`, `memory.jsonl`,
 `protect-audit.jsonl`. Nothing is sent anywhere, except by the gateway (to the API you chose),
-`ctx_fetch_and_index` (to the URL the agent asked for) and semantic search (to your Ollama).
+`ctx_fetch_and_index` and `ctx_crawl` (to the site the agent asked for) and semantic search (to your Ollama).
 A test fails if any other source file can open a network connection.

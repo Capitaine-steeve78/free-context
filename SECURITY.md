@@ -32,8 +32,8 @@ them, for example by building the command at run time.
 
 **What is designed to resist attacks:**
 
-- `ctx_fetch_and_index` refuses private, loopback, link-local and multicast addresses, checks
-  each redirect, honours `robots.txt`, and limits time (20 s) and size (5 MB). Known gap: a DNS
+- `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and multicast addresses, checks
+  each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). Known gap: a DNS
   answer can change between the check and the connection (DNS rebinding).
 - The gateway only listens beyond this machine when accounts are required. Tokens are stored as
   SHA-256 hashes and removed before the request is forwarded. API keys are never stored.

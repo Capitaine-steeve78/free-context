@@ -49,13 +49,13 @@ interface avant la conversion.
 L'extraction structurée selon un schéma : l'agent le fait déjà bien à partir de ce que renvoie
 `ctx_search`.
 
-## Questions pour le mainteneur
-1. Limites par défaut : 50 pages et profondeur 3, ça suffit ?
-2. Partie 2 : aussi dans le binaire autonome, ou seulement avec l'installation npm et le serveur
-   d'équipe (`playwright-core` ajoute environ 10 Mo) ?
+## Décisions du mainteneur
+1. Limites par défaut : 50 pages, profondeur 3, 500 pages au plus.
+2. Partie 2 seulement sur le serveur d'équipe, pas dans le binaire autonome : c'est le serveur
+   qui fait les calculs lourds.
 
 ## Étapes
-1. `src/web/crawl.ts` : lecture du sitemap, extraction des liens, file d'attente avec les
+1. **Fait.** `src/web/crawl.ts` : lecture du sitemap, extraction des liens, file d'attente avec les
    limites, robots.txt et délai ; tests avec un site de test local (sans réseau).
-2. `ctx_crawl` dans le serveur MCP et le serveur partagé ; doc EN/FR ; tableau de compatibilité.
+2. **Fait.** `ctx_crawl` dans le serveur MCP et le serveur partagé ; doc EN/FR ; tableau de compatibilité.
 3. Rendu par navigateur en option (`web.json`), si le mainteneur le veut.

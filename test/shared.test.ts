@@ -108,6 +108,7 @@ describe("shared team server", () => {
 		const names = (await client.listTools()).tools.map((t) => t.name);
 		expect(names).toContain("ctx_search");
 		expect(names).toContain("ctx_fetch_and_index");
+		expect(names).toContain("ctx_crawl");
 		expect(names).toContain("memory_save");
 		expect(names).not.toContain("ctx_execute");
 		expect(names).not.toContain("ctx_batch_execute");

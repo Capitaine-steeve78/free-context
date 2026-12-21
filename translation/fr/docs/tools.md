@@ -8,6 +8,7 @@
 | `ctx_batch_execute`   | Lance jusqu'à 20 scripts (4 à la fois), indexe les sorties et répond à des requêtes dessus. |
 | `ctx_index`           | Range un texte ou un fichier dans la base de recherche locale.                             |
 | `ctx_fetch_and_index` | Télécharge une page web, la convertit en texte et l'indexe (cache, protection SSRF).       |
+| `ctx_crawl`           | Indexe un site de documentation entier : son sitemap, ou ses liens sur le même site et sous le dossier de départ (50 pages et 3 niveaux de liens par défaut, 500 pages au plus ; robots.txt et son Crawl-delay respectés, une page à la fois). Renvoie un court rapport. |
 | `ctx_search`          | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF ; en option, par le sens). |
 | `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte.                                   |
 | `ctx_doctor`          | Vérifie l'installation (Node.js, SQLite FTS5, dossier de données, langages, agents).       |

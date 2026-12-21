@@ -13,7 +13,7 @@ les outils, mais aucun des hooks.
 | Installation en une commande (`free-context install`) | ✅ | ❌ connecteur ajouté à la main | ❌ utilise le connecteur ajouté sur Claude.ai | ❌ plugin copié à la main | ❌ serveur MCP ajouté à la main |
 | Exécuter du code sans remplir le contexte (`ctx_execute`) | ✅ | ❌ rien ne tourne sur ta machine | ❌ idem | ❌ pas encore de MCP | ✅ |
 | Sandbox isolé pour ce code | ✅ | ❌ | ❌ | ❌ | ✅ |
-| Indexer et chercher (`ctx_index`, `ctx_search`, pages web) | ✅ | ✅ l'index du serveur partagé | ✅ idem | ❌ | ✅ |
+| Indexer et chercher (`ctx_index`, `ctx_search`, pages et sites web) | ✅ | ✅ l'index du serveur partagé | ✅ idem | ❌ | ✅ |
 | Recherche sémantique | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Graphe de code (`code_*`) | ✅ | ❌ il faut les fichiers du projet | ❌ idem | ❌ | ✅ |
 | Mémoire du projet | ✅ | ✅ notes d'équipe et personnelles | ✅ idem | ❌ | ✅ |

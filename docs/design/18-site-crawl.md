@@ -44,13 +44,12 @@ setting (dashboard Settings), pages are opened in a headless browser before conv
 Structured extraction to a schema: the agent already does it well from what `ctx_search`
 returns.
 
-## Open questions for the maintainer
-1. Default limits: 50 pages and depth 3, enough?
-2. Part 2: in the standalone binary too, or only with the npm install and the team server
-   (`playwright-core` adds about 10 MB)?
+## The maintainer's decisions
+1. Default limits: 50 pages, depth 3, 500 pages at most.
+2. Part 2 only on the team server, not in the standalone binary: the server does the heavy work.
 
 ## Steps
-1. `src/web/crawl.ts`: sitemap reading, link extraction, queue with the limits, robots.txt and
+1. **Done.** `src/web/crawl.ts`: sitemap reading, link extraction, queue with the limits, robots.txt and
    delay; tests with a local test site (no network).
-2. `ctx_crawl` in the MCP server and the shared server; docs EN/FR; compatibility table.
+2. **Done.** `ctx_crawl` in the MCP server and the shared server; docs EN/FR; compatibility table.
 3. Optional browser rendering (`web.json`), if the maintainer wants it.

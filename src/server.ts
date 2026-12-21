@@ -25,6 +25,7 @@ import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { VERSION } from "./version.js";
+import { crawlSite } from "./web/crawl.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
 import { extractTitle, htmlToText } from "./web/html.js";
 
@@ -53,6 +54,8 @@ export interface Deps {
 	memory?: Memory;
 	/** Downloads a web page for ctx_fetch_and_index. Default: the real, SSRF-protected fetcher (tests replace it). */
 	fetchPage?: (url: string) => Promise<FetchedPage>;
+	/** Pause between two pages of ctx_crawl (tests set 0). */
+	crawlDelayMs?: number;
 	/**
 	 * Shared team server (`serve --http`): only the tools that make sense on a remote machine.
 	 * Running code needs the developer's files, so ctx_execute and ctx_batch_execute stay local;
@@ -68,6 +71,23 @@ export interface Deps {
 	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
+}
+
+/** Converts a fetched page to text and indexes it under its URL. */
+function indexPage(
+	store: Store,
+	url: string,
+	page: FetchedPage,
+	ttlHours: number,
+) {
+	const isHtml = page.contentType.includes("html");
+	const text = isHtml ? htmlToText(page.body) : page.body;
+	const title = (isHtml ? extractTitle(page.body) : undefined) ?? url;
+	// The source is the requested URL, so the cache check finds it next time.
+	const { chunks } = store.index(url, `# ${title}\n\n${text}`, {
+		ttlMs: ttlHours * 3_600_000,
+	});
+	return { title, text, chunks };
 }
 
 function reply(text: string) {
@@ -590,13 +610,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					`Could not fetch ${url}: ${error instanceof Error ? error.message : error}`,
 				);
 			}
-			const isHtml = page.contentType.includes("html");
-			const text = isHtml ? htmlToText(page.body) : page.body;
-			const title = (isHtml ? extractTitle(page.body) : undefined) ?? url;
-			// The source is the requested URL, so the cache check above finds it next time.
-			const { chunks } = store.index(url, `# ${title}\n\n${text}`, {
-				ttlMs: ttl_hours * 3_600_000,
-			});
+			const { title, text, chunks } = indexPage(store, url, page, ttl_hours);
 			const headings = [...text.matchAll(/^#{1,3} (.+)$/gm)]
 				.slice(0, 8)
 				.map((m) => `- ${m[1]}`);
@@ -610,6 +624,92 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				Buffer.byteLength(page.body),
 				Buffer.byteLength(answer),
 			);
+			return reply(answer);
+		},
+	);
+
+	server.registerTool(
+		"ctx_crawl",
+		{
+			title: "Crawl and index a documentation site",
+			description:
+				"Indexes the pages of a site (a library's docs, an API reference) without returning them: " +
+				"from its sitemap.xml, or by following links from the start URL, on the same site and under " +
+				"the start URL's folder. Respects robots.txt and fetches one page at a time. Returns a short " +
+				"report; then use ctx_search. Running it again only fetches the pages not indexed yet.",
+			inputSchema: z.object({
+				url: z
+					.string()
+					.url()
+					.describe("Start page, e.g. https://example.com/docs/"),
+				max_pages: z.number().int().min(1).max(500).default(50),
+				max_depth: z
+					.number()
+					.int()
+					.min(0)
+					.max(10)
+					.default(3)
+					.describe("Link hops from the start page (ignored with a sitemap)."),
+				path_prefix: z
+					.string()
+					.startsWith("/")
+					.optional()
+					.describe(
+						"Only pages under this path. Default: the start URL's folder.",
+					),
+				ttl_hours: z.number().positive().default(24),
+			}),
+		},
+		async ({ url, max_pages, max_depth, path_prefix, ttl_hours }) => {
+			let bytes = 0;
+			const titles: string[] = [];
+			let chunkCount = 0;
+			const report = await crawlSite(
+				url,
+				{
+					maxPages: max_pages,
+					maxDepth: max_depth,
+					pathPrefix: path_prefix,
+					isIndexed: (page) => store.hasSource(page),
+					onPage: (pageUrl, page) => {
+						bytes += Buffer.byteLength(page.body);
+						const { title, chunks } = indexPage(
+							store,
+							pageUrl,
+							page,
+							ttl_hours,
+						);
+						chunkCount += chunks;
+						titles.push(title);
+					},
+					...(deps.crawlDelayMs === undefined
+						? {}
+						: { delayMs: deps.crawlDelayMs }),
+				},
+				deps.fetchPage ?? fetchPage,
+			);
+			const answer = [
+				`Indexed ${report.indexed.length} page(s) (${chunkCount} chunks) found through the ${report.source === "sitemap" ? "sitemap" : "links"}` +
+					(report.alreadyIndexed
+						? `; ${report.alreadyIndexed} already indexed`
+						: "") +
+					(report.failed.length ? `; ${report.failed.length} failed` : "") +
+					".",
+				...(report.stoppedBy === "max_pages"
+					? [`Stopped at max_pages (${max_pages}): run it again to fetch more.`]
+					: report.stoppedBy
+						? ["Stopped at the time limit (5 minutes): run it again to go on."]
+						: []),
+				...(titles.length
+					? ["Pages:", ...titles.slice(0, 10).map((t) => `- ${t}`)]
+					: []),
+				...(titles.length > 10 ? [`- ... and ${titles.length - 10} more`] : []),
+				...report.failed
+					.slice(0, 5)
+					.map((f) => `Failed: ${f.url}: ${f.reason}`),
+				"Search them with ctx_search.",
+			].join("\n");
+			stats.record("ctx_crawl", bytes, Buffer.byteLength(answer));
 			return reply(answer);
 		},
 	);

@@ -33,8 +33,8 @@ l'exécution.
 
 **Ce qui est conçu pour résister aux attaques :**
 
-- `ctx_fetch_and_index` refuse les adresses privées, de bouclage, link-local et multicast, vérifie
-  chaque redirection, respecte `robots.txt` et limite le temps (20 s) et la taille (5 Mo). Faille
+- `ctx_fetch_and_index` et chaque page de `ctx_crawl` refusent les adresses privées, de bouclage, link-local et multicast, vérifie
+  chaque redirection, respectent `robots.txt` et limitent le temps (20 s) et la taille (5 Mo). Faille
   connue : une réponse DNS peut changer entre la vérification et la connexion (DNS rebinding).
 - Le gateway n'écoute au-delà de cette machine que si les comptes sont obligatoires. Les jetons
   sont stockés sous forme d'empreinte SHA-256 et retirés avant la transmission de la requête. Les

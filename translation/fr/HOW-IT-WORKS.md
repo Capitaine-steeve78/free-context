@@ -56,5 +56,5 @@ dashboard lit les mêmes fichiers SQLite, en lecture seule.
 Tout est dans un seul dossier de données (voir le README), en fichiers SQLite et en lignes JSON :
 `index.sqlite`, `stats.sqlite`, `sessions.sqlite`, `gateway.sqlite`, `memory.jsonl`,
 `protect-audit.jsonl`. Rien n'est envoyé nulle part, sauf par le gateway (vers l'API que tu as
-choisie), `ctx_fetch_and_index` (vers l'URL demandée par l'agent) et la recherche sémantique
+choisie), `ctx_fetch_and_index` et `ctx_crawl` (vers le site demandé par l'agent) et la recherche sémantique
 (vers ton Ollama). Un test échoue si un autre fichier source peut ouvrir une connexion réseau.
