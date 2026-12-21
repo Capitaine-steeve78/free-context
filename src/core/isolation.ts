@@ -9,7 +9,8 @@
 // (for servers: Linux or macOS hosts).
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, posix } from "node:path";
 import { z } from "zod";
 
 export const SANDBOX_FILE = "sandbox.json";
@@ -212,10 +213,12 @@ export function bwrapArgs(
 	])
 		args.push("--ro-bind-try", dir, dir);
 	// An interpreter installed outside /usr (nvm, pyenv…) needs its own folder.
-	const runtimeRoot = dirname(dirname(input.command));
-	// Not for /bin/bash: its "install" would be the whole disk (/bin, /lib are bound above).
-	if (runtimeRoot !== "/" && !runtimeRoot.startsWith("/usr"))
-		args.push("--ro-bind-try", runtimeRoot, runtimeRoot);
+	const root = interpreterRoot(input.command);
+	if (root && root !== "/usr" && !root.startsWith("/usr/")) {
+		args.push("--ro-bind-try", root, root);
+		// The command itself, when it is a link from elsewhere (~/bin/python3): that file only.
+		args.push("--ro-bind-try", input.command, input.command);
+	}
 	args.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp");
 	// After /tmp, so that a temporary folder inside it is bound on top of the empty tmpfs.
 	for (const dir of input.dirs) args.push("--bind", dir, dir);
@@ -254,14 +257,45 @@ export function seatbeltProfile(
 		...(home ? [home] : []),
 	];
 	// The interpreter's own install, when it lives in a user folder (nvm, a CI tool cache).
-	// Not for /bin/bash: its "install" would be the whole disk.
-	const runtime = dirname(dirname(input.command));
-	const runtimeAllow = runtime === "/" ? "" : ` (subpath ${quote(runtime)})`;
+	const runtime = interpreterRoot(input.command, home);
+	const runtimeAllow = runtime
+		? ` (subpath ${quote(runtime)}) (literal ${JSON.stringify(input.command)})`
+		: "";
 	lines.push(
 		`(deny file-read-data ${userFiles.map((p) => `(subpath ${quote(p)})`).join(" ")})`,
 		`(allow file-read-data ${dirs}${runtimeAllow})`,
 	);
 	return lines.join("\n");
+}
+
+/**
+ * The folder an interpreter is installed in (`<root>/bin/python3`), opened read-only so it can
+ * load its libraries. Links are followed first: `~/bin/python3` is not an install of `~`. None
+ * when that folder would open the user's files: a disk root, the home folder, a parent of it, or
+ * a folder right inside it (`~/.local`, `~/Library`). Pentest of 2026-12-21, finding 2.
+ */
+export function interpreterRoot(
+	command: string,
+	home = process.env.HOME ?? homedir(),
+): string | undefined {
+	let real = command;
+	try {
+		real = realpathSync(command);
+	} catch {}
+	// POSIX paths: only bubblewrap and macOS use it.
+	const { dirname, isAbsolute, relative, sep } = posix;
+	const root = dirname(dirname(real));
+	if (dirname(root) === root) return undefined;
+	let realHome = home;
+	try {
+		realHome = realpathSync(home);
+	} catch {}
+	const fromHome = relative(realHome, root);
+	const inHome = !fromHome.startsWith("..") && !isAbsolute(fromHome);
+	const parentOfHome = !relative(root, realHome).startsWith("..");
+	if (parentOfHome || (inHome && fromHome.split(sep).length < 2))
+		return undefined;
+	return root;
 }
 
 /** Finds what this machine offers. Each probe runs a tiny command, so it is done once. */

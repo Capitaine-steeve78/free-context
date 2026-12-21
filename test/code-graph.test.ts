@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CodeGraph, parseDiff } from "../src/code/graph.js";
 import { resolveModule } from "../src/code/typescript.js";
 import { Stats } from "../src/core/stats.js";
@@ -277,6 +277,7 @@ describe("code graph", () => {
 			dataDir: root,
 			code: new CodeGraph(":memory:"),
 		};
+		vi.stubEnv("CLAUDE_PROJECT_DIR", root); // the project the tools may read
 		const local = await connect(createServer(deps));
 		const answer = await call(local, "code_context", {
 			symbol: "twice",
@@ -295,5 +296,11 @@ describe("code graph", () => {
 		expect(
 			(await call(local, "code_search", { query: "twice", cwd: root })).text,
 		).toBe("function twice (exported) — src/util.ts:7-7");
+		// A folder outside the project is refused.
+		expect(
+			(await call(local, "code_search", { query: "twice", cwd: tmpdir() }))
+				.text,
+		).toContain("outside the project");
+		vi.unstubAllEnvs();
 	});
 });

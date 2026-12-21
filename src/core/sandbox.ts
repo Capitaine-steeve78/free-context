@@ -2,7 +2,7 @@
 // a disposable temporary folder and a cleaned environment. isolation.ts then limits what the
 // code can reach (files, network) where the system allows it.
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -14,6 +14,7 @@ import {
 	readSandboxSettings,
 	type SandboxSettings,
 } from "./isolation.js";
+import { insideProject, isTooBroad, projectRoot } from "./project.js";
 
 export const LANGUAGES = [
 	"javascript",
@@ -69,9 +70,12 @@ const ENV_ALLOWLIST = [
 export interface ExecuteOptions {
 	language: Language;
 	code: string;
-	/** Working folder. By default, the script's disposable temporary folder. */
+	/** Working folder, inside the project. By default, the script's disposable temporary folder. */
 	cwd?: string;
-	/** The project the code may read and write, besides its temporary folder. Default: `cwd`, or the current folder. */
+	/**
+	 * The project the code may read and write, besides its temporary folder. Set by the server,
+	 * never by the agent. Default: projectRoot(). Not opened when it is too broad (home, disk root).
+	 */
 	projectDir?: string;
 	/** Default: sandbox.json of the data folder. */
 	sandbox?: SandboxSettings;
@@ -226,6 +230,12 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 			`No interpreter found for ${language} (searched: ${runtime.commands.join(", ")})`,
 		);
 
+	const projectDir = realpathSync(resolve(options.projectDir ?? projectRoot()));
+	// Checked before anything runs: the folder must be in the project, links followed.
+	const cwd =
+		options.cwd === undefined
+			? undefined
+			: insideProject(options.cwd, projectDir);
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
@@ -236,12 +246,9 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				args: runtime.args(script),
 				isNode: runtime.commands[0] === "node",
 				language,
-				cwd: options.cwd ?? workDir,
+				cwd: cwd ?? workDir,
 				timeoutMs,
-				dirs: [
-					workDir,
-					resolve(options.projectDir ?? options.cwd ?? process.cwd()),
-				],
+				dirs: isTooBroad(projectDir) ? [workDir] : [workDir, projectDir],
 				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
 			},
 			isolationTools(),
@@ -249,7 +256,7 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		return await run(
 			isolated.command,
 			isolated.args,
-			options.cwd ?? workDir,
+			cwd ?? workDir,
 			timeoutMs,
 			maxOutputBytes,
 		);

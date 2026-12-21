@@ -1,12 +1,13 @@
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	bwrapArgs,
 	dockerArgs,
+	interpreterRoot,
 	isolate,
 	readSandboxSettings,
 	sandboxFileSchema,
@@ -298,4 +299,43 @@ describe.skipIf(
 		await new Promise((done) => setTimeout(done, Math.max(0, wait)));
 		expect(existsSync(marker)).toBe(false);
 	}, 20_000);
+});
+
+describe("interpreter folder", () => {
+	// Pentest of 2026-12-21, finding 2: ~/bin/python3 used to open the whole home folder.
+	it("opens an install, never the home folder or a folder right inside it", () => {
+		const home = "/home/me";
+		expect(
+			interpreterRoot("/home/me/.nvm/versions/node/v24/bin/node", home),
+		).toBe("/home/me/.nvm/versions/node/v24");
+		expect(interpreterRoot("/opt/python/3.12/bin/python3", home)).toBe(
+			"/opt/python/3.12",
+		);
+		expect(interpreterRoot("/home/me/bin/python3", home)).toBeUndefined();
+		expect(
+			interpreterRoot("/home/me/.local/bin/python3", home),
+		).toBeUndefined();
+		expect(interpreterRoot("/home/bin/python3", home)).toBeUndefined();
+		expect(interpreterRoot("/bin/bash", home)).toBeUndefined();
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"is not given to bubblewrap or macOS when it would open the home folder",
+		() => {
+			const fromHome = { ...input, command: `${homedir()}/bin/python3` };
+			const bwrap = isolate(fromHome, {
+				platform: "linux",
+				bwrap: "/usr/bin/bwrap",
+			});
+			expect(bwrap.args.join(" ")).not.toContain(`--ro-bind-try ${homedir()} `);
+			const mac = isolate(fromHome, {
+				platform: "darwin",
+				sandboxExec: "/usr/bin/sandbox-exec",
+			});
+			const allowRead = mac.args[1]
+				?.split("\n")
+				.find((l) => l.startsWith("(allow file-read-data"));
+			expect(allowRead).not.toContain(`(subpath ${JSON.stringify(homedir())})`);
+		},
+	);
 });

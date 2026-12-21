@@ -2,18 +2,30 @@
 // project, or to reach the network, in every way it reasonably could. Each attempt must fail.
 // They run where the system isolates (Linux with bubblewrap and macOS in CI, see ci.yml);
 // JavaScript also on Windows through Node's permission model, where it applies.
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { homedir, tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { CodeGraph } from "../src/code/graph.js";
 import { sandboxFileSchema } from "../src/core/isolation.js";
+import { isTooBroad } from "../src/core/project.js";
 import {
 	execute,
 	findExecutable,
 	isolationTools,
 } from "../src/core/sandbox.js";
+import { Stats } from "../src/core/stats.js";
+import { Store } from "../src/core/store.js";
+import { createServer as createMcpServer } from "../src/server.js";
+import { call, connect } from "./helpers.js";
 
 const tools = isolationTools();
 const osIsolated = tools.bwrap !== undefined || tools.sandboxExec !== undefined;
@@ -149,3 +161,98 @@ for (const language of Object.keys(ATTEMPTS) as Language[]) {
 		}, 30_000);
 	});
 }
+
+// Pentest of 2026-12-21: the agent chooses `cwd` and `path`. They must not widen the sandbox nor
+// let Free-Context read a file the sandbox hides. Checked everywhere: no isolation needed.
+describe("the project is fixed by the server, not by the agent", () => {
+	const linkToOutside = join(project, "outside-link");
+	let linked = false;
+	beforeAll(() => {
+		try {
+			symlinkSync(outsideDir, linkToOutside, "junction");
+			symlinkSync(secretFile, join(project, "secret-link.txt"));
+			linked = true;
+		} catch {
+			// Windows without the right to make links: the link cases are skipped below.
+		}
+	});
+
+	it("refuses a working folder outside the project", async () => {
+		for (const cwd of [outsideDir, "/", homedir(), join(project, "..")])
+			await expect(
+				execute({
+					language: "javascript",
+					code: "1",
+					cwd,
+					projectDir: project,
+				}),
+			).rejects.toThrow("outside the project");
+	});
+
+	it("refuses a working folder that leads outside through a link", async ({
+		skip,
+	}) => {
+		if (!linked) skip();
+		await expect(
+			execute({
+				language: "javascript",
+				code: "1",
+				cwd: linkToOutside,
+				projectDir: project,
+			}),
+		).rejects.toThrow("outside the project");
+	});
+
+	it("opens nothing when the project is the home folder or a disk root", async () => {
+		expect(isTooBroad(homedir())).toBe(true);
+		expect(isTooBroad(join(homedir(), ".."))).toBe(true);
+		expect(isTooBroad(process.platform === "win32" ? "C:\\" : "/")).toBe(true);
+		expect(isTooBroad(project)).toBe(false);
+		await expect(
+			execute({
+				language: "javascript",
+				code: "1",
+				cwd: ".",
+				projectDir: homedir(),
+			}),
+		).rejects.toThrow("too broad");
+	});
+
+	it("ctx_execute, ctx_index and the code tools refuse a folder or file outside", async () => {
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		const client = await connect(
+			createMcpServer({
+				stats: new Stats(),
+				store: new Store(":memory:"),
+				dataDir: outsideDir,
+				code: new CodeGraph(":memory:"),
+			}),
+		);
+		const attempts = [
+			call(client, "ctx_execute", {
+				language: "javascript",
+				code: "1",
+				cwd: "/",
+			}),
+			call(client, "ctx_index", { source: "x", path: secretFile }),
+			call(client, "ctx_index", {
+				source: "x",
+				path: join("..", basename(outsideDir), "secret.txt"),
+			}),
+			call(client, "code_search", { query: "x", cwd: homedir() }),
+		];
+		if (linked)
+			attempts.push(
+				call(client, "ctx_index", { source: "x", path: "secret-link.txt" }),
+			);
+		for (const result of await Promise.all(attempts)) {
+			expect(result.text).not.toContain(SECRET);
+			expect(result.text).toMatch(/outside the project/);
+		}
+		expect(
+			(await call(client, "ctx_index", { source: "x", path: "inside.txt" }))
+				.text,
+		).toContain("Indexed");
+		vi.unstubAllEnvs();
+	});
+});

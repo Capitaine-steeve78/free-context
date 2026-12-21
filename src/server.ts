@@ -9,6 +9,7 @@ import {
 	type Memory,
 	type MemoryScope,
 } from "./core/memory.js";
+import { insideProject } from "./core/project.js";
 import {
 	buildProtectConfig,
 	findRule,
@@ -223,7 +224,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					.string()
 					.optional()
 					.describe(
-						"Working directory. Default: an empty temporary directory.",
+						"Working directory, inside the project. Default: an empty temporary directory.",
 					),
 				timeout_seconds: z.number().positive().max(600).default(30),
 				...precomputed(outcomeSchema),
@@ -299,7 +300,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					.string()
 					.optional()
 					.describe(
-						"Working directory for every command. Default: a temporary directory each.",
+						"Working directory for every command, inside the project. Default: a temporary directory each.",
 					),
 				timeout_seconds: z
 					.number()
@@ -428,7 +429,9 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 	const cwd = z
 		.string()
 		.optional()
-		.describe("Project folder. Default: the folder the agent was started in.");
+		.describe(
+			"Folder inside the project. Default: the project (the folder the agent was started in).",
+		);
 	server.registerTool(
 		"code_context",
 		{
@@ -518,7 +521,7 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 			}),
 		},
 		async ({ base, depth, cwd }) => {
-			const root = resolve(cwd ?? process.cwd());
+			const root = insideProject(cwd ?? ".");
 			const report = await code.index(root);
 			return reply(noteOf(report) + (await code.changes(root, base, depth)));
 		},
@@ -529,7 +532,7 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 		folder: string | undefined,
 		answer: (root: string) => string,
 	): Promise<string> {
-		const root = resolve(folder ?? process.cwd());
+		const root = insideProject(folder ?? ".");
 		return noteOf(await code.index(root)) + answer(root);
 	}
 
@@ -574,7 +577,10 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				);
 			let text: string;
 			try {
-				text = content ?? (await readFile(path as string, "utf8"));
+				// Only files of the project: the agent's path, or a link in the project, must not
+				// reach a file the sandbox hides (a key in ~/.ssh…).
+				text =
+					content ?? (await readFile(insideProject(path as string), "utf8"));
 			} catch (error) {
 				return failure(
 					`Read failed: ${error instanceof Error ? error.message : error}`,
