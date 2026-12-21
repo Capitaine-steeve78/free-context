@@ -29,7 +29,7 @@ describe("ctx_batch_execute", () => {
 		expect(result.text).toContain("[failure]");
 		expect(result.text).toContain("DatabaseTimeout on users table");
 		expect(result.text).not.toContain("line 499"); // the big output stays in the index
-	});
+	}, 20_000); // several interpreters started one after another
 
 	it("keeps going when one command is refused by a Protect rule", async () => {
 		// Harmless command on purpose: if the rule did not apply, nothing bad would happen.

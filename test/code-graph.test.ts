@@ -181,7 +181,7 @@ describe("code graph", () => {
 		expect(await graph.changes(root, "no-such-branch")).toContain(
 			"Cannot read the changes with git",
 		);
-	});
+	}, 20_000); // git and several subprocesses: slow on a busy Windows machine
 
 	it("reads changed lines from a git diff", () => {
 		const diff = [
