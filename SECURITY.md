@@ -21,19 +21,32 @@ sees only its temporary folder and the project folder, and has no network, unles
 - Elsewhere, JavaScript and TypeScript only, through Node's permission model (Node 25 or newer
   for the network). Node itself warns that this model does not stop malicious code.
 - Python, shell and PowerShell on Windows: not isolated yet.
-- On a server, `"isolation": "docker"` runs every script in a throwaway container instead.
+- On a server, `"isolation": "docker"` runs every script in a throwaway container instead
+  (no capabilities, read-only system, at most 1,024 processes and 4 GB of memory).
+
+The project is fixed by Free-Context (`CLAUDE_PROJECT_DIR`, or the folder the agent started it
+in), never by the agent: a `cwd` outside it is refused, even through a symbolic link, and a
+project that is a disk root or the home folder is not opened. `ctx_index` and the code tools only
+read inside the project. Inside the sandbox, `.git`, `.claude` and `.free-context` stay read-only,
+because what they hold (git hooks, agent settings, team rules) later runs outside it. With
+bubblewrap and on macOS, a script runs with lower limits (processes, file size, and memory
+except for Node), and every process it started is stopped at the end, even one that left its
+process group. On macOS, it cannot open apps (`open`), send Apple Events or read the clipboard.
 
 `test/escape.test.ts` tries to get out in each isolated language: reading a file outside by its
 path, through `../` and through a symbolic link, writing outside, a child process that reads,
-and a request to a local server. Each attempt is first run without isolation to prove it works,
-then must fail with it. The CI runs it on Linux (bubblewrap) and macOS.
+and a request to a local server; and the cases of the pentest of 2026-12-21: a `cwd` or path
+outside the project, a planted git hook, a process that outlives the run, a nested user
+namespace, opening an app on macOS. Each attempt is first run without isolation to prove it
+works, where it can, then must fail with it. The CI runs it on Linux (bubblewrap) and macOS.
 
 `free-context doctor` shows what applies on your machine. Treat what the agent runs there like
 what it runs in its own shell until doctor shows full isolation.
 
 **Protect rules are a seatbelt, not a lock.** They catch common mistakes (`rm -rf ~`, a forced
 push, reading `.env`) with regular expressions and glob patterns. A determined script can avoid
-them, for example by building the command at run time.
+them, for example by building the command at run time. They only look at shell and PowerShell
+code: a Python or JavaScript script that starts `git push --force` itself is not checked.
 
 **What is designed to resist attacks:**
 

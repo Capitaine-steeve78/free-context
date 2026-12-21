@@ -1,8 +1,16 @@
 // Runs code in a separate subprocess, with a maximum timeout, capped output,
 // a disposable temporary folder and a cleaned environment. isolation.ts then limits what the
 // code can reach (files, network) where the system allows it.
-import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, realpathSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+	accessSync,
+	constants,
+	existsSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+} from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -249,6 +257,9 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				cwd: cwd ?? workDir,
 				timeoutMs,
 				dirs: isTooBroad(projectDir) ? [workDir] : [workDir, projectDir],
+				readOnly: [".git", ".claude", ".free-context"].map((dir) =>
+					join(projectDir, dir),
+				),
 				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
 			},
 			isolationTools(),
@@ -279,6 +290,45 @@ function killTree(pid: number | undefined): void {
 	}
 }
 
+/**
+ * Stops every process still carrying this run's mark (pentest finding 6). bubblewrap already
+ * does it with its own process namespace; this covers macOS, Linux without it, and isolation off.
+ * shortcut: a process that empties its own environment escapes it; Windows needs a Job Object.
+ */
+function killMarked(mark: string): void {
+	const stop = (pid: number) => {
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch {}
+	};
+	try {
+		if (process.platform === "linux") {
+			for (const pid of readdirSync("/proc"))
+				try {
+					if (
+						/^\d+$/.test(pid) &&
+						readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark)
+					)
+						stop(Number(pid));
+				} catch {}
+		} else if (process.platform === "darwin") {
+			// -E adds each process's environment after its command (own processes only).
+			const list = execFileSync(
+				"ps",
+				["-A", "-E", "-ww", "-o", "pid=,command="],
+				{
+					encoding: "utf8",
+					maxBuffer: 64 * 1024 * 1024,
+				},
+			);
+			for (const line of list.split("\n"))
+				if (line.includes(mark)) stop(Number(line.trim().split(" ")[0]));
+		}
+	} catch {
+		// Nothing to stop, or no way to list processes here.
+	}
+}
+
 let tools: IsolationTools | undefined;
 /** What this machine can isolate with, probed at the first run. */
 export function isolationTools(): IsolationTools {
@@ -295,9 +345,11 @@ function run(
 ): Promise<ExecuteResult> {
 	return new Promise((resolve, reject) => {
 		const started = Date.now();
+		// A mark in the environment of every process of this run, to find those that left the group.
+		const mark = `FREE_CONTEXT_RUN=${randomUUID()}`;
 		const child = spawn(command, args, {
 			cwd,
-			env: cleanEnv(),
+			env: { ...cleanEnv(), FREE_CONTEXT_RUN: mark.split("=")[1] },
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 			// Its own process group on Unix, so a timeout can stop the processes it started too.
@@ -311,9 +363,13 @@ function run(
 		child.stdout.on("data", (chunk: Buffer) => stdout.add(chunk));
 		child.stderr.on("data", (chunk: Buffer) => stderr.add(chunk));
 
+		const stopAll = () => {
+			killTree(child.pid);
+			killMarked(mark);
+		};
 		const timer = setTimeout(() => {
 			timedOut = true;
-			killTree(child.pid);
+			stopAll();
 		}, timeoutMs);
 
 		child.on("error", (error) => {
@@ -322,6 +378,9 @@ function run(
 		});
 		child.on("close", (exitCode) => {
 			clearTimeout(timer);
+			// Nothing outlives the run: background processes, and those that left the group (setsid).
+			// Not on Windows: the process is gone, and its number may already belong to another one.
+			if (process.platform !== "win32") stopAll();
 			resolve({
 				exitCode,
 				stdout: stdout.text(),

@@ -12,6 +12,7 @@ import {
 	readSandboxSettings,
 	sandboxFileSchema,
 	seatbeltProfile,
+	withLimits,
 } from "../src/core/isolation.js";
 import {
 	execute,
@@ -44,11 +45,17 @@ describe("isolation choice", () => {
 		expect(result.args.join(" ")).toContain(
 			"--bind /home/me/project /home/me/project",
 		);
-		expect(result.args.slice(-3)).toEqual([
-			"--",
-			"/usr/bin/python3",
-			"script.py",
-		]);
+		// Through a shell that lowers the limits first (processes, file size, memory).
+		const command = result.args.slice(result.args.indexOf("--") + 1);
+		expect(command.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+		expect(command[2]).toMatch(
+			/ulimit -u \d+.*ulimit -f \d+.*ulimit -v \d+.*exec "\$@"/,
+		);
+		expect(command.slice(3)).toEqual(["sh", "/usr/bin/python3", "script.py"]);
+		// Node reserves much more memory than it uses: no memory limit for it.
+		expect(withLimits({ ...input, isNode: true })[2]).not.toContain(
+			"ulimit -v",
+		);
 		expect(result.networkBlocked).toBe(true);
 		const withNet = isolate(
 			{ ...input, settings: open },
@@ -122,6 +129,17 @@ describe("isolation choice", () => {
 			"--rm",
 			"--network",
 			"none",
+			"--pids-limit",
+			"1024",
+			"--memory",
+			"4096m",
+			"--cap-drop",
+			"ALL",
+			"--security-opt",
+			"no-new-privileges",
+			"--read-only",
+			"--tmpfs",
+			"/tmp",
 			"--user",
 			"1000:1000",
 			"--volume",
@@ -338,4 +356,31 @@ describe("interpreter folder", () => {
 			expect(allowRead).not.toContain(`(subpath ${JSON.stringify(homedir())})`);
 		},
 	);
+});
+
+describe("folders kept read-only and macOS launchd", () => {
+	// Pentest findings 4, 8 and 10.
+	const withReadOnly = { ...input, readOnly: ["/home/me/project/.git"] };
+	it("keeps git, agent settings and team rules read-only", () => {
+		expect(bwrapArgs(withReadOnly).join(" ")).toContain(
+			"--bind /home/me/project /home/me/project --ro-bind-try /home/me/project/.git /home/me/project/.git",
+		);
+		expect(seatbeltProfile(withReadOnly, "/home/me")).toContain(
+			'(deny file-write* (subpath "/home/me/project/.git"))',
+		);
+	});
+
+	it("forbids nested user namespaces when bubblewrap can", () => {
+		expect(bwrapArgs({ ...input, disableUserns: true })).toContain(
+			"--disable-userns",
+		);
+		expect(bwrapArgs(input)).not.toContain("--disable-userns");
+	});
+
+	it("does not let macOS open apps, send Apple Events or read the clipboard", () => {
+		const profile = seatbeltProfile(input, "/home/me");
+		expect(profile).toContain('(deny process-exec (literal "/usr/bin/open")');
+		expect(profile).toContain("com.apple.coreservices.appleevents");
+		expect(profile).toContain("com.apple.pasteboard.1");
+	});
 });

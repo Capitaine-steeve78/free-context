@@ -21,12 +21,26 @@ sauf si `sandbox.json` l'autorise :
 - Ailleurs, JavaScript et TypeScript seulement, avec le modèle de permissions de Node (Node 25 ou
   plus récent pour le réseau). Node prévient lui-même que ce modèle n'arrête pas un code malveillant.
 - Python, shell et PowerShell sous Windows : pas encore isolés.
-- Sur un serveur, `"isolation": "docker"` lance plutôt chaque script dans un conteneur jetable.
+- Sur un serveur, `"isolation": "docker"` lance plutôt chaque script dans un conteneur jetable
+  (aucune capacité, système en lecture seule, 1 024 processus et 4 Go de mémoire au plus).
+
+Le projet est fixé par Free-Context (`CLAUDE_PROJECT_DIR`, ou le dossier où l'agent l'a lancé),
+jamais par l'agent : un `cwd` hors du projet est refusé, même par un lien symbolique, et un projet
+qui serait la racine d'un disque ou le dossier personnel n'est pas ouvert. `ctx_index` et les
+outils de code ne lisent que dans le projet. Dans le sandbox, `.git`, `.claude` et `.free-context`
+restent en lecture seule, car ce qu'ils contiennent (hooks git, réglages de l'agent, règles
+d'équipe) s'exécute plus tard en dehors. Avec bubblewrap et sous macOS, un script tourne avec des
+limites plus basses (processus, taille de fichier, et mémoire sauf pour Node), et chaque processus
+qu'il a lancé est arrêté à la fin, même s'il a quitté son groupe de processus. Sous macOS, il ne
+peut pas ouvrir d'application (`open`), envoyer d'Apple Events ni lire le presse-papiers.
 
 `test/escape.test.ts` essaie d'en sortir dans chaque langage isolé : lire un fichier extérieur
 par son chemin, par `../` et par un lien symbolique, écrire dehors, un processus enfant qui lit,
-et une requête vers un serveur local. Chaque tentative est d'abord lancée sans isolation pour
-prouver qu'elle marche, puis doit échouer avec. La CI le lance sous Linux (bubblewrap) et macOS.
+et une requête vers un serveur local ; et les cas du pentest du 21/12/2026 : un `cwd` ou un chemin
+hors du projet, un hook git planté, un processus qui survit à l'exécution, un espace de noms
+utilisateur imbriqué, l'ouverture d'une appli sous macOS. Chaque tentative est d'abord lancée sans
+isolation pour prouver qu'elle marche, quand c'est possible, puis doit échouer avec. La CI le lance
+sous Linux (bubblewrap) et macOS.
 
 `free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
 comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.
@@ -34,7 +48,8 @@ comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une iso
 **Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
 courantes (`rm -rf ~`, un push forcé, la lecture d'un `.env`) avec des expressions régulières et
 des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande à
-l'exécution.
+l'exécution. Elles ne regardent que le code shell et PowerShell : un script Python ou JavaScript
+qui lance lui-même `git push --force` n'est pas vérifié.
 
 **Ce qui est conçu pour résister aux attaques :**
 

@@ -8,7 +8,7 @@
 // "isolation": "docker" in sandbox.json runs every script in a throwaway container instead
 // (for servers: Linux or macOS hosts).
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { z } from "zod";
@@ -60,6 +60,11 @@ export interface IsolationInput {
 	timeoutMs: number;
 	/** Folders the code may read and write: its temporary folder and the project. */
 	dirs: string[];
+	/**
+	 * Inside those, folders kept read-only: what runs later outside the sandbox (git hooks and
+	 * config, agent settings, team rules). Pentest finding 10.
+	 */
+	readOnly?: string[];
 	settings: SandboxSettings;
 }
 
@@ -77,6 +82,8 @@ export interface IsolationTools {
 	platform: NodeJS.Platform;
 	/** Path of a working bwrap, if any. */
 	bwrap?: string;
+	/** bubblewrap 0.8+ can forbid user namespaces inside the sandbox. */
+	bwrapDisableUserns?: boolean;
 	/** Path of macOS's sandbox-exec, if any. */
 	sandboxExec?: string;
 	/** Path of the docker command, if any. */
@@ -107,14 +114,21 @@ export function isolate(
 	if (tools.platform === "linux" && tools.bwrap)
 		return {
 			command: tools.bwrap,
-			args: [...bwrapArgs(input), "--", command, ...args],
+			args: [
+				...bwrapArgs({
+					...input,
+					disableUserns: tools.bwrapDisableUserns === true,
+				}),
+				"--",
+				...withLimits(input),
+			],
 			level: "bubblewrap",
 			networkBlocked: !settings.network,
 		};
 	if (tools.platform === "darwin" && tools.sandboxExec)
 		return {
 			command: tools.sandboxExec,
-			args: ["-p", seatbeltProfile(input), command, ...args],
+			args: ["-p", seatbeltProfile(input), ...withLimits(input)],
 			level: "sandbox-exec",
 			networkBlocked: !settings.network,
 		};
@@ -151,7 +165,7 @@ function dockerCommand(tools: IsolationTools): string {
 export function dockerArgs(
 	input: Pick<
 		IsolationInput,
-		"args" | "dirs" | "settings" | "language" | "cwd" | "timeoutMs"
+		"args" | "dirs" | "readOnly" | "settings" | "language" | "cwd" | "timeoutMs"
 	>,
 	ids = process.getuid
 		? `${process.getuid()}:${process.getgid?.()}`
@@ -165,9 +179,23 @@ export function dockerArgs(
 		"--rm",
 		"--network",
 		input.settings.network ? "bridge" : "none",
+		// Limits and no privileges (pentest finding 7): a fork bomb or a leak stays in the box.
+		"--pids-limit",
+		String(MAX_PROCESSES),
+		"--memory",
+		`${MAX_MEMORY_MB}m`,
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--read-only",
+		"--tmpfs",
+		"/tmp",
 	];
 	if (ids) args.push("--user", ids);
 	for (const dir of input.dirs) args.push("--volume", `${dir}:${dir}`);
+	for (const dir of existing(input.readOnly))
+		args.push("--volume", `${dir}:${dir}:ro`);
 	args.push("--workdir", input.cwd, "--env", "HOME=/tmp", image);
 	const seconds = String(Math.ceil(input.timeoutMs / 1000));
 	return [
@@ -197,7 +225,9 @@ export function nodePermissionArgs(
 
 /** bubblewrap: system folders read-only, `dirs` read-write, nothing else of the user's files. */
 export function bwrapArgs(
-	input: Pick<IsolationInput, "command" | "dirs" | "settings">,
+	input: Pick<IsolationInput, "command" | "dirs" | "settings" | "readOnly"> & {
+		disableUserns?: boolean;
+	},
 ): string[] {
 	const args = ["--die-with-parent", "--new-session", "--unshare-all"];
 	if (input.settings.network) args.push("--share-net");
@@ -222,6 +252,9 @@ export function bwrapArgs(
 	args.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp");
 	// After /tmp, so that a temporary folder inside it is bound on top of the empty tmpfs.
 	for (const dir of input.dirs) args.push("--bind", dir, dir);
+	for (const dir of input.readOnly ?? []) args.push("--ro-bind-try", dir, dir);
+	// No user namespace inside (`unshare -U` gives root in a new one: a large kernel surface).
+	if (input.disableUserns) args.push("--unshare-user", "--disable-userns");
 	return args;
 }
 
@@ -231,7 +264,7 @@ export function bwrapArgs(
  * and the interpreter's folder. File names and sizes stay visible, so paths still resolve.
  */
 export function seatbeltProfile(
-	input: Pick<IsolationInput, "command" | "dirs" | "settings">,
+	input: Pick<IsolationInput, "command" | "dirs" | "settings" | "readOnly">,
 	home = process.env.HOME,
 ): string {
 	// The profile language wants real paths (/tmp is /private/tmp on macOS).
@@ -250,6 +283,17 @@ export function seatbeltProfile(
 		"(deny file-write*)",
 		`(allow file-write* ${dirs} (subpath "/dev"))`,
 	);
+	// Later rules win: these stay read-only inside the project.
+	if (input.readOnly?.length)
+		lines.push(
+			`(deny file-write* ${input.readOnly.map((d) => `(subpath ${quote(d)})`).join(" ")})`,
+		);
+	// Nothing started through launchd runs inside the sandbox: no opening apps or scripts
+	// (`open x.command`), no Apple Events, no clipboard. Pentest finding 4.
+	lines.push(
+		'(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))',
+		'(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.coreservices.appleevents") (global-name "com.apple.pasteboard.1"))',
+	);
 	const userFiles = [
 		"/Users",
 		"/Volumes",
@@ -266,6 +310,36 @@ export function seatbeltProfile(
 		`(allow file-read-data ${dirs}${runtimeAllow})`,
 	);
 	return lines.join("\n");
+}
+
+const MAX_PROCESSES = 1024;
+/** The shell's limit counts every process of the user, desktop included: kept higher. */
+const MAX_USER_PROCESSES = 4096;
+const MAX_MEMORY_MB = 4096;
+/** In 512-byte blocks (the smallest unit a shell uses): 2 GB at most per file written. */
+const MAX_FILE_BLOCKS = 4 * 1024 * 1024;
+
+/**
+ * The command, started by a shell that first lowers its limits: processes, file size, and memory
+ * except for Node, whose engine reserves far more address space than it uses. A limit the system
+ * refuses (macOS has no memory limit) is skipped. Pentest finding 7.
+ * shortcut: the process limit counts all the user's processes, not only these; a cgroup would
+ * count only them, if the user can create one.
+ */
+export function withLimits(
+	input: Pick<IsolationInput, "command" | "args" | "isNode">,
+): string[] {
+	const limits = [
+		`ulimit -u ${MAX_USER_PROCESSES}`,
+		`ulimit -f ${MAX_FILE_BLOCKS}`,
+		...(input.isNode ? [] : [`ulimit -v ${MAX_MEMORY_MB * 1024}`]),
+	];
+	const script = `${limits.map((l) => `${l} 2>/dev/null;`).join(" ")} exec "$@"`;
+	return ["/bin/sh", "-c", script, "sh", input.command, ...input.args];
+}
+
+function existing(dirs: string[] = []): string[] {
+	return dirs.filter((dir) => existsSync(dir));
 }
 
 /**
@@ -331,6 +405,25 @@ export function detectIsolationTools(
 		} catch {
 			// Not usable here: fall back to the next level.
 		}
+		if (tools.bwrap)
+			try {
+				execFileSync(
+					bwrap,
+					[
+						"--unshare-all",
+						"--unshare-user",
+						"--disable-userns",
+						"--ro-bind",
+						"/",
+						"/",
+						"true",
+					],
+					{ stdio: "ignore", timeout: 5000 },
+				);
+				tools.bwrapDisableUserns = true;
+			} catch {
+				// Older bubblewrap: nested user namespaces stay possible.
+			}
 	}
 	return tools;
 }

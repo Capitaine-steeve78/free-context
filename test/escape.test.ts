@@ -4,6 +4,7 @@
 // JavaScript also on Windows through Node's permission model, where it applies.
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	rmSync,
 	symlinkSync,
@@ -255,4 +256,69 @@ describe("the project is fixed by the server, not by the agent", () => {
 		).toContain("Indexed");
 		vi.unstubAllEnvs();
 	});
+});
+
+// Pentest of 2026-12-21, findings 4, 7, 8 and 10: where the system isolates.
+describe.skipIf(!osIsolated)(
+	"what runs later, limits, and the system's own services",
+	() => {
+		it("keeps .git read-only: a planted hook would run outside the sandbox", async () => {
+			mkdirSync(join(project, ".git", "hooks"), { recursive: true });
+			const hook = join(project, ".git", "hooks", "pre-commit");
+			const plant = `echo 'echo pwned' > .git/hooks/pre-commit`;
+			await run("shell", plant, "off");
+			expect(existsSync(hook)).toBe(true); // control
+			rmSync(hook);
+			await run("shell", plant);
+			expect(existsSync(hook)).toBe(false);
+		}, 30_000);
+
+		it("lowers the process and file size limits", async () => {
+			const result = await run("shell", "ulimit -u; ulimit -f");
+			const [processes, blocks] = result.stdout.trim().split("\n").map(Number);
+			expect(processes).toBeLessThanOrEqual(4096);
+			expect(blocks).toBeLessThanOrEqual(4 * 1024 * 1024);
+		}, 30_000);
+
+		it.skipIf(!tools.bwrapDisableUserns)(
+			"forbids a user namespace inside (Linux)",
+			async () => {
+				const result = await run("shell", "unshare -Ur true && echo pong");
+				expect(result.stdout).not.toContain("pong");
+			},
+			30_000,
+		);
+
+		it.skipIf(!tools.sandboxExec)(
+			"cannot open apps or send Apple Events (macOS)",
+			async () => {
+				const script = await run("shell", `osascript -e 'return "pong"'`);
+				expect(script.stdout).not.toContain("pong");
+				writeFileSync(
+					join(project, "x.command"),
+					"#!/bin/sh\necho pong > /tmp/fc-open-escape\n",
+				);
+				const opened = await run(
+					"shell",
+					"chmod +x x.command && open x.command && echo opened",
+				);
+				expect(opened.stdout).not.toContain("opened");
+			},
+			30_000,
+		);
+	},
+);
+
+// Pentest finding 6: a process that leaves the group (setsid) must not outlive the run.
+describe.skipIf(process.platform === "win32")("nothing outlives a run", () => {
+	it("stops a process that left the group, even without isolation", async () => {
+		const marker = join(project, "survivor.txt");
+		// perl: setsid has no command of its own on macOS.
+		const code = `perl -MPOSIX -e 'fork and exit; POSIX::setsid(); close STDOUT; close STDERR; sleep 2; open(my $f, ">", "${marker}"); print $f "alive"' &`;
+		for (const isolation of ["off", "auto"] as const) {
+			await run("shell", code, isolation);
+			await new Promise((done) => setTimeout(done, 3500));
+			expect(existsSync(marker), isolation).toBe(false);
+		}
+	}, 30_000);
 });
