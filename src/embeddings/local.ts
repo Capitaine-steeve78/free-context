@@ -52,8 +52,8 @@ export const LOCAL_MODELS: Record<string, LocalModel> = {
 	},
 };
 export const DEFAULT_LOCAL_MODEL = "multilingual-e5-small";
-/** The model was trained on short passages: longer ones are cut (chunks are short anyway). */
-const MAX_TOKENS = 256;
+/** The longest text both models read (their limit); a longer passage is cut. */
+const MAX_TOKENS = 512;
 
 /** Downloads the model files once, into `dir`, checking each one. */
 async function modelFiles(
@@ -126,7 +126,8 @@ export function localEmbedder(
 		};
 	};
 	return {
-		model: name,
+		// Stored with each vector: changing what the model reads must recompute the old ones.
+		model: `${name}:${MAX_TOKENS}`,
 		async embed(texts, kind = "passage") {
 			if (texts.length === 0) return [];
 			ready ??= load().catch((error) => {

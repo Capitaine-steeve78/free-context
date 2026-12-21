@@ -149,10 +149,10 @@ describe("Ollama embedder", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-emb-"));
 		// No terminal here: nothing asked, nothing saved, the default applies.
 		await chooseEmbeddings(dir, undefined, true);
-		expect(embedderFromEnv({}, dir)?.model).toBe("multilingual-e5-small");
+		expect(embedderFromEnv({}, dir)?.model).toBe("multilingual-e5-small:512");
 		await chooseEmbeddings(dir, "light");
 		await chooseEmbeddings(dir, undefined, true);
-		expect(embedderFromEnv({}, dir)?.model).toBe("all-MiniLM-L6-v2");
+		expect(embedderFromEnv({}, dir)?.model).toBe("all-MiniLM-L6-v2:512");
 		await chooseEmbeddings(dir, "off");
 		expect(embedderFromEnv({}, dir)).toBeUndefined();
 	});
@@ -160,13 +160,13 @@ describe("Ollama embedder", () => {
 	it("uses the built-in model by default, Ollama or nothing when asked", () => {
 		expect(
 			embedderFromEnv({}, mkdtempSync(join(tmpdir(), "fc-emb-")))?.model,
-		).toBe("multilingual-e5-small");
+		).toBe("multilingual-e5-small:512");
 		expect(
 			embedderFromEnv(
 				{ FREE_CONTEXT_EMBEDDING_MODEL: "all-MiniLM-L6-v2" },
 				mkdtempSync(join(tmpdir(), "fc-emb-")),
 			)?.model,
-		).toBe("all-MiniLM-L6-v2");
+		).toBe("all-MiniLM-L6-v2:512");
 		// No data folder: nowhere to keep the model.
 		expect(embedderFromEnv({})).toBeUndefined();
 		expect(embedderFromEnv({ FREE_CONTEXT_EMBEDDINGS: "off" })).toBeUndefined();
