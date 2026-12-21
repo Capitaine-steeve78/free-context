@@ -23,3 +23,4 @@ partir du node qui le lance, et chaque binaire est essayé sur son propre systè
 Le numéro de version suit tout seul le tag de la release : publier une release avec le tag
 `v0.6.0` écrit 0.6.0 dans le projet avant de construire les binaires (`scripts/set-version.mjs`),
 puis pousse ce changement sur `main`. Plus besoin de le changer à la main avant une release.
+Ses notes partent de `.github/RELEASE_TEMPLATE.md`, à copier dans la release.
