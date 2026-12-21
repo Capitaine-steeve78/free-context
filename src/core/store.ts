@@ -140,10 +140,10 @@ export class Store {
 		const rankings: number[][] = [];
 		if (terms.length > 0)
 			rankings.push(this.#rankedIds("chunks_words", wordsQuery, candidates));
-		if (semantic)
-			rankings.push(
-				this.#semanticIds(semantic.model, semantic.vector, candidates),
-			);
+		const byMeaning = semantic
+			? this.#semanticIds(semantic.model, semantic.vector, candidates)
+			: [];
+		if (semantic) rankings.push(byMeaning);
 		if (longTerms.length > 0) {
 			rankings.push(
 				this.#rankedIds(
@@ -163,6 +163,11 @@ export class Store {
 		const best = [...scores.entries()]
 			.sort((a, b) => b[1] - a[1])
 			.slice(0, limit);
+		// The best match by meaning always gets a place: text in another language than the query
+		// matches no word, so the two full-text rankings would otherwise push it out.
+		const [closest] = byMeaning;
+		if (closest !== undefined && !best.some(([id]) => id === closest))
+			best.splice(limit - 1, 1, [closest, 0]);
 
 		const getChunk = this.#db.prepare(
 			"SELECT s.label AS source, c.title, c.body FROM chunks c JOIN sources s ON s.id = c.source_id WHERE c.id = ?",

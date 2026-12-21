@@ -52,6 +52,22 @@ describe("semantic search in the store", () => {
 		expect(results[0]?.title).toBe("Garage");
 	});
 
+	it("keeps the best match by meaning even when many passages share the query's words", async () => {
+		const store = new Store(":memory:");
+		// Many passages with the query's words but another meaning, and one with the meaning only.
+		for (let i = 0; i < 10; i++)
+			store.index(`log-${i}`, `# Log ${i}\nwhy did the build fail, why ${i}`);
+		store.index("garage", "# Garage\nThe automobile needs fuel every week.");
+		const embedder = fakeEmbedder();
+		await store.embedPending(embedder);
+		const [vector] = await embedder.embed(["why is my car slow"]);
+		const results = store.search("why is my car slow", 3, {
+			model: "fake",
+			vector: vector as Float32Array,
+		});
+		expect(results.map((r) => r.source)).toContain("garage");
+	});
+
 	it("only embeds new chunks, and everything again after a model change", async () => {
 		const store = new Store(":memory:");
 		store.index("doc", DOC);
