@@ -82,8 +82,9 @@ entièrement sous Linux (bubblewrap) et macOS, pour JavaScript et TypeScript sou
 
 Free-Context s'inspire de [context-mode](https://github.com/mksglu/context-mode) (garder les
 sorties d'outils hors du contexte) et de [GitNexus](https://github.com/abhigyanpatwari/GitNexus)
-(un graphe de code pour les agents). C'est une réécriture clean-room : aucun code, texte ou test
-n'a été repris de ces projets. Les règles sont dans [CLEAN-ROOM.md](CLEAN-ROOM.md).
+(un graphe de code pour les agents) ; l'idée d'explorer un site entier vient de
+[Firecrawl](https://github.com/firecrawl/firecrawl). C'est une réécriture clean-room : aucun code,
+texte ou test n'a été repris de ces projets. Les règles sont dans [CLEAN-ROOM.md](CLEAN-ROOM.md).
 
 ## Contribuer
 

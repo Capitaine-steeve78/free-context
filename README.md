@@ -76,8 +76,8 @@ Linux (bubblewrap) and macOS, for JavaScript and TypeScript on Windows. See [SEC
 
 Free-Context is inspired by [context-mode](https://github.com/mksglu/context-mode) (keeping tool
 outputs out of the context) and [GitNexus](https://github.com/abhigyanpatwari/GitNexus) (a code
-graph for agents). It is a clean-room rewrite: no code, text or test was taken from either
-project. The rules are in [CLEAN-ROOM.md](CLEAN-ROOM.md).
+graph for agents); the site crawl idea comes from [Firecrawl](https://github.com/firecrawl/firecrawl).
+It is a clean-room rewrite: no code, text or test was taken from any of these projects. The rules are in [CLEAN-ROOM.md](CLEAN-ROOM.md).
 
 ## Contributing
 

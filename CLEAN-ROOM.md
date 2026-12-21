@@ -25,7 +25,8 @@ human or AI.
 - Reading the public documentation of agents (Claude Code, OpenCode, Codex CLI, OpenClaw...),
   of model APIs, of SQLite, and of the MCP protocol.
 - Studying the general concept of code graphs (call graphs, static analysis) and the public
-  README-level description of other tools such as GitNexus (PolyForm Noncommercial) to understand
+  README-level description of other tools such as GitNexus (PolyForm Noncommercial) and
+  Firecrawl (AGPL-3.0) to understand
   what a feature does; never their code, texts, names or tests.
 - Using open source libraries under a compatible license (MIT, BSD, ISC, Apache-2.0).
 

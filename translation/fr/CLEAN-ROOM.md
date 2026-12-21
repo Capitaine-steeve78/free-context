@@ -24,7 +24,8 @@ contributeur, humain ou IA.
 - Lire les documentations publiques des agents (Claude Code, OpenCode, Codex CLI, OpenClaw…),
   des API de modèles, de SQLite et du protocole MCP.
 - Étudier le concept général de graphe de code (graphes d'appels, analyse statique) et la
-  description publique de niveau README d'autres outils comme GitNexus (PolyForm Noncommercial)
+  description publique de niveau README d'autres outils comme GitNexus (PolyForm Noncommercial) et
+  Firecrawl (AGPL-3.0)
   pour comprendre ce que fait une fonctionnalité ; jamais leur code, textes, noms ou tests.
 - Utiliser des bibliothèques open source sous licence compatible (MIT, BSD, ISC, Apache-2.0).
 
