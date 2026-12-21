@@ -56,21 +56,41 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 	input[type="checkbox"] { accent-color: var(--accent); }
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
-	.fields { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
-	.field { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-	.field > span { min-width: 15rem; color: var(--dim); }
-	.field-help { margin: -.2rem 0 .2rem 16rem; font-size: .78rem; }
-	.list { display: grid; gap: .5rem; flex: 1; }
+
+	/* Settings: one panel per file, a label column with its help, then the input. */
+	.panel { border: 1px solid var(--line); padding: 1.4rem 1.6rem 1.2rem; margin: 1.6rem 0; }
+	.panel h3 { font-size: 1rem; font-weight: 600; color: var(--bright); margin: 0 0 .3rem; }
+	.panel h3::before { content: "> "; color: var(--accent); }
+	.panel .about { color: var(--dim); margin: 0 0 1.4rem; max-width: 72ch; }
+	.fields { display: grid; gap: 1.2rem; }
+	.field { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; gap: .5rem 2rem; align-items: start; }
+	.field-label { color: var(--text); padding-top: .3rem; }
+	.field-label small { display: block; color: var(--dim); font-size: .78rem; line-height: 1.5; margin-top: .25rem; }
+	.field > :last-child { justify-self: start; max-width: 100%; }
+	.field input[type="checkbox"] { margin-top: .55rem; width: 1rem; height: 1rem; }
+	.field .fields { border-left: 2px solid var(--line); padding-left: 1.2rem; }
+	.list { display: grid; gap: .8rem; }
 	.list > button { justify-self: start; }
-	.item { display: flex; gap: .8rem; align-items: flex-start; border-left: 2px solid var(--line); padding-left: .8rem; }
-	.item > .fields { margin: 0; flex: 1; }
-	.item.record > .fields { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
-	.item.record .field > span { min-width: 0; }
-	.item.record .field-help { display: none; }
-	.item.record input[type="number"] { width: 5rem; }
-	.config .error { color: var(--error); }
+	.item { display: flex; gap: 1rem; align-items: flex-start; border: 1px solid var(--line); padding: 1rem; }
+	.item > .fields { flex: 1; border-left: 0; padding-left: 0; }
+	.item .field { grid-template-columns: minmax(10rem, 14rem) 1fr; }
+	/* A name -> value table (prices, images): one line per entry, the column names once on top. */
+	.record-table { display: grid; gap: .4rem; }
+	.record-row { display: grid; grid-template-columns: 16rem 1fr auto; gap: 1rem; align-items: center; }
+	.record-row > .fields { display: grid; gap: .8rem; }
+	.record-row .field { display: block; }
+	.record-row .field-label { display: none; }
+	.record-row input[type="number"] { width: 6.5rem; box-sizing: border-box; }
+	.record-head { color: var(--dim); font-size: .8rem; align-items: end; }
+	.record-head > .fields span { width: 6.5rem; }
+	.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px dashed var(--line); }
+	.actions .hint { font-size: .8rem; }
+	button.primary { color: var(--accent); border-color: var(--accent); }
+	button.primary:hover { color: #000; background: var(--accent); }
+	.panel .error { color: var(--error); }
+	@media (max-width: 720px) { .field, .item .field { grid-template-columns: 1fr; } }
 	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .82rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
-	details { margin: .8rem 0; color: var(--dim); }
+	details { margin: 1rem 0 0; color: var(--dim); }
 	summary { cursor: pointer; }
 	pre { font: inherit; font-size: .8rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
 
@@ -84,84 +104,101 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <h1>Free-Context Insight</h1>
-<p class="subtitle">Local activity. Nothing leaves this machine. <span id="data-dir"></span></p>
+<p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
 <nav>
-	<button data-tab="activity" class="active">Activity</button>
-	<button data-tab="team">Team</button>
-	<button data-tab="memory">Memory</button>
-	<button data-tab="code">Code</button>
-	<button data-tab="skills">Skills</button>
-	<button data-tab="settings">Settings</button>
+	<button data-tab="activity" class="active" data-i18n>Activity</button>
+	<button data-tab="team" data-i18n>Team</button>
+	<button data-tab="memory" data-i18n>Memory</button>
+	<button data-tab="code" data-i18n>Code</button>
+	<button data-tab="skills" data-i18n>Skills</button>
+	<button data-tab="settings" data-i18n>Settings</button>
 </nav>
 <div class="status" id="status" role="status"></div>
 
 <section id="tab-activity">
 	<div class="cards" id="cards"></div>
-	<h2>Context saved per day</h2><div id="days"></div>
-	<h2>By tool</h2><div id="tools"></div>
-	<h2>Gateway: requests per day and model</h2><div id="gateway"></div>
-	<h2>Indexed sources</h2><div id="sources"></div>
-	<h2>Recent sessions</h2><div id="sessions"></div>
+	<h2 data-i18n>Context saved per day</h2><div id="days"></div>
+	<h2 data-i18n>By tool</h2><div id="tools"></div>
+	<h2 data-i18n>Gateway: requests per day and model</h2><div id="gateway"></div>
+	<h2 data-i18n>Indexed sources</h2><div id="sources"></div>
+	<h2 data-i18n>Recent sessions</h2><div id="sessions"></div>
 </section>
 
 <section id="tab-team" hidden>
-	<h2>Gateway accounts</h2>
-	<p class="hint">Each developer sends their token in the <code>x-free-context-token</code> header. Accounts are only checked when <code>"auth": "required"</code> in the gateway settings.</p>
+	<h2 data-i18n>Gateway accounts</h2>
+	<p class="hint" data-i18n>Each developer sends their token in the <code>x-free-context-token</code> header. Accounts are only checked when <code>"auth": "required"</code> in the gateway settings.</p>
 	<form id="add-member">
-		<label>Name <input name="name" required pattern="[\\w.\\-]{1,64}"></label>
+		<label><span data-i18n>Name</span> <input name="name" required pattern="[\\w.\\-]{1,64}"></label>
 		<label><input type="checkbox" name="admin"> admin</label>
-		<button>Add</button>
+		<button data-i18n>Add</button>
 	</form>
 	<div id="new-token"></div>
 	<div id="members"></div>
 </section>
 
 <section id="tab-memory" hidden>
-	<h2>Personal notes</h2>
-	<p class="hint">Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
+	<h2 data-i18n>Personal notes</h2>
+	<p class="hint" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
 	<div id="notes"></div>
 </section>
 
 <section id="tab-code" hidden>
-	<h2>Indexed projects</h2>
-	<p class="hint">Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.</p>
+	<h2 data-i18n>Indexed projects</h2>
+	<p class="hint" data-i18n>Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.</p>
 	<div id="code-projects"></div>
-	<h2>Find a symbol</h2>
+	<h2 data-i18n>Find a symbol</h2>
 	<form id="code-search">
-		<label>Project <select name="root" aria-label="Project"></select></label>
-		<label>Words <input name="q" required placeholder="protect refusal"></label>
-		<button>Search</button>
+		<label><span data-i18n>Project</span> <select name="root" aria-label="Project"></select></label>
+		<label><span data-i18n>Words</span> <input name="q" required placeholder="protect refusal"></label>
+		<button data-i18n>Search</button>
 	</form>
 	<div id="code-results"></div>
 </section>
 
 <section id="tab-skills" hidden>
-	<h2>Team skills</h2>
-	<p class="hint">Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
+	<h2 data-i18n>Team skills</h2>
+	<p class="hint" data-i18n>Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
 	<div id="skills"></div>
-	<h2 id="skill-title">New skill</h2>
+	<h2 id="skill-title" data-i18n>New skill</h2>
 	<form id="skill-form">
-		<label>Name <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
+		<label><span data-i18n>Name</span> <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
 		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
-		<button>Save</button>
+		<button data-i18n>Save</button>
 	</form>
 </section>
 
 <section id="tab-settings" hidden>
-	<h2>Version</h2>
-	<p id="version" class="hint"></p>
-	<button data-update="check">Check for updates</button> <button data-update="install">Update now</button>
-	<p class="hint">Each file is checked before it is saved: an invalid file is refused and nothing changes.</p>
+	<p class="hint" data-i18n>Each section is saved on its own, after a check: a wrong value is refused and nothing changes.</p>
 	<div id="configs"></div>
 </section>
 <script>
-const kb = (bytes) => (bytes / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " KB";
-const date = (ms) => ms ? new Date(ms).toLocaleString() : "never";
+// Strings of each language but English, by their English text (src/dashboard/i18n/).
+const STRINGS = {{STRINGS}};
+const LANGUAGES = { en: "English", fr: "Français" };
+const browserLanguage = (navigator.language || "en").slice(0, 2);
+let language = localStorage.getItem("free-context-language") ?? (browserLanguage in LANGUAGES ? browserLanguage : "en");
+if (!(language in LANGUAGES)) language = "en";
+
+/** The text in the chosen language (English is the base and the fallback); {name} is filled from values. */
+const t = (text, values = {}) =>
+	(STRINGS[language]?.[text] ?? text).replace(/\\{(\\w+)\\}/g, (all, key) => values[key] ?? all);
+
+/** Translates the page's fixed texts, marked data-i18n; their English text is kept as the key. */
+function translatePage() {
+	document.documentElement.lang = language;
+	for (const node of document.querySelectorAll("[data-i18n]")) {
+		node.dataset.i18nKey ??= node.innerHTML.trim();
+		node.innerHTML = t(node.dataset.i18nKey);
+	}
+}
+
+const kb = (bytes) => (bytes / 1000).toLocaleString(language, { maximumFractionDigits: 1 }) + " KB";
+const date = (ms) => ms ? new Date(ms).toLocaleString(language) : t("never");
 const escape = (text) => String(text ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function table(id, rows, columns) {
 	const target = document.getElementById(id);
-	if (rows.length === 0) { target.innerHTML = '<p class="empty">No data yet.</p>'; return; }
+	if (rows.length === 0) { target.innerHTML = '<p class="empty">' + t("No data yet.") + "</p>"; return; }
 	const head = columns.map((c) => '<th class="' + (c.num ? "num" : "") + '">' + c.title + "</th>").join("");
 	const body = rows.map((row) => "<tr>" + columns.map((c) =>
 		'<td class="' + (c.num ? "num" : "") + '">' + (c.html ? c.html(row) : escape(c.value(row))) + "</td>").join("") + "</tr>").join("");
@@ -183,7 +220,7 @@ async function api(path, method = "GET", body) {
 	if (body !== undefined) headers["content-type"] = "application/json";
 	const response = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	const data = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(data.error ?? "Error " + response.status);
+	if (!response.ok) throw new Error(data.error ?? t("Error {status}", { status: response.status }));
 	return data;
 }
 
@@ -203,116 +240,164 @@ const button = (label, attrs) => "<button " + attrs + ">" + escape(label) + "</b
 
 async function loadActivity() {
 	const data = await api("api/overview");
-	if (data.errors.length) status("Could not read: " + data.errors.join("; "), false);
-	document.getElementById("data-dir").textContent = "Data: " + data.dataDir;
+	if (data.errors.length) status(t("Could not read: {files}", { files: data.errors.join("; ") }), false);
+	document.getElementById("data-dir").textContent = t("Data: {folder}", { folder: data.dataDir });
 
-	const raw = data.savingsByTool.reduce((sum, t) => sum + t.rawBytes, 0);
-	const returned = data.savingsByTool.reduce((sum, t) => sum + t.returnedBytes, 0);
+	const raw = data.savingsByTool.reduce((sum, r) => sum + r.rawBytes, 0);
+	const returned = data.savingsByTool.reduce((sum, r) => sum + r.returnedBytes, 0);
 	const cost = data.gatewayByDay.reduce((sum, d) => sum + (d.costUsd ?? 0), 0);
 	document.getElementById("cards").innerHTML =
-		card(kb(raw - returned), "kept out of context") +
-		card(raw ? Math.round((1 - returned / raw) * 100) + " %" : "–", "saved") +
-		card(Math.round((raw - returned) / 4).toLocaleString(), "tokens saved (estimate)") +
+		card(kb(raw - returned), t("kept out of context")) +
+		card(raw ? Math.round((1 - returned / raw) * 100) + " %" : "–", t("saved")) +
+		card(Math.round((raw - returned) / 4).toLocaleString(language), t("tokens saved (estimate)")) +
 		(data.priceReference
 			? card("$" + (((raw - returned) / 4) * data.priceReference.inputPerMillion / 1e6).toFixed(2),
-				"saved at " + data.priceReference.model + "'s input price (estimate)")
-			: card("–", "$ saved: add prices.json in Settings")) +
-		card("$" + cost.toFixed(2), "spent through the gateway (estimate)");
+				t("saved at {model}'s input price (estimate)", { model: data.priceReference.model }))
+			: card("–", t("$ saved: add model prices in Settings"))) +
+		card("$" + cost.toFixed(2), t("spent through the gateway (estimate)"));
 
 	const maxSaved = Math.max(1, ...data.savingsByDay.map((d) => d.rawBytes - d.returnedBytes));
 	table("days", data.savingsByDay, [
-		{ title: "Day", value: (r) => r.day },
-		{ title: "Calls", num: true, value: (r) => r.calls },
-		{ title: "Saved", num: true, value: (r) => kb(r.rawBytes - r.returnedBytes) },
+		{ title: t("Day"), value: (r) => r.day },
+		{ title: t("Calls"), num: true, value: (r) => r.calls },
+		{ title: t("Saved"), num: true, value: (r) => kb(r.rawBytes - r.returnedBytes) },
 		{ title: "", html: (r) => '<div class="bar" style="width:' + Math.round(100 * (r.rawBytes - r.returnedBytes) / maxSaved) + '%"></div>' },
 	]);
 	table("tools", data.savingsByTool, [
-		{ title: "Tool", value: (r) => r.tool },
-		{ title: "Calls", num: true, value: (r) => r.calls },
-		{ title: "Produced", num: true, value: (r) => kb(r.rawBytes) },
-		{ title: "Returned", num: true, value: (r) => kb(r.returnedBytes) },
+		{ title: t("Tool"), value: (r) => r.tool },
+		{ title: t("Calls"), num: true, value: (r) => r.calls },
+		{ title: t("Produced"), num: true, value: (r) => kb(r.rawBytes) },
+		{ title: t("Returned"), num: true, value: (r) => kb(r.returnedBytes) },
 	]);
 	table("gateway", data.gatewayByDay, [
-		{ title: "Day", value: (r) => r.day },
-		{ title: "Model", value: (r) => r.model ?? "?" },
-		{ title: "Requests", num: true, value: (r) => r.requests },
-		{ title: "Input tokens", num: true, value: (r) => r.inputTokens.toLocaleString() },
-		{ title: "Output tokens", num: true, value: (r) => r.outputTokens.toLocaleString() },
-		{ title: "Cost", num: true, value: (r) => r.costUsd == null ? "no price" : "$" + r.costUsd.toFixed(3) },
+		{ title: t("Day"), value: (r) => r.day },
+		{ title: t("Model"), value: (r) => r.model ?? "?" },
+		{ title: t("Requests"), num: true, value: (r) => r.requests },
+		{ title: t("Input tokens"), num: true, value: (r) => r.inputTokens.toLocaleString(language) },
+		{ title: t("Output tokens"), num: true, value: (r) => r.outputTokens.toLocaleString(language) },
+		{ title: t("Cost"), num: true, value: (r) => r.costUsd == null ? t("no price") : "$" + r.costUsd.toFixed(3) },
 	]);
 	table("sources", data.indexedSources, [
-		{ title: "Source", value: (r) => r.label },
-		{ title: "Chunks", num: true, value: (r) => r.chunks },
-		{ title: "Indexed", value: (r) => date(r.indexedAt) },
-		{ title: "Expires", value: (r) => r.expiresAt ? date(r.expiresAt) : "never" },
-		{ title: "", html: (r) => button("Delete", 'class="danger" data-delete-source="' + escape(r.label) + '"') },
+		{ title: t("Source"), value: (r) => r.label },
+		{ title: t("Chunks"), num: true, value: (r) => r.chunks },
+		{ title: t("Indexed"), value: (r) => date(r.indexedAt) },
+		{ title: t("Expires"), value: (r) => r.expiresAt ? date(r.expiresAt) : t("never") },
+		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-source="' + escape(r.label) + '"') },
 	]);
 	table("sessions", data.recentSessions, [
-		{ title: "Session", value: (r) => r.sessionId },
-		{ title: "Events", num: true, value: (r) => r.events },
-		{ title: "Last activity", value: (r) => date(r.lastAt) },
+		{ title: t("Session"), value: (r) => r.sessionId },
+		{ title: t("Events"), num: true, value: (r) => r.events },
+		{ title: t("Last activity"), value: (r) => date(r.lastAt) },
 	]);
 }
 
 async function loadTeam() {
 	table("members", await api("api/team"), [
-		{ title: "Name", value: (r) => r.name },
-		{ title: "Role", value: (r) => r.role },
-		{ title: "Created", value: (r) => date(r.createdAt) },
-		{ title: "", html: (r) => button("Remove", 'class="danger" data-remove-member="' + escape(r.name) + '"') },
+		{ title: t("Name"), value: (r) => r.name },
+		{ title: t("Role"), value: (r) => r.role },
+		{ title: t("Created"), value: (r) => date(r.createdAt) },
+		{ title: "", html: (r) => button(t("Remove"), 'class="danger" data-remove-member="' + escape(r.name) + '"') },
 	]);
 }
 
 async function loadMemory() {
 	table("notes", await api("api/memory"), [
-		{ title: "Note", value: (r) => r.text },
-		{ title: "Project", value: (r) => r.project },
-		{ title: "Saved", value: (r) => date(Date.parse(r.createdAt)) },
-		{ title: "", html: (r) => button("Delete", 'class="danger" data-delete-note="' + escape(r.id) + '"') },
+		{ title: t("Note"), value: (r) => r.text },
+		{ title: t("Project"), value: (r) => r.project },
+		{ title: t("Saved"), value: (r) => date(Date.parse(r.createdAt)) },
+		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-note="' + escape(r.id) + '"') },
 	]);
 }
 
+/** The settings files, in the order shown: title, and one sentence on what they are for. */
 const CONFIGS = {
-	embeddings: "Semantic search",
-	update: "Updates",
-	sandbox: "Sandbox of ctx_execute",
-	prices: "Model prices (dollars per million tokens)",
-	protect: "Protect rules (personal)",
-	gateway: "Gateway",
-	remote: "Remote access (Claude.ai and mobile connectors)",
-	web: "Web pages (team server)",
+	update: ["Updates", "How Free-Context keeps itself up to date."],
+	embeddings: ["Search by meaning", "Lets a search find text that says the same thing with other words, or in another language."],
+	sandbox: ["Sandbox", "What the code the agent runs with ctx_execute may reach on this machine."],
+	protect: ["Protect rules", "Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top."],
+	prices: ["Model prices", 'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.'],
+	gateway: ["Gateway", "The proxy between your agents and the model's API: accounts, limits, and shorter tool results."],
+	remote: ["Remote access", "Whether Claude.ai and the mobile apps may use this server, through a connector."],
+	web: ["Web pages (team server)", "How the team server reads the web pages the agent asks for."],
 };
 
-/** One line of help under some fields; the others are clear from their name. */
+/** Plain names of the fields; the others are named from their key. */
+const LABELS = {
+	"update.channel": "Channel",
+	"update.auto": "Update automatically",
+	"embeddings.provider": "Engine",
+	"embeddings.url": "Ollama address",
+	"embeddings.model": "Model",
+	"sandbox.network": "Network access",
+	"sandbox.isolation": "Isolation",
+	"sandbox.images": "Docker images",
+	"protect.mode": "Mode",
+	"protect.rules": "Rules",
+	"protect.rules.id": "Rule name",
+	"protect.rules.kind": "Applies to",
+	"protect.rules.command": "Command matches",
+	"protect.rules.path": "File matches",
+	"protect.rules.outsideProject": "Only outside the project",
+	"protect.rules.action": "Action",
+	"protect.rules.message": "Message for the agent",
+	"prices.value.input": "Input",
+	"prices.value.output": "Output",
+	"prices.value.cacheRead": "Cache read",
+	"prices.value.cacheWrite": "Cache write",
+	"gateway.auth": "Accounts",
+	"gateway.quota": "Monthly quota",
+	"gateway.quota.monthlyRequests": "Requests per month",
+	"gateway.quota.mode": "When reached",
+	"gateway.quota.overage": "Extra requests allowed",
+	"gateway.requestsPerMinute": "Requests per minute",
+	"gateway.compressToolResultsOver": "Shorten tool results over",
+	"gateway.retentionDays": "Keep the activity for (days)",
+	"remote.enabled": "Allow remote access",
+	"web.render": "Read pages",
+};
+
+/** Help under a field's name, in plain words. */
 const HELP = {
-	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: full-text search only.",
-	"embeddings.model": "Empty: the default model of the provider.",
-	"update.channel": "stable: releases. prerelease: the newest release of all. main: run the install script to update.",
-	"update.auto": "Check once a day, when the MCP server starts, and install a newer version.",
-	"sandbox.network": "Let the code run by ctx_execute reach the network.",
-	"sandbox.isolation": "auto: the best available on this system. off: a plain process with your rights. docker: a container.",
-	"sandbox.images": "Only with docker: a language (python, shell...) and the image to use for it.",
-	"protect.mode": "audit: only record what would be blocked, to try rules out.",
-	"protect.rules.kind": "Empty: every kind of action.",
-	"protect.rules.command": "Regular expression tested against the shell command.",
-	"protect.rules.path": "Glob pattern tested against the file path, e.g. **/.env",
-	"protect.rules.outsideProject": "Only files outside the project folder.",
-	"gateway.auth": "required: each request needs a developer token (Team tab).",
-	"gateway.quota": "Leave the limit empty for no quota.",
-	"gateway.quota.mode": "soft: warn only. hard: refuse beyond the limit plus the overage.",
-	"gateway.compressToolResultsOver": "Bytes. Larger tool results are shortened before the model sees them. Empty: off.",
-	"remote.enabled": "Let Claude.ai and the mobile apps reach this server.",
-	"web.render": "browser: open HTML pages in the server's Chrome or Edge, so pages built by JavaScript are indexed too. Slower.",
+	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
+	"update.auto": "Once a day, when the MCP server starts, a newer version is installed.",
+	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
+	"embeddings.url": "Only for ollama.",
+	"embeddings.model": "Empty: the engine's default model.",
+	"sandbox.network": "Let that code use the internet and local servers.",
+	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
+	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
+	"protect.mode": "enforce: rules apply. audit: nothing is blocked, what would have been is only recorded, to try rules out.",
+	"protect.rules.id": "Shown when the rule blocks something.",
+	"protect.rules.kind": "shell: commands. read_file, write_file: files. Empty: all of them.",
+	"protect.rules.command": "A regular expression, e.g. git push .*--force",
+	"protect.rules.path": "A glob pattern, e.g. **/.env",
+	"protect.rules.outsideProject": "The rule only counts for files outside the project.",
+	"protect.rules.action": "deny: block. ask: the agent asks you first. allow: let it through, even if a weaker rule would block.",
+	"gateway.auth": "required: each request needs a developer token (Team tab). off: anyone who can reach the gateway.",
+	"gateway.quota": "Empty: no quota.",
+	"gateway.quota.mode": "soft: only warn. hard: refuse beyond the quota plus the extra requests.",
+	"gateway.requestsPerMinute": "Per developer. Empty: no limit.",
+	"gateway.compressToolResultsOver": "In bytes: longer tool results are shortened before the model reads them. Empty: never.",
+	"remote.enabled": "Needs HTTPS and a team token: see docs/claude-ai-connector.md.",
+	"web.render": "plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).",
 };
 
 /** "compressToolResultsOver" -> "Compress tool results over" */
-const label = (name) => { const words = name.replace(/([A-Z])/g, " $1").toLowerCase(); return words[0].toUpperCase() + words.slice(1); };
+const nameOf = (key) => { const words = key.replace(/([A-Z])/g, " $1").toLowerCase(); return words[0].toUpperCase() + words.slice(1); };
 const el = (tag, attributes = {}, ...children) => {
 	const node = document.createElement(tag);
 	for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
 	node.append(...children);
 	return node;
 };
+
+/** A field's name with its help under it. "path" like "protect.rules.0.kind": numbers are ignored. */
+function fieldLabel(path) {
+	const key = path.replace(/\\.\\d+/g, "");
+	const help = HELP[key];
+	return el("span", { class: "field-label" }, LABELS[key] ? t(LABELS[key]) : nameOf(key.split(".").pop()),
+		...(help ? [el("small", {}, t(help))] : []));
+}
 
 /**
  * Builds the input for a value from its JSON Schema (sent by the server, made from the same rules
@@ -354,7 +439,7 @@ function field(schema, value, path, required) {
 	return input;
 }
 
-/** An object: one line per property. An optional one is left out while its required fields are empty. */
+/** An object: one row per property. An optional one is left out while its required fields are empty. */
 function form(schema, value, path, optional) {
 	const box = el("div", { class: "fields" });
 	const inputs = {};
@@ -363,9 +448,9 @@ function form(schema, value, path, optional) {
 		const required = (schema.required ?? []).includes(name);
 		const input = field(child, value[name], childPath, required);
 		inputs[name] = { input, required };
-		const help = HELP[childPath.replace(/\\.\\d+/g, "")];
-		box.append(el("label", { class: "field" }, el("span", {}, label(name)), input),
-			...(help ? [el("p", { class: "hint field-help" }, help)] : []));
+		// A label around a single input; lists and sub-forms hold several, so only a block.
+		const simple = input.tagName === "INPUT" || input.tagName === "SELECT";
+		box.append(el(simple ? "label" : "div", { class: "field" }, fieldLabel(childPath), input));
 	}
 	box.read = () => {
 		const result = {};
@@ -382,17 +467,17 @@ function form(schema, value, path, optional) {
 /** A list (e.g. protect rules): one block per item, with Remove, and an Add button. */
 function list(itemSchema, values, path) {
 	const box = el("div", { class: "list" });
-	const items = el("div");
+	const items = el("div", { class: "list" });
 	const add = (value) => {
 		const input = field(itemSchema, value, path + "." + items.children.length, true);
-		const remove = el("button", { type: "button", class: "danger" }, "Remove");
+		const remove = el("button", { type: "button", class: "danger" }, t("Remove"));
 		const item = el("div", { class: "item" }, input, remove);
 		remove.onclick = () => item.remove();
 		item.read = input.read;
 		items.append(item);
 	};
 	values.forEach(add);
-	const more = el("button", { type: "button" }, "+ Add");
+	const more = el("button", { type: "button" }, t("+ Add"));
 	more.onclick = () => add(undefined);
 	box.append(items, more);
 	box.read = () => [...items.children].map((item) => item.read());
@@ -405,85 +490,118 @@ function list(itemSchema, values, path) {
  */
 function record(valueSchema, values, path) {
 	const box = el("div", { class: "list" });
-	const rows = el("div");
-	const reference = path === "prices" ? el("select", { "aria-label": "Reference model" }) : null;
+	const rows = el("div", { class: "record-table" });
+	// Values that are objects (prices): their field names once, as column titles.
+	const keys = Object.keys(valueSchema.properties ?? {});
+	const columns = keys.length ? "repeat(" + keys.length + ", 6.5rem)" : "";
+	const head = keys.length ? el("div", { class: "record-row record-head" }, el("span", {}, t("Name")),
+		el("div", { class: "fields", style: "grid-template-columns: " + columns },
+			...keys.map((key) => el("span", {}, LABELS[path + ".value." + key] ? t(LABELS[path + ".value." + key]) : nameOf(key)))),
+		el("span")) : null;
+	const reference = path === "prices" ? el("select", { "aria-label": t('Model of the "$ saved" card') }) : null;
 	const refreshReference = () => {
 		if (!reference) return;
 		const current = reference.value || Object.keys(values)[0] || "";
-		reference.replaceChildren(...[...rows.children].map((row) => row.key.value).filter(Boolean)
+		reference.replaceChildren(...[...rows.children].filter((row) => row.key).map((row) => row.key.value).filter(Boolean)
 			.map((key) => el("option", { value: key }, key)));
 		reference.value = current;
 	};
 	const add = (key, value) => {
-		const name = el("input", { "aria-label": "Name", placeholder: "name", size: "22" });
+		const name = el("input", { "aria-label": t("Name"), placeholder: t("name"), size: "22" });
 		name.value = key ?? "";
 		name.onchange = refreshReference;
 		const input = field(valueSchema, value, path + ".value", true);
-		const remove = el("button", { type: "button", class: "danger" }, "Remove");
-		const row = el("div", { class: "item record" }, name, input, remove);
+		const remove = el("button", { type: "button", class: "danger" }, t("Remove"));
+		const row = el("div", { class: "record-row" }, name, input, remove);
+		if (columns) input.style.gridTemplateColumns = columns;
 		remove.onclick = () => { row.remove(); refreshReference(); };
 		row.key = name;
 		row.read = input.read;
 		rows.append(row);
 	};
 	for (const [key, value] of Object.entries(values)) add(key, value);
-	const more = el("button", { type: "button" }, "+ Add");
+	const more = el("button", { type: "button" }, t("+ Add"));
 	more.onclick = () => add();
-	if (reference) box.append(el("label", { class: "field" }, el("span", {}, "Reference model of the $ saved card"), reference));
+	if (reference) box.append(el("label", { class: "field" },
+		el("span", { class: "field-label" }, t('Model of the "$ saved" card')), reference));
+	if (head) rows.prepend(head);
 	box.append(rows, more);
 	refreshReference();
 	box.read = () => {
-		const entries = [...rows.children].filter((row) => row.key.value).map((row) => [row.key.value, row.read()]);
+		const entries = [...rows.children].filter((row) => row.key?.value).map((row) => [row.key.value, row.read()]);
 		if (reference) entries.sort((a, b) => (b[0] === reference.value) - (a[0] === reference.value));
 		return Object.fromEntries(entries);
 	};
 	return box;
 }
 
+/** A settings panel: title, what it is for, its fields, then its buttons. */
+const panel = (title, about, ...content) =>
+	el("section", { class: "panel" }, el("h3", {}, title), el("p", { class: "about" }, about), ...content);
+
+/** The language of this page: kept in this browser only, nothing is saved on the server. */
+function languagePanel() {
+	const select = el("select", { "aria-label": t("Language") },
+		...Object.entries(LANGUAGES).map(([code, name]) => el("option", { value: code }, name)));
+	select.value = language;
+	select.onchange = () => {
+		language = select.value;
+		localStorage.setItem("free-context-language", language);
+		translatePage();
+		loadSettings();
+	};
+	return panel(t("Language"), t("The language of this dashboard, in this browser. By default, the browser's language."),
+		el("div", { class: "fields" }, el("label", { class: "field" }, el("span", { class: "field-label" }, t("Language")), select)));
+}
+
 async function loadSettings() {
-	const info = await api("api/version");
-	document.getElementById("version").textContent =
-		"Free-Context " + info.version + ", " + info.channel + " channel, daily check " + (info.auto ? "on" : "off") + ".";
 	const target = document.getElementById("configs");
-	target.innerHTML = "";
-	for (const [name, title] of Object.entries(CONFIGS)) {
+	const info = await api("api/version");
+	const panels = [languagePanel()];
+	for (const [name, [title, about]] of Object.entries(CONFIGS)) {
 		const data = await api("api/config/" + name);
-		const section = el("section", { class: "config" }, el("h2", {}, title));
+		const section = panel(t(title), t(about));
+		if (name === "update")
+			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " ",
+				el("button", { type: "button", "data-update": "check" }, t("Check for updates")), " ",
+				el("button", { type: "button", "data-update": "install" }, t("Update now"))));
 		let value;
 		try { value = data.content === null ? undefined : JSON.parse(data.content); }
-		catch { section.append(el("p", { class: "error" }, "This file is not valid JSON: fix it in Advanced below.")); }
+		catch { section.append(el("p", { class: "error" }, t('This file is not valid JSON: fix it under "Edit the file" below.'))); }
 		const editor = field(data.schema, value, name, true);
-		const save = el("button", { type: "button" }, "Save");
+		const save = el("button", { type: "button", class: "primary" }, t("Save"));
 		save.onclick = () => saveConfig(name, editor.read());
-		const raw = el("textarea", { spellcheck: "false", "aria-label": title + " (JSON)" });
+		const raw = el("textarea", { spellcheck: "false", "aria-label": data.file });
 		raw.value = data.content ?? "";
-		const saveRaw = el("button", { type: "button" }, "Save JSON");
+		const saveRaw = el("button", { type: "button" }, t("Save the file"));
 		saveRaw.onclick = () => {
 			try { saveConfig(name, JSON.parse(raw.value)); }
-			catch (error) { status("Not valid JSON: " + error.message, false); }
+			catch (error) { status(t("Not valid JSON: {error}", { error: error.message }), false); }
 		};
-		section.append(editor, save,
-			el("p", { class: "hint" }, "Applies: " + data.appliesWhen),
-			el("details", {}, el("summary", {}, "Advanced: " + data.file), raw, saveRaw));
-		if (data.defaultRules) section.append(el("details", {}, el("summary", {}, "Default rules (always active, weakest level)"),
+		section.append(editor,
+			el("div", { class: "actions" }, save, el("span", { class: "hint" }, t("Takes effect: {when}", { when: t(data.appliesWhen) }))),
+			el("details", {}, el("summary", {}, t("Edit the file ({file})", { file: data.file.split(/[\\\\/]/).pop() })), raw, saveRaw));
+		if (data.defaultRules) section.append(el("details", {}, el("summary", {}, t("Default rules (always on, weakest level)")),
 			el("pre", {}, JSON.stringify(data.defaultRules, null, 2))));
-		target.append(section);
+		panels.push(section);
 	}
+	target.replaceChildren(...panels);
 }
 
 function saveConfig(name, content) {
+	const title = t(CONFIGS[name][0]);
 	api("api/config/" + name, "PUT", content)
-		.then((r) => { status(CONFIGS[name] + ": saved. Applies: " + r.appliesWhen, true); loadSettings(); })
-		.catch((error) => status(CONFIGS[name] + " not saved: " + error.message, false));
+		.then((r) => { status(t("{title}: saved. Takes effect: {when}", { title, when: t(r.appliesWhen) }), true); loadSettings(); })
+		.catch((error) => status(t("{title}: not saved. {error}", { title, error: error.message }), false));
 }
 
 async function loadCode() {
 	const projects = await api("api/code");
 	table("code-projects", projects, [
-		{ title: "Project", value: (r) => r.root },
-		{ title: "Files", num: true, value: (r) => r.files },
-		{ title: "Symbols", num: true, value: (r) => r.symbols.toLocaleString() },
-		{ title: "Up to date at", value: (r) => date(r.indexedAt) },
+		{ title: t("Project"), value: (r) => r.root },
+		{ title: t("Files"), num: true, value: (r) => r.files },
+		{ title: t("Symbols"), num: true, value: (r) => r.symbols.toLocaleString(language) },
+		{ title: t("Up to date at"), value: (r) => date(r.indexedAt) },
 	]);
 	const select = document.querySelector("#code-search select");
 	const chosen = select.value;
@@ -495,11 +613,11 @@ const SKILL_TEMPLATE = (name) => "---\\nname: " + name + "\\ndescription: When t
 
 async function loadSkills() {
 	table("skills", await api("api/skills"), [
-		{ title: "Skill", value: (r) => r.name },
-		{ title: "Description", value: (r) => r.description },
-		{ title: "", html: (r) => button(r.enabled ? "Enabled" : "Disabled", 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
-		{ title: "", html: (r) => button("Edit", 'data-edit-skill="' + escape(r.name) + '"') },
-		{ title: "", html: (r) => button("Delete", 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
+		{ title: t("Skill"), value: (r) => r.name },
+		{ title: t("Description"), value: (r) => r.description },
+		{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
+		{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
+		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
 	]);
 	const form = document.getElementById("skill-form");
 	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
@@ -525,27 +643,27 @@ document.addEventListener("click", (event) => {
 	if (!target) return;
 	const d = target.dataset;
 	if (d.tab) { status("", true); document.getElementById("new-token").innerHTML = ""; loadTab(d.tab); }
-	else if (d.deleteSource && confirm("Delete the indexed source " + d.deleteSource + "?"))
-		act(() => api("api/sources?label=" + encodeURIComponent(d.deleteSource), "DELETE"), "Source deleted.");
-	else if (d.removeMember && confirm("Remove " + d.removeMember + "? Their token stops working at once."))
-		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), "Account removed.");
-	else if (d.deleteNote && confirm("Delete this note?"))
-		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), "Note deleted.");
+	else if (d.deleteSource && confirm(t("Delete the indexed source {name}?", { name: d.deleteSource })))
+		act(() => api("api/sources?label=" + encodeURIComponent(d.deleteSource), "DELETE"), t("Source deleted."));
+	else if (d.removeMember && confirm(t("Remove {name}? Their token stops working at once.", { name: d.removeMember })))
+		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), t("Account removed."));
+	else if (d.deleteNote && confirm(t("Delete this note?")))
+		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), t("Note deleted."));
 	else if (d.update) {
-		status(d.update === "check" ? "Checking..." : "Updating...", true);
+		status(d.update === "check" ? t("Checking…") : t("Updating…"), true);
 		api("api/update", "POST", { checkOnly: d.update === "check" })
 			.then((result) => status(result.message, true), (error) => status(error.message, false));
 	}
 	else if (d.toggleSkill)
-		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), "Skill updated.");
-	else if (d.deleteSkill && confirm("Delete the skill " + d.deleteSkill + "?"))
-		act(() => api("api/skills/" + encodeURIComponent(d.deleteSkill), "DELETE"), "Skill deleted.");
+		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
+	else if (d.deleteSkill && confirm(t("Delete the skill {name}?", { name: d.deleteSkill })))
+		act(() => api("api/skills/" + encodeURIComponent(d.deleteSkill), "DELETE"), t("Skill deleted."));
 	else if (d.editSkill)
 		api("api/skills/" + encodeURIComponent(d.editSkill)).then((skill) => {
 			const form = document.getElementById("skill-form");
 			form.elements.name.value = skill.name;
 			form.elements.content.value = skill.content;
-			document.getElementById("skill-title").textContent = "Edit " + skill.name;
+			document.getElementById("skill-title").textContent = t("Edit {name}", { name: skill.name });
 			form.scrollIntoView();
 		}).catch((error) => status(error.message, false));
 });
@@ -555,10 +673,10 @@ document.getElementById("add-member").addEventListener("submit", async (event) =
 	const form = event.target;
 	try {
 		const { name, token } = await api("api/team", "POST", { name: form.elements.name.value, admin: form.elements.admin.checked });
-		document.getElementById("new-token").innerHTML = "<p>Token for " + escape(name) +
-			' (shown only once, copy it now): <code class="secret">' + escape(token) + "</code></p>";
+		document.getElementById("new-token").innerHTML = "<p>" + escape(t("Token for {name} (shown only once, copy it now):", { name })) +
+			' <code class="secret">' + escape(token) + "</code></p>";
 		form.reset();
-		status("Account created.", true);
+		status(t("Account created."), true);
 	} catch (error) { status(error.message, false); }
 	await loadTeam();
 });
@@ -570,11 +688,11 @@ document.getElementById("code-search").addEventListener("submit", async (event) 
 		const rows = await api("api/code/search?root=" + encodeURIComponent(form.elements.root.value) +
 			"&q=" + encodeURIComponent(form.elements.q.value));
 		table("code-results", rows, [
-			{ title: "Kind", value: (r) => r.kind },
-			{ title: "Symbol", value: (r) => (r.container ? r.container + "." : "") + r.name },
-			{ title: "Where", value: (r) => r.path + ":" + r.start_line },
+			{ title: t("Kind"), value: (r) => r.kind },
+			{ title: t("Symbol"), value: (r) => (r.container ? r.container + "." : "") + r.name },
+			{ title: t("Where"), value: (r) => r.path + ":" + r.start_line },
 		]);
-		status(rows.length === 50 ? "First 50 matches: add a word to narrow." : "", true);
+		status(rows.length === 50 ? t("First 50 matches: add a word to narrow.") : "", true);
 	} catch (error) { status(error.message, false); }
 });
 
@@ -582,9 +700,10 @@ document.getElementById("skill-form").addEventListener("submit", async (event) =
 	event.preventDefault();
 	const form = event.target;
 	const name = form.elements.name.value;
-	await act(() => api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value }), "Skill " + name + " saved.");
+	await act(() => api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value }), t("Skill {name} saved.", { name }));
 });
 
+translatePage();
 loadTab("activity");
 </script>
 </body>

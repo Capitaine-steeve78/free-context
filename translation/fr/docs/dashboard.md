@@ -6,7 +6,10 @@
 free-context dashboard    # http://127.0.0.1:8788
 ```
 
-Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis internet.
+Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis internet. Elle est en
+anglais ou en français : la langue du navigateur par défaut, ou celle choisie dans Réglages. Les
+textes français sont dans `src/dashboard/i18n/fr.ts` ; un test liste tout texte anglais qui n'en
+a pas.
 
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
@@ -15,7 +18,7 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
-| Settings | La version, avec des boutons pour chercher et installer une mise à jour. Des formulaires pour la recherche sémantique, les mises à jour, le sandbox, les prix des modèles (avec le modèle de référence de la carte « $ saved »), les règles de protection, le gateway et l'accès distant ; le fichier JSON reste modifiable sous « Advanced ». Chaque changement est vérifié avant d'être enregistré. |
+| Réglages | La langue du dashboard. Puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ : mises à jour (avec des boutons pour en chercher et en installer une), recherche par le sens, sandbox, règles Protect, prix des modèles (avec le modèle de la carte « $ économisés »), passerelle, accès distant et pages web. Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
 
 Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
 Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard

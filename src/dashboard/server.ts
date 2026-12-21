@@ -31,6 +31,7 @@ import {
 import { VERSION } from "../version.js";
 import { WEB_FILE, webFileSchema } from "../web/browser.js";
 import { readOverview } from "./data.js";
+import { FR } from "./i18n/fr.js";
 import { DASHBOARD_HTML } from "./page.js";
 
 export interface DashboardOptions {
@@ -45,7 +46,7 @@ export const WRITE_KEY_HEADER = "x-free-context-write-key";
 const MAX_BODY_BYTES = 1_000_000;
 
 /** Settings files editable from the dashboard, each with the check it must pass before being saved. */
-const CONFIG_FILES = {
+export const CONFIG_FILES = {
 	protect: {
 		file: "protect.json",
 		schema: protectFileSchema,
@@ -140,10 +141,13 @@ export function isLoopback(host: string): boolean {
 export function createDashboard(options: DashboardOptions): Server {
 	// New at each start: only the page served by this process knows it.
 	const writeKey = randomBytes(24).toString("base64url");
-	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey).replace(
-		"{{FONT}}",
-		readAsset("jetbrains-mono.woff2").toString("base64"),
-	);
+	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey)
+		.replace("{{FONT}}", readAsset("jetbrains-mono.woff2").toString("base64"))
+		// < escaped: a text can never close the script it sits in.
+		.replace(
+			"{{STRINGS}}",
+			JSON.stringify({ fr: FR }).replaceAll("<", "\\u003c"),
+		);
 
 	return createServer((req, res) => {
 		handle(req, res, options, writeKey, page).catch((error: unknown) => {

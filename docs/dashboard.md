@@ -6,7 +6,9 @@
 free-context dashboard    # http://127.0.0.1:8788
 ```
 
-A local page to see and manage Free-Context. It loads nothing from the internet.
+A local page to see and manage Free-Context. It loads nothing from the internet. It is in
+English or French: the browser's language by default, or the one picked in Settings. The French
+texts are in `src/dashboard/i18n/fr.ts`; a test lists any English text left without one.
 
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |
@@ -15,7 +17,7 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 | Memory   | See and delete your personal notes, all projects.                                       |
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
-| Settings | The version, with buttons to check for and install updates. Forms for semantic search, updates, the sandbox, model prices (with the reference model of the "$ saved" card), protect rules, the gateway and remote access; the JSON file stays editable under "Advanced". Each change is checked before it is saved. |
+| Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (with the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 
 To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
 Every change also needs a write key that only the page served by the dashboard knows, so

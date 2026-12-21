@@ -1,0 +1,254 @@
+// French text of the dashboard, by its English text (the base language, in page.ts).
+// A missing entry shows the English text; test/dashboard-i18n.test.ts lists those.
+export const FR: Record<string, string> = {
+	// Header and tabs
+	"Local activity. Nothing leaves this machine.":
+		"Activité locale. Rien ne quitte cette machine.",
+	Activity: "Activité",
+	Team: "Équipe",
+	Memory: "Mémoire",
+	Code: "Code",
+	Skills: "Skills",
+	Settings: "Réglages",
+	"Data: {folder}": "Données : {folder}",
+	"Could not read: {files}": "Lecture impossible : {files}",
+	"Error {status}": "Erreur {status}",
+	"No data yet.": "Pas encore de données.",
+	never: "jamais",
+
+	// Activity
+	"Context saved per day": "Contexte économisé par jour",
+	"By tool": "Par outil",
+	"Gateway: requests per day and model":
+		"Passerelle : requêtes par jour et par modèle",
+	"Indexed sources": "Sources indexées",
+	"Recent sessions": "Sessions récentes",
+	"kept out of context": "gardés hors du contexte",
+	saved: "économisé",
+	"tokens saved (estimate)": "tokens économisés (estimation)",
+	"saved at {model}'s input price (estimate)":
+		"économisés au prix d'entrée de {model} (estimation)",
+	"$ saved: add model prices in Settings":
+		"$ économisés : ajoute les prix des modèles dans Réglages",
+	"spent through the gateway (estimate)":
+		"dépensés via la passerelle (estimation)",
+	Day: "Jour",
+	Calls: "Appels",
+	Saved: "Économisé",
+	Tool: "Outil",
+	Produced: "Produit",
+	Returned: "Renvoyé",
+	Model: "Modèle",
+	Requests: "Requêtes",
+	"Input tokens": "Tokens en entrée",
+	"Output tokens": "Tokens en sortie",
+	Cost: "Coût",
+	"no price": "pas de prix",
+	Source: "Source",
+	Chunks: "Morceaux",
+	Indexed: "Indexé",
+	Expires: "Expire",
+	Delete: "Supprimer",
+	Session: "Session",
+	Events: "Événements",
+	"Last activity": "Dernière activité",
+	"Delete the indexed source {name}?": "Supprimer la source indexée {name} ?",
+	"Source deleted.": "Source supprimée.",
+
+	// Team
+	"Gateway accounts": "Comptes de la passerelle",
+	'Each developer sends their token in the <code>x-free-context-token</code> header. Accounts are only checked when <code>"auth": "required"</code> in the gateway settings.':
+		'Chaque développeur envoie son jeton dans l\'en-tête <code>x-free-context-token</code>. Les comptes ne sont vérifiés que si <code>"auth": "required"</code> dans les réglages de la passerelle.',
+	Name: "Nom",
+	Add: "Ajouter",
+	Role: "Rôle",
+	Created: "Créé",
+	Remove: "Retirer",
+	"Remove {name}? Their token stops working at once.":
+		"Retirer {name} ? Son jeton cesse de marcher tout de suite.",
+	"Account removed.": "Compte retiré.",
+	"Token for {name} (shown only once, copy it now):":
+		"Jeton de {name} (affiché une seule fois, copie-le maintenant) :",
+	"Account created.": "Compte créé.",
+
+	// Memory
+	"Personal notes": "Notes personnelles",
+	"Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.":
+		"Notes enregistrées avec <code>memory_save</code> sur cette machine, tous projets confondus. Les notes d'équipe sont dans le <code>.free-context/memory.jsonl</code> de chaque projet, gérées avec git.",
+	Note: "Note",
+	"Delete this note?": "Supprimer cette note ?",
+	"Note deleted.": "Note supprimée.",
+
+	// Code
+	"Indexed projects": "Projets indexés",
+	"Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.":
+		"Les projets sont indexés quand l'agent utilise <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> ou <code>code_changes</code> : seuls les fichiers modifiés sont relus.",
+	"Find a symbol": "Trouver un symbole",
+	Project: "Projet",
+	Words: "Mots",
+	Search: "Chercher",
+	Files: "Fichiers",
+	Symbols: "Symboles",
+	"Up to date at": "À jour le",
+	Kind: "Type",
+	Symbol: "Symbole",
+	Where: "Où",
+	"First 50 matches: add a word to narrow.":
+		"Les 50 premiers résultats : ajoute un mot pour affiner.",
+
+	// Skills
+	"Team skills": "Skills d'équipe",
+	"Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).":
+		"Des instructions pour les tâches qui reviennent. Les agents voient le nom et la description de chaque skill activé, et ne lisent le reste que si la tâche correspond (<code>skill_list</code>, <code>skill_read</code>).",
+	"New skill": "Nouveau skill",
+	Save: "Enregistrer",
+	Skill: "Skill",
+	Description: "Description",
+	Enabled: "Activé",
+	Disabled: "Désactivé",
+	Edit: "Modifier",
+	"Edit {name}": "Modifier {name}",
+	"Skill updated.": "Skill mis à jour.",
+	"Delete the skill {name}?": "Supprimer le skill {name} ?",
+	"Skill deleted.": "Skill supprimé.",
+	"Skill {name} saved.": "Skill {name} enregistré.",
+
+	// Settings: common
+	"Each section is saved on its own, after a check: a wrong value is refused and nothing changes.":
+		"Chaque section s'enregistre à part, après vérification : une valeur incorrecte est refusée et rien ne change.",
+	Language: "Langue",
+	"The language of this dashboard, in this browser. By default, the browser's language.":
+		"La langue de ce dashboard, dans ce navigateur. Par défaut, celle du navigateur.",
+	"+ Add": "+ Ajouter",
+	name: "nom",
+	'This file is not valid JSON: fix it under "Edit the file" below.':
+		"Ce fichier n'est pas du JSON valide : corrige-le dans « Modifier le fichier » plus bas.",
+	"Save the file": "Enregistrer le fichier",
+	"Not valid JSON: {error}": "JSON invalide : {error}",
+	"Takes effect: {when}": "Prend effet : {when}",
+	"Edit the file ({file})": "Modifier le fichier ({file})",
+	"Default rules (always on, weakest level)":
+		"Règles par défaut (toujours actives, niveau le plus faible)",
+	"{title}: saved. Takes effect: {when}":
+		"{title} : enregistré. Prend effet : {when}",
+	"{title}: not saved. {error}": "{title} : non enregistré. {error}",
+
+	// Settings: sections
+	Updates: "Mises à jour",
+	"How Free-Context keeps itself up to date.":
+		"Comment Free-Context se tient à jour.",
+	"Installed: Free-Context {version}.": "Installé : Free-Context {version}.",
+	"Check for updates": "Chercher une mise à jour",
+	"Update now": "Mettre à jour maintenant",
+	"Checking…": "Recherche…",
+	"Updating…": "Mise à jour…",
+	"Search by meaning": "Recherche par le sens",
+	"Lets a search find text that says the same thing with other words, or in another language.":
+		"Permet à une recherche de trouver un texte qui dit la même chose avec d'autres mots, ou dans une autre langue.",
+	Sandbox: "Sandbox",
+	"What the code the agent runs with ctx_execute may reach on this machine.":
+		"Ce que le code lancé par l'agent avec ctx_execute peut atteindre sur cette machine.",
+	"Protect rules": "Règles Protect",
+	"Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top.":
+		"Tes propres règles pour bloquer les actions risquées de l'agent, ou demander avant. Les règles d'équipe du projet s'y ajoutent.",
+	"Model prices": "Prix des modèles",
+	'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.':
+		"Dollars par million de tokens, pour montrer ce qui a été économisé et dépensé. Le premier modèle sert à la carte « $ économisés ».",
+	'Model of the "$ saved" card': "Modèle de la carte « $ économisés »",
+	Gateway: "Passerelle",
+	"The proxy between your agents and the model's API: accounts, limits, and shorter tool results.":
+		"Le relais entre tes agents et l'API du modèle : comptes, limites, et résultats d'outils raccourcis.",
+	"Remote access": "Accès distant",
+	"Whether Claude.ai and the mobile apps may use this server, through a connector.":
+		"Si Claude.ai et les applis mobiles peuvent utiliser ce serveur, via un connecteur.",
+	"Web pages (team server)": "Pages web (serveur d'équipe)",
+	"How the team server reads the web pages the agent asks for.":
+		"Comment le serveur d'équipe lit les pages web que l'agent demande.",
+
+	// Settings: field names
+	Channel: "Canal",
+	"Update automatically": "Mettre à jour automatiquement",
+	Engine: "Moteur",
+	"Ollama address": "Adresse d'Ollama",
+	"Network access": "Accès au réseau",
+	Isolation: "Isolation",
+	"Docker images": "Images Docker",
+	Mode: "Mode",
+	Rules: "Règles",
+	"Rule name": "Nom de la règle",
+	"Applies to": "S'applique à",
+	"Command matches": "Commande qui correspond à",
+	"File matches": "Fichier qui correspond à",
+	"Only outside the project": "Seulement hors du projet",
+	Action: "Action",
+	"Message for the agent": "Message pour l'agent",
+	Input: "Entrée",
+	Output: "Sortie",
+	"Cache read": "Lecture du cache",
+	"Cache write": "Écriture du cache",
+	Accounts: "Comptes",
+	"Monthly quota": "Quota mensuel",
+	"Requests per month": "Requêtes par mois",
+	"When reached": "Une fois atteint",
+	"Extra requests allowed": "Requêtes en plus autorisées",
+	"Requests per minute": "Requêtes par minute",
+	"Shorten tool results over": "Raccourcir les résultats d'outils au-delà de",
+	"Keep the activity for (days)": "Garder l'activité (jours)",
+	"Allow remote access": "Autoriser l'accès distant",
+	"Read pages": "Lire les pages",
+
+	// Settings: help
+	"stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).":
+		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mets-le à jour avec le script d'installation).",
+	"Once a day, when the MCP server starts, a newer version is installed.":
+		"Une fois par jour, au démarrage du serveur MCP, une version plus récente est installée.",
+	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
+		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
+	"Only for ollama.": "Seulement pour ollama.",
+	"Empty: the engine's default model.":
+		"Vide : le modèle par défaut du moteur.",
+	"Let that code use the internet and local servers.":
+		"Laisser ce code utiliser internet et les serveurs locaux.",
+	"auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.":
+		"auto : le mieux que ce système permet. off : un simple processus, avec tes droits. docker : un conteneur jetable.",
+	"Only with docker: a language (python, shell…) and the image to run it in.":
+		"Seulement avec docker : un langage (python, shell…) et l'image dans laquelle le lancer.",
+	"enforce: rules apply. audit: nothing is blocked, what would have been is only recorded, to try rules out.":
+		"enforce : les règles s'appliquent. audit : rien n'est bloqué, ce qui l'aurait été est seulement noté, pour essayer des règles.",
+	"Shown when the rule blocks something.":
+		"Affiché quand la règle bloque quelque chose.",
+	"shell: commands. read_file, write_file: files. Empty: all of them.":
+		"shell : les commandes. read_file, write_file : les fichiers. Vide : tout.",
+	"A regular expression, e.g. git push .*--force":
+		"Une expression régulière, par exemple git push .*--force",
+	"A glob pattern, e.g. **/.env": "Un motif glob, par exemple **/.env",
+	"The rule only counts for files outside the project.":
+		"La règle ne compte que pour les fichiers hors du projet.",
+	"deny: block. ask: the agent asks you first. allow: let it through, even if a weaker rule would block.":
+		"deny : bloquer. ask : l'agent te demande d'abord. allow : laisser passer, même si une règle plus faible bloquerait.",
+	"required: each request needs a developer token (Team tab). off: anyone who can reach the gateway.":
+		"required : chaque requête demande un jeton de développeur (onglet Équipe). off : quiconque peut joindre la passerelle.",
+	"Empty: no quota.": "Vide : pas de quota.",
+	"soft: only warn. hard: refuse beyond the quota plus the extra requests.":
+		"soft : seulement prévenir. hard : refuser au-delà du quota et des requêtes en plus.",
+	"Per developer. Empty: no limit.": "Par développeur. Vide : pas de limite.",
+	"In bytes: longer tool results are shortened before the model reads them. Empty: never.":
+		"En octets : les résultats d'outils plus longs sont raccourcis avant que le modèle les lise. Vide : jamais.",
+	"Needs HTTPS and a team token: see docs/claude-ai-connector.md.":
+		"Demande HTTPS et un jeton d'équipe : voir docs/claude-ai-connector.md.",
+	"plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).":
+		"plain : la page telle que le site l'envoie. browser : ouverte dans le Chrome ou l'Edge du serveur, pour lire aussi les pages construites en JavaScript (plus lent).",
+
+	// When a setting takes effect (sent by the server)
+	"Hooks: at the next agent action. MCP server: at its next start.":
+		"Hooks : à la prochaine action de l'agent. Serveur MCP : à son prochain démarrage.",
+	"At the next gateway start.": "Au prochain démarrage de la passerelle.",
+	"At the next ctx_execute.": "Au prochain ctx_execute.",
+	"At once, on the shared server.": "Tout de suite, sur le serveur partagé.",
+	"At the next daily check (when the MCP server starts).":
+		"À la prochaine vérification quotidienne (au démarrage du serveur MCP).",
+	"At once, on the shared team server (not on this machine's MCP server).":
+		"Tout de suite, sur le serveur d'équipe (pas sur le serveur MCP de cette machine).",
+	"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.":
+		"Au prochain démarrage du serveur MCP. Les variables FREE_CONTEXT_*, si elles existent, l'emportent.",
+};
