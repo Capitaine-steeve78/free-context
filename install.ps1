@@ -57,7 +57,7 @@ try {
         $env:Path = "$binDir;$env:Path"
     } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         Fail 'no binary in the latest release yet: Node.js 24 or newer is required: https://nodejs.org'
-    } elseif ([int](node -p 'process.versions.node.split(".")[0]') -lt 24) {
+    } elseif ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 24) {
         Fail "Node.js 24 or newer is required (found $(node -v))."
     } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         Fail 'npm is required (it comes with Node.js).'
