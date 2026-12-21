@@ -38,7 +38,8 @@ describe("Insight dashboard", () => {
 		const page = await response.text();
 		expect(page).toContain("Free-Context Insight");
 		// The script is written inside a template string: an escape slip breaks the whole page.
-		const script = /<script>([\s\S]*)<\/script>/.exec(page)?.[1] ?? "";
+		const from = page.indexOf("<script>") + "<script>".length;
+		const script = page.slice(from, page.lastIndexOf("</script>"));
 		expect(() => new Function(script)).not.toThrow();
 	});
 

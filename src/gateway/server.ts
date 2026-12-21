@@ -54,12 +54,11 @@ export function createGateway(options: GatewayOptions): Server {
 		handle(req, res, options).catch((error: unknown) => {
 			// Error after the response started (client gone, API cut off): close cleanly.
 			if (res.headersSent) res.end();
-			else
-				sendError(
-					res,
-					500,
-					`Internal gateway error: ${error instanceof Error ? error.message : error}`,
-				);
+			else {
+				// The details stay in the local console: they can name internal addresses.
+				console.error("free-context gateway:", error);
+				sendError(res, 500, "Internal gateway error.");
+			}
 		});
 	});
 }
@@ -112,10 +111,13 @@ async function handle(
 		);
 	} catch (error) {
 		const status = error instanceof GatewayRefusal ? error.status : 400;
+		// Only our own refusals and JSON syntax errors are worth showing to the agent.
 		sendError(
 			res,
 			status,
-			error instanceof Error ? error.message : String(error),
+			error instanceof GatewayRefusal || error instanceof SyntaxError
+				? error.message
+				: "Invalid request.",
 		);
 		log(status, undefined);
 		return;
@@ -130,18 +132,22 @@ async function handle(
 	const upstream = options.upstreams?.[codec.id] ?? codec.defaultUpstream;
 	let response: Response;
 	try {
-		response = await fetch(new URL(url.pathname + url.search, upstream), {
-			method: "POST",
-			headers: request.headers,
-			body: JSON.stringify(request.body),
-			signal: abort.signal,
-		});
-	} catch (error) {
-		sendError(
-			res,
-			502,
-			`API ${codec.id} unreachable (${upstream}): ${error instanceof Error ? error.message : error}`,
+		// The origin comes from our own config: the agent's path can never change the host.
+		response = await fetch(
+			new URL(upstream).origin + url.pathname + url.search,
+			{
+				method: "POST",
+				headers: request.headers,
+				body: JSON.stringify(request.body),
+				signal: abort.signal,
+			},
 		);
+	} catch (error) {
+		console.error(
+			`free-context gateway: API ${codec.id} unreachable (${upstream}):`,
+			error,
+		);
+		sendError(res, 502, `API ${codec.id} unreachable.`);
 		log(502, request);
 		return;
 	}
