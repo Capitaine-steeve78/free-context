@@ -131,8 +131,13 @@ export async function uninstall(options: InstallOptions): Promise<string[]> {
 			cwd: options.projectDir,
 		});
 		done.push(`MCP server '${MCP_NAME}' removed (scope ${options.scope})`);
-	} catch {
-		done.push(`MCP server '${MCP_NAME}': nothing to remove`);
+	} catch (error) {
+		// Claude Code's own words: not declared in this scope, or claude not found.
+		const reason =
+			(error as { stderr?: string }).stderr?.trim() || String(error);
+		done.push(
+			`MCP server '${MCP_NAME}' not removed (scope ${options.scope}): ${reason}`,
+		);
 	}
 	return done;
 }

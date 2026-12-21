@@ -75,9 +75,11 @@ try {
         New-Item -ItemType Directory -Force $binDir | Out-Null
         $exe = Join-Path $binDir 'free-context.exe'
         # Windows refuses to overwrite a running program but lets it be renamed: free-context may be in use.
+        # An old copy may itself still be running (a MCP server not restarted yet): it is then left,
+        # and removed by a later install.
         if (Test-Path $exe) {
-            Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
-            Move-Item $exe "$exe.old" -Force
+            Get-ChildItem "$exe.old*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+            Move-Item $exe "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)" -Force
         }
         Move-Item $downloaded $exe
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')

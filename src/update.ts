@@ -5,12 +5,13 @@ import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { isStandalone } from "./assets.js";
 import { VERSION } from "./version.js";
@@ -217,9 +218,14 @@ function replaceExecutable(executable: string, binary: Buffer): void {
 	const fresh = `${executable}.new`;
 	writeFileSync(fresh, binary);
 	if (process.platform === "win32") {
-		const old = `${executable}.old`;
-		rmSync(old, { force: true }); // left by the previous update; no longer running
-		renameSync(executable, old);
+		// Old copies left by earlier updates; one still running cannot be deleted and stays.
+		const folder = dirname(executable);
+		for (const name of readdirSync(folder))
+			if (name.startsWith(`${basename(executable)}.old`))
+				try {
+					rmSync(join(folder, name), { force: true });
+				} catch {}
+		renameSync(executable, `${executable}.old-${Date.now()}`);
 	} else {
 		chmodSync(fresh, 0o755);
 	}

@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -55,7 +61,9 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(readFileSync(executable, "utf8")).toBe("new binary");
 		// Windows: the running program was moved aside, not overwritten.
 		if (process.platform === "win32")
-			expect(readFileSync(`${executable}.old`, "utf8")).toBe("old binary");
+			expect(
+				readdirSync(dir).filter((f) => f.startsWith("free-context.exe.old")),
+			).toHaveLength(1);
 	});
 
 	it("changes nothing when the download does not match its checksum", async () => {
