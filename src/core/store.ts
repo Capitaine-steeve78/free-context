@@ -126,6 +126,8 @@ export class Store {
 		query: string,
 		limit = 5,
 		semantic?: { model: string; vector: Float32Array },
+		/** Only sources whose label starts with it (one command's output, one batch). */
+		sourcePrefix = "",
 	): SearchResult[] {
 		this.purgeExpired();
 		const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
@@ -139,9 +141,16 @@ export class Store {
 
 		const rankings: number[][] = [];
 		if (terms.length > 0)
-			rankings.push(this.#rankedIds("chunks_words", wordsQuery, candidates));
+			rankings.push(
+				this.#rankedIds("chunks_words", wordsQuery, candidates, sourcePrefix),
+			);
 		const byMeaning = semantic
-			? this.#semanticIds(semantic.model, semantic.vector, candidates)
+			? this.#semanticIds(
+					semantic.model,
+					semantic.vector,
+					candidates,
+					sourcePrefix,
+				)
 			: [];
 		if (semantic) rankings.push(byMeaning);
 		if (longTerms.length > 0) {
@@ -150,6 +159,7 @@ export class Store {
 					"chunks_trigram",
 					longTerms.map(quote).join(" OR "),
 					candidates,
+					sourcePrefix,
 				),
 			);
 		}
@@ -251,12 +261,16 @@ export class Store {
 		table: "chunks_words" | "chunks_trigram",
 		match: string,
 		limit: number,
+		sourcePrefix: string,
 	): number[] {
 		const rows = this.#db
 			.prepare(
-				`SELECT rowid AS id FROM ${table} WHERE ${table} MATCH ? ORDER BY bm25(${table}) LIMIT ?`,
+				`SELECT ${table}.rowid AS id FROM ${table}
+					JOIN chunks c ON c.id = ${table}.rowid JOIN sources s ON s.id = c.source_id
+					WHERE ${table} MATCH ? AND substr(s.label, 1, ?) = ?
+					ORDER BY bm25(${table}) LIMIT ?`,
 			)
-			.all(match, limit) as { id: number }[];
+			.all(match, sourcePrefix.length, sourcePrefix, limit) as { id: number }[];
 		return rows.map((row) => Number(row.id));
 	}
 
@@ -264,13 +278,23 @@ export class Store {
 	 * Chunk ids ranked by cosine similarity to the query vector.
 	 * shortcut: brute force over every vector, fine up to ~100k chunks; beyond that use a vector index (sqlite-vec).
 	 */
-	#semanticIds(model: string, query: Float32Array, limit: number): number[] {
+	#semanticIds(
+		model: string,
+		query: Float32Array,
+		limit: number,
+		sourcePrefix: string,
+	): number[] {
 		const q = normalize(query);
 		const rows = this.#db
 			.prepare(
-				"SELECT chunk_id AS id, vector FROM chunk_vectors WHERE model = ?",
+				`SELECT v.chunk_id AS id, v.vector FROM chunk_vectors v
+					JOIN chunks c ON c.id = v.chunk_id JOIN sources s ON s.id = c.source_id
+					WHERE v.model = ? AND substr(s.label, 1, ?) = ?`,
 			)
-			.all(model) as { id: number; vector: Uint8Array }[];
+			.all(model, sourcePrefix.length, sourcePrefix) as {
+			id: number;
+			vector: Uint8Array;
+		}[];
 		const scored: [number, number][] = [];
 		for (const row of rows) {
 			const v = fromBytes(row.vector);

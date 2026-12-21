@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectRuntimes, execute, isWslLauncher } from "../src/core/sandbox.js";
+import { problemLines } from "../src/server.js";
 import { call, connect } from "./helpers.js";
 
 describe("sandbox", () => {
@@ -119,5 +120,28 @@ describe.runIf(detectRuntimes().python)("Python sandbox", () => {
 	it("runs Python", async () => {
 		const result = await execute({ language: "python", code: "print(6 * 7)" });
 		expect(result.stdout.trim()).toBe("42");
+	});
+});
+
+describe("problem lines", () => {
+	it("picks errors, failures and warnings, even inside a word, at most 8", () => {
+		const output = [
+			"INFO all good",
+			"Traceback (most recent call last): KeyError: 'id'",
+			"DeprecationWarning: Buffer() is unsafe",
+			"  ✗ checkout totals rounding",
+			"ÉCHEC : impossible de joindre le serveur",
+			"INFO terrorist-free zone", // "error" inside an unrelated word: still caught, accepted
+			...Array.from({ length: 20 }, (_, i) => `ERROR ${i}`),
+		].join("\n");
+		const lines = problemLines(output);
+		expect(lines).toHaveLength(8);
+		expect(lines.slice(0, 4)).toEqual([
+			"Traceback (most recent call last): KeyError: 'id'",
+			"DeprecationWarning: Buffer() is unsafe",
+			"✗ checkout totals rounding",
+			"ÉCHEC : impossible de joindre le serveur",
+		]);
+		expect(lines).not.toContain("INFO all good");
 	});
 });

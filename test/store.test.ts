@@ -49,6 +49,17 @@ describe("FTS5 index", () => {
 		expect(store.search("new")).toHaveLength(1);
 	});
 
+	it("searches only the sources with a given prefix", () => {
+		const store = new Store(":memory:");
+		// Many matching passages elsewhere must not hide the one of this output.
+		for (let i = 0; i < 30; i++)
+			store.index(`doc-${i}`, `# Errors\nerror codes ${i}`);
+		store.index("exec-1", "# Log\nERROR shutdown: worker 7 did not stop");
+		expect(
+			store.search("error", 3, undefined, "exec-1").map((r) => r.source),
+		).toEqual(["exec-1"]);
+	});
+
 	it("purges expired sources", () => {
 		const store = new Store(":memory:");
 		store.index("cache", "temporary data", { ttlMs: 1000 });

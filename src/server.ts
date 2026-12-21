@@ -73,6 +73,21 @@ export interface Deps {
 	embedder?: Embedder | undefined;
 }
 
+const PROBLEM =
+	/\w*(error|errors|exception|warning)\b|\b(fatal|panic|traceback|fail|failed|failure|failing|denied|refused|cannot|unable)\b|échec|erreur|✗|✘|\bE_[A-Z]+/iu;
+const MAX_PROBLEM_LINES = 8;
+
+/** The first distinct lines of an output that look like errors, failures or warnings. */
+export function problemLines(output: string): string[] {
+	const found = new Set<string>();
+	for (const line of output.split("\n")) {
+		const trimmed = line.trim().slice(0, 300);
+		if (trimmed && PROBLEM.test(trimmed)) found.add(trimmed);
+		if (found.size >= MAX_PROBLEM_LINES) break;
+	}
+	return [...found];
+}
+
 /** Converts a fetched page to text and indexes it under its URL. */
 function indexPage(
 	store: Store,
@@ -236,12 +251,17 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 				store.index(source, output, { ttlMs: EXEC_OUTPUT_TTL_MS });
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
 				if (intent) {
-					const passages = store
-						.search(intent, 3)
-						.filter((r) => r.source === source);
+					const passages = store.search(intent, 3, undefined, source);
 					if (passages.length > 0)
 						answer += `\n\nPassages related to '${intent}':\n\n${passages.map((p) => p.body).join("\n\n---\n\n")}`;
 				}
+				// The intent's words do not always appear in the line that matters ("why did it
+				// crash" vs a Traceback): lines that look like a problem are always shown.
+				const problems = problemLines(output).filter(
+					(line) => !answer.includes(line),
+				);
+				if (problems.length > 0)
+					answer += `\n\nLines that look like problems:\n${problems.join("\n")}`;
 			}
 			stats.record("ctx_execute", outputBytes, Buffer.byteLength(answer));
 			return result.exitCode === 0 ? reply(answer) : failure(answer);
@@ -337,10 +357,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 
 			const sections = ["Commands:", ...summaries.map((s) => s.line)];
 			for (const query of queries) {
-				const passages = store
-					.search(query, 20)
-					.filter((r) => r.source.startsWith(`${batch}:`))
-					.slice(0, 3);
+				const passages = store.search(query, 3, undefined, `${batch}:`);
 				sections.push(
 					"",
 					`Query "${query}":`,
