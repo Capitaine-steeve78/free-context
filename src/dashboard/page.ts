@@ -71,7 +71,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <h1>Free-Context Insight</h1>
-<p class="subtitle">Local activity. Nothing leaves this machine.</p>
+<p class="subtitle">Local activity. Nothing leaves this machine. <span id="data-dir"></span></p>
 <nav>
 	<button data-tab="activity" class="active">Activity</button>
 	<button data-tab="team">Team</button>
@@ -188,6 +188,7 @@ const button = (label, attrs) => "<button " + attrs + ">" + escape(label) + "</b
 async function loadActivity() {
 	const data = await api("api/overview");
 	if (data.errors.length) status("Could not read: " + data.errors.join("; "), false);
+	document.getElementById("data-dir").textContent = "Data: " + data.dataDir;
 
 	const raw = data.savingsByTool.reduce((sum, t) => sum + t.rawBytes, 0);
 	const returned = data.savingsByTool.reduce((sum, t) => sum + t.returnedBytes, 0);

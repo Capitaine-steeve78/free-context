@@ -53,6 +53,8 @@ export interface Overview {
 	recentSessions: { sessionId: string; events: number; lastAt: number }[];
 	/** Databases that could not be read, with the reason. */
 	errors: string[];
+	/** The folder read, shown on the page. */
+	dataDir: string;
 }
 
 export function readOverview(dataDir: string): Overview {
@@ -92,5 +94,6 @@ export function readOverview(dataDir: string): Overview {
 			errors,
 		),
 		errors,
+		dataDir,
 	};
 }
