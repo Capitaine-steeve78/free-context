@@ -1,0 +1,165 @@
+// Isolation of the code run by ctx_execute, on top of the subprocess of sandbox.ts.
+// The code sees only its temporary folder and the project folder, and has no network, unless
+// sandbox.json says otherwise. How, by system:
+// - Linux with bubblewrap: a new mount, network, PID and user namespace (every language);
+// - otherwise, for JavaScript and TypeScript: Node's permission model (Node 25+ for the network);
+// - otherwise: no isolation, and `free-context doctor` says so.
+// shortcut: no macOS sandbox-exec and no Docker yet (docs/design/17-sandbox.md, steps 2 and 3).
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+
+export const SANDBOX_FILE = "sandbox.json";
+
+export const sandboxFileSchema = z.object({
+	/** Lets the code reach the network. */
+	network: z.boolean().default(false),
+	/** "off": the code runs as a plain subprocess, with the user's rights. */
+	isolation: z.enum(["auto", "off"]).default("auto"),
+});
+export type SandboxSettings = z.infer<typeof sandboxFileSchema>;
+
+/** sandbox.json of the data folder, read at each run so a change applies at once. */
+export function readSandboxSettings(dataDir: string): SandboxSettings {
+	try {
+		return sandboxFileSchema.parse(
+			JSON.parse(readFileSync(join(dataDir, SANDBOX_FILE), "utf8")),
+		);
+	} catch {
+		// Missing or broken file: the safe defaults (a broken file is shown in the dashboard).
+		return sandboxFileSchema.parse({});
+	}
+}
+
+export interface IsolationInput {
+	command: string;
+	args: string[];
+	/** True when `command` is Node.js (JavaScript, TypeScript). */
+	isNode: boolean;
+	/** Folders the code may read and write: its temporary folder and the project. */
+	dirs: string[];
+	settings: SandboxSettings;
+}
+
+export interface Isolated {
+	command: string;
+	args: string[];
+	/** What protects the run, in a few words (shown by doctor). */
+	level: string;
+	/** True when the network is really cut. */
+	networkBlocked: boolean;
+}
+
+/** What this machine can do, found once. */
+export interface IsolationTools {
+	platform: NodeJS.Platform;
+	/** Path of a working bwrap, if any. */
+	bwrap?: string;
+	/** Major version of the `node` that runs JavaScript, if found. */
+	nodeMajor?: number;
+}
+
+export function isolate(
+	input: IsolationInput,
+	tools: IsolationTools,
+): Isolated {
+	const { command, args, settings } = input;
+	if (settings.isolation === "off")
+		return {
+			command,
+			args,
+			level: "off (sandbox.json)",
+			networkBlocked: false,
+		};
+	if (tools.platform === "linux" && tools.bwrap)
+		return {
+			command: tools.bwrap,
+			args: [...bwrapArgs(input), "--", command, ...args],
+			level: "bubblewrap",
+			networkBlocked: !settings.network,
+		};
+	if (input.isNode && tools.nodeMajor !== undefined && tools.nodeMajor >= 22) {
+		// --allow-net exists from Node 25; before, the permission model leaves the network open.
+		const netFlag = tools.nodeMajor >= 25;
+		return {
+			command,
+			args: [...nodePermissionArgs(input, netFlag), ...args],
+			level: "Node permission model",
+			networkBlocked: netFlag && !settings.network,
+		};
+	}
+	return { command, args, level: "none", networkBlocked: false };
+}
+
+/** Node flags: files only in `dirs`, no child process, no network unless allowed. */
+export function nodePermissionArgs(
+	input: Pick<IsolationInput, "dirs" | "settings">,
+	netFlag: boolean,
+): string[] {
+	const flags = ["--permission"];
+	for (const dir of input.dirs) {
+		// An existing folder is granted with everything inside it.
+		flags.push(`--allow-fs-read=${dir}`, `--allow-fs-write=${dir}`);
+	}
+	if (netFlag && input.settings.network) flags.push("--allow-net");
+	return flags;
+}
+
+/** bubblewrap: system folders read-only, `dirs` read-write, nothing else of the user's files. */
+export function bwrapArgs(
+	input: Pick<IsolationInput, "command" | "dirs" | "settings">,
+): string[] {
+	const args = ["--die-with-parent", "--new-session", "--unshare-all"];
+	if (input.settings.network) args.push("--share-net");
+	for (const dir of [
+		"/usr",
+		"/bin",
+		"/sbin",
+		"/lib",
+		"/lib32",
+		"/lib64",
+		"/etc",
+		"/opt",
+	])
+		args.push("--ro-bind-try", dir, dir);
+	// An interpreter installed outside /usr (nvm, pyenv…) needs its own folder.
+	const runtimeRoot = dirname(dirname(input.command));
+	if (!runtimeRoot.startsWith("/usr"))
+		args.push("--ro-bind-try", runtimeRoot, runtimeRoot);
+	args.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp");
+	// After /tmp, so that a temporary folder inside it is bound on top of the empty tmpfs.
+	for (const dir of input.dirs) args.push("--bind", dir, dir);
+	return args;
+}
+
+/** Finds what this machine offers. Each probe runs a tiny command, so it is done once. */
+export function detectIsolationTools(
+	findExecutable: (name: string) => string | undefined,
+	platform = process.platform,
+): IsolationTools {
+	const tools: IsolationTools = { platform };
+	const node = findExecutable("node");
+	if (node) {
+		try {
+			const version = execFileSync(node, ["--version"], { encoding: "utf8" });
+			tools.nodeMajor = Number(/^v(\d+)/.exec(version)?.[1]);
+		} catch {
+			// No usable node: JavaScript will fail anyway, with a clear error.
+		}
+	}
+	const bwrap = platform === "linux" ? findExecutable("bwrap") : undefined;
+	if (bwrap) {
+		try {
+			// Some systems forbid the user namespaces bwrap needs (Ubuntu 24.04's AppArmor rule).
+			execFileSync(bwrap, ["--unshare-all", "--ro-bind", "/", "/", "true"], {
+				stdio: "ignore",
+				timeout: 5000,
+			});
+			tools.bwrap = bwrap;
+		} catch {
+			// Not usable here: fall back to the next level.
+		}
+	}
+	return tools;
+}

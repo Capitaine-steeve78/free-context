@@ -254,6 +254,7 @@ const CONFIGS = {
 	protect: { title: "Protect rules (personal)", example: { mode: "enforce", rules: [] } },
 	gateway: { title: "Gateway", example: { auth: "off", retentionDays: 30 } },
 	prices: { title: "Model prices (dollars per million tokens)", example: {} },
+	sandbox: { title: "Sandbox of ctx_execute (network, isolation)", example: { network: false, isolation: "auto" } },
 	remote: { title: "Remote access (Claude.ai and mobile connectors)", example: { enabled: false } },
 	embeddings: { title: "Semantic search", example: { provider: "off", url: "http://127.0.0.1:11434", model: "nomic-embed-text" } },
 };

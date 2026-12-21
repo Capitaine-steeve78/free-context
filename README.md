@@ -60,8 +60,8 @@ supported today, and [OpenClaw](docs/openclaw.md) through a plugin. How it is bu
 [architecture](docs/architecture.md), [how it works](HOW-IT-WORKS.md),
 [development](docs/development.md).
 
-The sandbox is a plain subprocess: it does not stop access to files or the network. See
-[SECURITY.md](SECURITY.md).
+Code run by the agent sees only its temporary folder and the project, without network: fully on
+Linux with bubblewrap, for JavaScript and TypeScript elsewhere. See [SECURITY.md](SECURITY.md).
 
 ## Inspiration
 

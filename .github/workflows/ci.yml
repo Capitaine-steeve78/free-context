@@ -24,6 +24,12 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # bubblewrap, so that the sandbox tests cover full isolation on Linux. Ubuntu 24.04 forbids
+      # the user namespaces it needs unless this AppArmor rule is relaxed (CI machine only).
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

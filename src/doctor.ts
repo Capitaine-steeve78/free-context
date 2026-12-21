@@ -4,7 +4,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { adapters } from "./adapters/index.js";
-import { detectRuntimes, LANGUAGES } from "./core/sandbox.js";
+import { isolate, readSandboxSettings } from "./core/isolation.js";
+import { detectRuntimes, isolationTools, LANGUAGES } from "./core/sandbox.js";
 
 export interface Check {
 	status: "ok" | "warn" | "fail";
@@ -20,6 +21,7 @@ export async function runDoctor(dataDir: string): Promise<Check[]> {
 		checkSqlite(),
 		checkDataDir(dataDir),
 		...checkRuntimes(),
+		checkIsolation(dataDir),
 	];
 	for (const adapter of adapters) {
 		const { installed, version } = await adapter.detect();
@@ -30,6 +32,38 @@ export async function runDoctor(dataDir: string): Promise<Check[]> {
 		});
 	}
 	return checks;
+}
+
+/** How ctx_execute's code is isolated on this machine, for scripts and for JavaScript. */
+function checkIsolation(dataDir: string): Check {
+	const settings = readSandboxSettings(dataDir);
+	const tools = isolationTools();
+	const probe = (isNode: boolean) =>
+		isolate(
+			{ command: "/x/bin/run", args: [], isNode, dirs: [], settings },
+			tools,
+		);
+	const scripts = probe(false);
+	const js = probe(true);
+	const network = settings.network ? "allowed (sandbox.json)" : "blocked";
+	if (scripts.level !== "none")
+		return {
+			status: "ok",
+			label: "Sandbox",
+			detail: `${scripts.level}, project folder only, network ${network}`,
+		};
+	const advice =
+		tools.platform === "linux"
+			? "install bubblewrap (bwrap) to isolate every language"
+			: "Python, shell and PowerShell run with your rights";
+	return {
+		status: "warn",
+		label: "Sandbox",
+		detail:
+			js.level === "none"
+				? `no isolation (${settings.isolation === "off" ? "isolation off in sandbox.json" : advice})`
+				: `JavaScript/TypeScript: ${js.level}, network ${js.networkBlocked || settings.network ? network : "open (Node 25+ needed)"}; ${advice}`,
+	};
 }
 
 export function formatChecks(checks: Check[]): string {

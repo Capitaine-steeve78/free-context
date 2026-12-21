@@ -1,0 +1,43 @@
+🇫🇷 [Version française](../../translation/fr/docs/design/17-sandbox.md)
+
+# Idea 17: an isolated sandbox
+
+## Goal
+Code run by `ctx_execute` sees only its temporary folder and the project folder, and has no
+network, unless the user allows it. Maintainer's decision: network blocked by default, access
+limited to the project folder.
+
+## Settings
+`sandbox.json` in the data folder, read at each run (dashboard settings, or by hand):
+`{ "network": false, "isolation": "auto" }`. `"isolation": "off"` goes back to a plain
+subprocess.
+
+## What each system offers (checked in the current docs, December 2026)
+- **Linux: bubblewrap (`bwrap`).** New mount, PID, IPC and network namespaces; system folders
+  read-only, the two folders read-write, an empty `/tmp`. Needs unprivileged user namespaces:
+  Ubuntu 24.04's AppArmor rule can forbid them, so Free-Context tries `bwrap` once and falls
+  back when it fails. Source: github.com/containers/bubblewrap.
+- **JavaScript and TypeScript, every system: Node's permission model** (stable since Node 23.5;
+  `--allow-net` since Node 25). Node warns that it "does not protect against malicious code":
+  symbolic links are followed. Source: nodejs.org/api/permissions.html.
+- **macOS: `sandbox-exec`**, deprecated by Apple but still working, with a profile that denies
+  the network and writes outside the two folders.
+- **Windows:** limiting a process (restricted token, AppContainer, low integrity) needs native
+  code (`CreateProcessAsUser`), and a firewall rule per program needs admin rights. Nothing
+  usable from a plain CLI: Python, shell and PowerShell stay unisolated there for now.
+- **Docker** (servers): `--network none` and the project as the only volume; one image per
+  language.
+
+## Steps
+1. **Done.** `src/core/isolation.ts`: settings, bubblewrap on Linux, Node permissions for
+   JavaScript/TypeScript elsewhere; `free-context doctor` says what applies. Tested on
+   Windows (JavaScript cannot read outside the project nor reach the network); the CI installs
+   bubblewrap on Linux to test every language.
+2. macOS: `sandbox-exec` profile. Needs a Mac to test (the release workflow has one).
+3. Docker as an option for servers (`"isolation": "docker"`).
+4. Kill the whole process tree on timeout, not only the main process.
+
+## Limits
+- The project folder is the folder of `cwd`, or the folder the agent started Free-Context in.
+  If that is your home folder, the code sees all of it.
+- On Windows only JavaScript and TypeScript are limited.

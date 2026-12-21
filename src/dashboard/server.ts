@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readAsset } from "../assets.js";
 import { CodeGraph } from "../code/graph.js";
+import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
 import { Skills } from "../core/skills.js";
@@ -60,6 +61,11 @@ const CONFIG_FILES = {
 			}),
 		),
 		appliesWhen: "At the next gateway start.",
+	},
+	sandbox: {
+		file: SANDBOX_FILE,
+		schema: sandboxFileSchema,
+		appliesWhen: "At the next ctx_execute.",
 	},
 	remote: {
 		file: "remote.json",

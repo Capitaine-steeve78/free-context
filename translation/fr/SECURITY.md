@@ -10,11 +10,19 @@ reproduire et ce qu'un attaquant pourrait faire. Tu devrais avoir une réponse s
 
 ## Ce que Free-Context protège, et ce qu'il ne protège pas
 
-**Le sandbox n'est pas une barrière de sécurité.** `ctx_execute` lance les scripts sous ton
-utilisateur, dans un sous-processus avec un délai maximal, une sortie plafonnée (20 Mo par flux) et un
-environnement débarrassé des secrets (seule une liste de variables comme `PATH` est transmise). Il
-n'empêche pas un script de lire tes fichiers, d'écrire hors de son dossier ni d'utiliser le
-réseau. Considère ce que l'agent y lance exactement comme ce qu'il lance dans son propre shell.
+**Le sandbox limite les fichiers et le réseau là où le système le permet.** `ctx_execute` lance
+les scripts dans un sous-processus avec un délai maximal, une sortie plafonnée (20 Mo par flux) et
+un environnement débarrassé des secrets (seule une liste de variables comme `PATH` est transmise).
+En plus, le code ne voit que son dossier temporaire et le dossier du projet, et n'a pas de réseau,
+sauf si `sandbox.json` l'autorise :
+
+- Linux avec bubblewrap (`bwrap`) : tous les langages, dans leurs propres espaces de noms.
+- Ailleurs, JavaScript et TypeScript seulement, avec le modèle de permissions de Node (Node 25 ou
+  plus récent pour le réseau). Node prévient lui-même que ce modèle n'arrête pas un code malveillant.
+- Python, shell et PowerShell sous Windows et macOS : pas encore isolés.
+
+`free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
+comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.
 
 **Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
 courantes (`rm -rf ~`, un push forcé, la lecture d'un `.env`) avec des expressions régulières et

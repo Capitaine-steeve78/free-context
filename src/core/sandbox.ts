@@ -1,14 +1,19 @@
 // Runs code in a separate subprocess, with a maximum timeout, capped output,
-// a disposable temporary folder and a cleaned environment.
-//
-// shortcut: isolation level 1 only (subprocess). The code can still read the user's files
-// and access the network. Switch to bubblewrap/firejail or a container
-// (levels 2 and 3 of idea 3) before running untrusted code.
+// a disposable temporary folder and a cleaned environment. isolation.ts then limits what the
+// code can reach (files, network) where the system allows it.
 import { spawn } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
+import { loadConfig } from "./config.js";
+import {
+	detectIsolationTools,
+	type IsolationTools,
+	isolate,
+	readSandboxSettings,
+	type SandboxSettings,
+} from "./isolation.js";
 
 export const LANGUAGES = [
 	"javascript",
@@ -66,6 +71,10 @@ export interface ExecuteOptions {
 	code: string;
 	/** Working folder. By default, the script's disposable temporary folder. */
 	cwd?: string;
+	/** The project the code may read and write, besides its temporary folder. Default: `cwd`, or the current folder. */
+	projectDir?: string;
+	/** Default: sandbox.json of the data folder. */
+	sandbox?: SandboxSettings;
 	timeoutMs?: number;
 	/**
 	 * Most bytes kept per stream (stdout, stderr). Beyond it, the beginning and the end are kept
@@ -210,9 +219,22 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
 		await writeFile(script, code, "utf8");
+		const isolated = isolate(
+			{
+				command: executable,
+				args: runtime.args(script),
+				isNode: runtime.commands[0] === "node",
+				dirs: [
+					workDir,
+					resolve(options.projectDir ?? options.cwd ?? process.cwd()),
+				],
+				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
+			},
+			isolationTools(),
+		);
 		return await run(
-			executable,
-			runtime.args(script),
+			isolated.command,
+			isolated.args,
 			options.cwd ?? workDir,
 			timeoutMs,
 			maxOutputBytes,
@@ -220,6 +242,13 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	} finally {
 		await rm(workDir, { recursive: true, force: true });
 	}
+}
+
+let tools: IsolationTools | undefined;
+/** What this machine can isolate with, probed at the first run. */
+export function isolationTools(): IsolationTools {
+	tools ??= detectIsolationTools((name) => findExecutable(name));
+	return tools;
 }
 
 function run(

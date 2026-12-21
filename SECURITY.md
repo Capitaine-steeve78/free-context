@@ -10,11 +10,19 @@ what an attacker could do. You should get an answer within a week.
 
 ## What Free-Context protects, and what it does not
 
-**The sandbox is not a security boundary.** `ctx_execute` runs scripts as your user, in a
-subprocess with a time limit, an output cap (20 MB per stream) and an environment stripped of secrets (only
-an allowlist of variables such as `PATH` is passed). It does not stop a script from reading your
-files, writing outside its folder or using the network. Treat what the agent runs there exactly
-like what it runs in its own shell.
+**The sandbox limits files and network where the system allows it.** `ctx_execute` runs scripts
+in a subprocess with a time limit, an output cap (20 MB per stream) and an environment stripped
+of secrets (only an allowlist of variables such as `PATH` is passed). On top of that, the code
+sees only its temporary folder and the project folder, and has no network, unless
+`sandbox.json` allows it:
+
+- Linux with bubblewrap (`bwrap`): every language, in its own namespaces.
+- Elsewhere, JavaScript and TypeScript only, through Node's permission model (Node 25 or newer
+  for the network). Node itself warns that this model does not stop malicious code.
+- Python, shell and PowerShell on Windows and macOS: not isolated yet.
+
+`free-context doctor` shows what applies on your machine. Treat what the agent runs there like
+what it runs in its own shell until doctor shows full isolation.
 
 **Protect rules are a seatbelt, not a lock.** They catch common mistakes (`rm -rf ~`, a forced
 push, reading `.env`) with regular expressions and glob patterns. A determined script can avoid

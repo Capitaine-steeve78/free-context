@@ -172,7 +172,8 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 		{
 			title: "Run code",
 			description:
-				"Runs a script in a separate subprocess. A small output is returned as-is; " +
+				"Runs a script in a separate subprocess that sees only its temporary folder and the project, " +
+				"without network unless the user allowed it. A small output is returned as-is; " +
 				"a large output is indexed and only a preview is returned, along with the passages related to `intent` if you give it.",
 			inputSchema: z.object({
 				language: z.enum(LANGUAGES),

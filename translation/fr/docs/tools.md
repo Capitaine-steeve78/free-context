@@ -22,6 +22,6 @@ Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.md](../B
 log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
 contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
 
-Attention : le sandbox est pour l'instant un simple sous-processus (délai maximal, sortie plafonnée
-à 20 Mo par flux en gardant le début et la fin, environnement nettoyé). Il n'empêche pas l'accès aux fichiers ni au réseau. Voir
-[SECURITY.md](../SECURITY.md).
+Le sandbox limite le temps et la sortie (20 Mo par flux, début et fin gardés), nettoie
+l'environnement, et là où le système le permet ne montre au code que son dossier temporaire et le
+projet, sans réseau. Voir [SECURITY.md](../SECURITY.md) et `free-context doctor`.

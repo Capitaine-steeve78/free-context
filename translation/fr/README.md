@@ -63,8 +63,9 @@ et [OpenClaw](docs/openclaw.md) par un plugin. Comment c'est construit :
 [architecture](docs/architecture.md), [fonctionnement](HOW-IT-WORKS.md),
 [développement](docs/development.md).
 
-Le bac à sable est un simple sous-processus : il n'empêche pas l'accès aux fichiers ni au réseau.
-Voir [SECURITY.md](SECURITY.md).
+Le code lancé par l'agent ne voit que son dossier temporaire et le projet, sans réseau :
+entièrement sous Linux avec bubblewrap, pour JavaScript et TypeScript ailleurs. Voir
+[SECURITY.md](SECURITY.md).
 
 ## Inspiration
 

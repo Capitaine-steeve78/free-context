@@ -22,6 +22,6 @@ Measured on generated data (`npm run bench`, see [BENCHMARKS.md](../BENCHMARKS.m
 a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
 line the agent was looking for is still in the answer.
 
-Warning: the sandbox is for now a simple subprocess (maximum delay, output capped at 20 MB
-per stream, keeping its beginning and end, cleaned environment). It does not prevent access to files or the network. See
-[SECURITY.md](../SECURITY.md).
+The sandbox caps the time and the output (20 MB per stream, keeping its beginning and end),
+cleans the environment, and where the system allows it shows the code only its temporary folder
+and the project, without network. See [SECURITY.md](../SECURITY.md) and `free-context doctor`.
