@@ -93,6 +93,12 @@ install_with_npm() {
 }
 
 BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
+
+# With "curl | sh" the script itself is on stdin: questions are read from the terminal instead.
+# No terminal (CI, scripts): nothing is asked and the defaults apply.
+tty_in() {
+	if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then "$@" </dev/tty; else "$@" </dev/null; fi
+}
 step "Looking for the latest release"
 if install_binary; then
 	FC="$BIN_DIR/free-context"
@@ -104,8 +110,9 @@ fi
 if [ "$SERVER" -eq 1 ]; then
 	# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 	"$FC" remote on
+	tty_in "$FC" embeddings
 	step "Done. Start the team server with: free-context server --host 0.0.0.0"
 else
 	step "Plugging Free-Context into your agents"
-	"$FC" install "$@"
+	tty_in "$FC" install "$@"
 fi

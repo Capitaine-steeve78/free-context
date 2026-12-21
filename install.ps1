@@ -105,6 +105,7 @@ try {
     if ($Server) {
         # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
         free-context remote on
+        free-context embeddings
         Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
     } else {
         Step 'Plugging Free-Context into your agents'

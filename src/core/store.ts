@@ -10,7 +10,8 @@ import { chunkText } from "./chunking.js";
 export interface Embedder {
 	/** Model name, stored with each vector so that a model change re-embeds everything. */
 	readonly model: string;
-	embed(texts: string[]): Promise<Float32Array[]>;
+	/** `kind`: some models encode a search query differently from the passages it looks for. */
+	embed(texts: string[], kind?: "query" | "passage"): Promise<Float32Array[]>;
 }
 
 /** Texts sent to the embedder in one request. */

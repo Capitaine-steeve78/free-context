@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { type Embedder, Store } from "../src/core/store.js";
+import { chooseEmbeddings } from "../src/embeddings/choice.js";
 import { localEmbedder } from "../src/embeddings/local.js";
 import { embedderFromEnv, ollamaEmbedder } from "../src/embeddings/ollama.js";
 import { createServer } from "../src/server.js";
@@ -144,9 +145,27 @@ describe("Ollama embedder", () => {
 		}
 	});
 
+	it("saves the model chosen at install, and keeps it on a reinstall", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-emb-"));
+		// No terminal here: nothing asked, nothing saved, the default applies.
+		await chooseEmbeddings(dir, undefined, true);
+		expect(embedderFromEnv({}, dir)?.model).toBe("multilingual-e5-small");
+		await chooseEmbeddings(dir, "light");
+		await chooseEmbeddings(dir, undefined, true);
+		expect(embedderFromEnv({}, dir)?.model).toBe("all-MiniLM-L6-v2");
+		await chooseEmbeddings(dir, "off");
+		expect(embedderFromEnv({}, dir)).toBeUndefined();
+	});
+
 	it("uses the built-in model by default, Ollama or nothing when asked", () => {
 		expect(
 			embedderFromEnv({}, mkdtempSync(join(tmpdir(), "fc-emb-")))?.model,
+		).toBe("multilingual-e5-small");
+		expect(
+			embedderFromEnv(
+				{ FREE_CONTEXT_EMBEDDING_MODEL: "all-MiniLM-L6-v2" },
+				mkdtempSync(join(tmpdir(), "fc-emb-")),
+			)?.model,
 		).toBe("all-MiniLM-L6-v2");
 		// No data folder: nowhere to keep the model.
 		expect(embedderFromEnv({})).toBeUndefined();
@@ -163,10 +182,11 @@ describe("Ollama embedder", () => {
 	});
 });
 
-// Downloads the model (about 23 MB) once per machine, into the system's temporary folder.
+// Downloads the light model (about 23 MB) once per machine, into the system's temporary folder.
+const testModels = join(tmpdir(), "free-context-test-models");
 describe("built-in model", () => {
 	it("finds texts that mean the same thing with other words", async () => {
-		const embedder = localEmbedder(join(tmpdir(), "free-context-test-models"));
+		const embedder = localEmbedder(testModels, "all-MiniLM-L6-v2");
 		const [timeout, connection, jam] = (await embedder.embed([
 			"The network request timed out",
 			"Connection error when calling the server",
@@ -178,4 +198,26 @@ describe("built-in model", () => {
 		expect(cosine(timeout, connection)).toBeGreaterThan(0.4);
 		expect(cosine(timeout, jam)).toBeLessThan(0.2);
 	}, 300_000);
+
+	// The multilingual model is 135 MB: only tested where it is already downloaded.
+	it.skipIf(!existsSync(join(testModels, "multilingual-e5-small")))(
+		"matches a French question with an English passage",
+		async () => {
+			const embedder = localEmbedder(testModels, "multilingual-e5-small");
+			const [question] = (await embedder.embed(
+				["comment les clients sont-ils remboursés ?"],
+				"query",
+			)) as [Float32Array];
+			const [refunds, deploy] = (await embedder.embed([
+				"Refunds are paid back to the customer's card within five days.",
+				"The deploy script copies the build to the production machine.",
+			])) as [Float32Array, Float32Array];
+			const cosine = (a: Float32Array, b: Float32Array) =>
+				a.reduce((sum, x, i) => sum + x * (b[i] as number), 0);
+			expect(cosine(question, refunds)).toBeGreaterThan(
+				cosine(question, deploy) + 0.05,
+			);
+		},
+		300_000,
+	);
 });

@@ -74,7 +74,10 @@ export function embedderFromEnv(
 		.toLowerCase();
 	if (kind === "off") return undefined;
 	if (kind === "local" && dataDir)
-		return localEmbedder(join(dataDir, "models"));
+		return localEmbedder(
+			join(dataDir, "models"),
+			env.FREE_CONTEXT_EMBEDDING_MODEL || saved?.model,
+		);
 	if (kind !== "ollama")
 		throw new Error(
 			`FREE_CONTEXT_EMBEDDINGS="${kind}" is not supported (use "local", "ollama" or "off").`,

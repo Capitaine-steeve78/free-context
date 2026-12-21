@@ -40,6 +40,7 @@ ton système, il faut Node.js 24 ou plus récent. Relancer le script met Free-Co
 | `free-context team add <nom>`     | Crée un compte d'équipe et affiche son jeton.                       |
 | `free-context install --connect <url> --token <fc_...>` | Fait de cette machine un client léger d'un serveur d'équipe. |
 | `free-context remote on\|off`     | Ouvre ou ferme le serveur d'équipe à Claude.ai et aux applis mobiles. |
+| `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, léger ou aucun). |
 
 ## Ce que fait Free-Context
 

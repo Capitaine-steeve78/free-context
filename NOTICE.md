@@ -22,8 +22,9 @@ Copyright (c) 2016-2017 Max Brunsfeld, under the MIT license (see the `*-LICENSE
 
 The built-in semantic search runs ONNX Runtime Web (`onnxruntime-web`), Copyright (c) Microsoft
 Corporation, under the MIT license, and Tokenizers.js (`@huggingface/tokenizers`), under the
-Apache-2.0 license. The model it downloads on first use, all-MiniLM-L6-v2 (sentence-transformers,
-ONNX conversion by Xenova), is under the Apache-2.0 license; it is not part of this repository.
+Apache-2.0 license. The models it downloads on first use are not part of this repository: multilingual-e5-small
+(intfloat, MIT license) and all-MiniLM-L6-v2 (sentence-transformers, Apache-2.0 license), both
+in the ONNX conversion by Xenova.
 
 ## Independent project
 

@@ -625,7 +625,10 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				query: z
 					.string()
 					.min(1)
-					.describe("Keywords or identifiers to search for."),
+					.describe(
+						"Keywords or identifiers to search for, in the language of the indexed text " +
+							"(full-text search matches its exact words; when unsure, write the query in English).",
+					),
 				limit: z
 					.number()
 					.int()
@@ -643,7 +646,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				// output waits for it; move it to a background queue if that becomes annoying.
 				try {
 					await store.embedPending(deps.embedder);
-					const [vector] = await deps.embedder.embed([query]);
+					const [vector] = await deps.embedder.embed([query], "query");
 					if (vector) semantic = { model: deps.embedder.model, vector };
 				} catch (error) {
 					// The embedding server being down must not break search: fall back to full-text.

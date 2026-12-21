@@ -19,6 +19,7 @@ import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { chooseEmbeddings } from "./embeddings/choice.js";
 import { embedderFromEnv } from "./embeddings/ollama.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { compressionMiddleware } from "./gateway/compress.js";
@@ -48,7 +49,10 @@ const USAGE = `Usage :
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
   free-context doctor                  checks the installation
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
+                      [--embeddings multilingual|light|off]
                                        plugs Free-Context into an agent (default: claude-code, user)
+  free-context embeddings [multilingual|light|off]
+                                       chooses the semantic search model (asks without a choice)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
   free-context server [--host 127.0.0.1] [--token <secret>] [--tls-cert <file> --tls-key <file>]
@@ -75,6 +79,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			admin: { type: "boolean", default: false },
 			http: { type: "boolean", default: false },
 			connect: { type: "string" },
+			embeddings: { type: "string" },
 			"tls-cert": { type: "string" },
 			"tls-key": { type: "string" },
 		},
@@ -108,6 +113,12 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			if (command === "uninstall")
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
 			await runInstall(command, values.agent, values.scope);
+			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
+			if (command === "install")
+				await chooseEmbeddings(loadConfig().dataDir, values.embeddings, true);
+			break;
+		case "embeddings":
+			await chooseEmbeddings(loadConfig().dataDir, positionals[1]);
 			break;
 		case "hook":
 			await runHook(values.agent);

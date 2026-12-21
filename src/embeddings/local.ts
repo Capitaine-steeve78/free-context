@@ -1,8 +1,8 @@
 // Built-in semantic search: a small embedding model run inside Free-Context itself, with no
-// other program. The model is all-MiniLM-L6-v2 (Apache-2.0), in ONNX form, run by ONNX Runtime
-// compiled to WebAssembly (onnxruntime-web, MIT), so it works the same in Node, in the standalone
-// binary and on every system. Its files (about 23 MB) are downloaded once, on first use, from a
-// fixed revision on Hugging Face, checked against known hashes, and kept in the data folder.
+// other program. The model, in ONNX form, is run by ONNX Runtime compiled to WebAssembly
+// (onnxruntime-web, MIT), so it works the same in Node, in the standalone binary and on every
+// system. Its files are downloaded once, on first use, from a fixed revision on Hugging Face,
+// checked against known hashes, and kept in the data folder.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,32 +13,61 @@ import * as ort from "onnxruntime-web/wasm";
 import { isStandalone, readAsset } from "../assets.js";
 import type { Embedder } from "../core/store.js";
 
-export const LOCAL_MODEL = "all-MiniLM-L6-v2";
-/** A fixed revision: what is downloaded never changes under our feet. */
-const REVISION = "751bff37182d3f1213fa05d7196b954e230abad9";
-const BASE = `https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${REVISION}/`;
-/** File → its SHA-256, checked after download. */
-const FILES: Record<string, string> = {
-	"tokenizer.json":
-		"da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
-	"tokenizer_config.json":
-		"9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
-	"onnx/model_quantized.onnx":
-		"afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+interface LocalModel {
+	/** Hugging Face address, at a fixed revision: what is downloaded never changes under our feet. */
+	url: string;
+	/** File → its SHA-256, checked after download. */
+	files: Record<string, string>;
+	/** Text put before a search query and before an indexed passage, as the model was trained. */
+	prefix: { query: string; passage: string };
+}
+
+/** The models Free-Context can run itself. */
+export const LOCAL_MODELS: Record<string, LocalModel> = {
+	// About 135 MB, about a hundred languages (MIT, by intfloat).
+	"multilingual-e5-small": {
+		url: "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/",
+		files: {
+			"tokenizer.json":
+				"0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+			"tokenizer_config.json":
+				"a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+			"onnx/model_quantized.onnx":
+				"f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+		},
+		prefix: { query: "query: ", passage: "passage: " },
+	},
+	// About 23 MB, English mostly (Apache-2.0, by sentence-transformers).
+	"all-MiniLM-L6-v2": {
+		url: "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/",
+		files: {
+			"tokenizer.json":
+				"da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+			"tokenizer_config.json":
+				"9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
+			"onnx/model_quantized.onnx":
+				"afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+		},
+		prefix: { query: "", passage: "" },
+	},
 };
+export const DEFAULT_LOCAL_MODEL = "multilingual-e5-small";
 /** The model was trained on short passages: longer ones are cut (chunks are short anyway). */
 const MAX_TOKENS = 256;
 
 /** Downloads the model files once, into `dir`, checking each one. */
-async function modelFiles(dir: string): Promise<Record<string, Buffer>> {
+async function modelFiles(
+	model: LocalModel,
+	dir: string,
+): Promise<Record<string, Buffer>> {
 	const files: Record<string, Buffer> = {};
-	for (const [name, sha256] of Object.entries(FILES)) {
+	for (const [name, sha256] of Object.entries(model.files)) {
 		const path = join(dir, name.replace("/", "_"));
 		let data: Buffer;
 		try {
 			data = readFileSync(path);
 		} catch {
-			const response = await fetch(BASE + name, {
+			const response = await fetch(model.url + name, {
 				signal: AbortSignal.timeout(300_000),
 			});
 			if (!response.ok)
@@ -62,15 +91,23 @@ async function modelFiles(dir: string): Promise<Record<string, Buffer>> {
 }
 
 /**
- * Embedder that runs all-MiniLM-L6-v2 on this machine. Nothing is sent anywhere; the only network
- * use is the one-time download of the model into `cacheDir`.
+ * Embedder that runs `name` (a key of LOCAL_MODELS) on this machine. Nothing is sent anywhere;
+ * the only network use is the one-time download of the model into `cacheDir`.
  */
-export function localEmbedder(cacheDir: string): Embedder {
+export function localEmbedder(
+	cacheDir: string,
+	name = DEFAULT_LOCAL_MODEL,
+): Embedder {
+	const model = LOCAL_MODELS[name];
+	if (!model)
+		throw new Error(
+			`Unknown built-in model "${name}" (use ${Object.keys(LOCAL_MODELS).join(" or ")}).`,
+		);
 	let ready:
 		| Promise<{ tokenizer: Tokenizer; session: ort.InferenceSession }>
 		| undefined;
 	const load = async () => {
-		const files = await modelFiles(join(cacheDir, LOCAL_MODEL));
+		const files = await modelFiles(model, join(cacheDir, name));
 		const text = (name: string) =>
 			JSON.parse((files[name] as Buffer).toString("utf8"));
 		// One thread: no worker files to find, and the agent's machine stays responsive.
@@ -89,8 +126,8 @@ export function localEmbedder(cacheDir: string): Embedder {
 		};
 	};
 	return {
-		model: LOCAL_MODEL,
-		async embed(texts) {
+		model: name,
+		async embed(texts, kind = "passage") {
 			if (texts.length === 0) return [];
 			ready ??= load().catch((error) => {
 				ready = undefined; // try again next time (e.g. the network came back)
@@ -98,7 +135,7 @@ export function localEmbedder(cacheDir: string): Embedder {
 			});
 			const { tokenizer, session } = await ready;
 			const encoded = texts.map((t) =>
-				tokenizer.encode(t).ids.slice(0, MAX_TOKENS),
+				tokenizer.encode(model.prefix[kind] + t).ids.slice(0, MAX_TOKENS),
 			);
 			return Promise.all(encoded.map((ids) => embedOne(session, ids)));
 		},
@@ -113,11 +150,17 @@ async function embedOne(
 	const shape = [1, ids.length];
 	const tensor = (values: number[]) =>
 		new ort.Tensor("int64", BigInt64Array.from(values, BigInt), shape);
-	const output = await session.run({
+	const inputs: Record<string, ort.Tensor> = {
 		input_ids: tensor(ids),
 		attention_mask: tensor(ids.map(() => 1)),
 		token_type_ids: tensor(ids.map(() => 0)),
-	});
+	};
+	// Not every model takes every input (token_type_ids, mostly).
+	const output = await session.run(
+		Object.fromEntries(
+			session.inputNames.map((n) => [n, inputs[n] as ort.Tensor]),
+		),
+	);
 	const hidden = output.last_hidden_state?.data as Float32Array;
 	const size = hidden.length / ids.length;
 	const vector = new Float32Array(size);
