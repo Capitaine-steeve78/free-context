@@ -295,14 +295,20 @@ function runDashboard(
 		process.exit(2);
 	}
 	const { dataDir } = loadConfig();
-	createDashboard({ dataDir, ...(token ? { token } : {}) }).listen(
-		port,
-		host,
-		() => {
+	createDashboard({ dataDir, ...(token ? { token } : {}) })
+		.on("error", (error: NodeJS.ErrnoException) => {
+			console.error(
+				error.code === "EADDRINUSE"
+					? `Port ${port} is already in use: another dashboard is probably running. Stop it, or use --port.`
+					: `Dashboard not started: ${error.message}`,
+			);
+			process.exit(1);
+		})
+		.listen(port, host, () => {
 			const query = token ? "?token=<your token>" : "";
 			console.log(`Free-Context Insight: http://${host}:${port}/${query}`);
-		},
-	);
+			console.log(`Data folder: ${dataDir}`);
+		});
 }
 
 function runTeam(
