@@ -4,7 +4,17 @@
 //   /hook           the agent hooks forwarded by thin clients;
 //   /protect-check  the Protect verdict a thin client needs before running a command.
 // Every request needs a team token (`free-context team add`), even on 127.0.0.1.
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { readFileSync, unwatchFile, watchFile } from "node:fs";
+import {
+	createServer,
+	type IncomingMessage,
+	type Server,
+	type ServerResponse,
+} from "node:http";
+import {
+	createServer as createHttpsServer,
+	type Server as HttpsServer,
+} from "node:https";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -58,7 +68,9 @@ export function createSharedServer(
 	users: UserStore,
 	/** Remote access when remote.json does not say: see remoteByDefault(host). */
 	remoteDefault: boolean,
-): Server {
+	/** Certificate and key files: serves HTTPS instead of HTTP. */
+	tls?: TlsFiles,
+): Server | HttpsServer {
 	const { dataDir } = base;
 	/** Team notes are shared; each member's personal notes are filed under their name. */
 	const memoryOf = (user: string) =>
@@ -79,7 +91,7 @@ export function createSharedServer(
 		{ maxRequestBodySize: MAX_BODY_BYTES },
 	);
 
-	return createServer(async (req, res) => {
+	const respond = async (req: IncomingMessage, res: ServerResponse) => {
 		const reply = (status: number, body: unknown) =>
 			res
 				.writeHead(status, { "content-type": "application/json" })
@@ -149,7 +161,46 @@ export function createSharedServer(
 						: String(error);
 			reply(error instanceof z.ZodError ? 400 : 500, { error: message });
 		}
+	};
+	return tls ? httpsServer(tls, respond) : createServer(respond);
+}
+
+export interface TlsFiles {
+	cert: string;
+	key: string;
+	/** How often the files are checked for a renewal (ms). */
+	reloadMs?: number;
+}
+
+/**
+ * HTTPS with certificate files, e.g. Let's Encrypt's from certbot. A renewed certificate is
+ * picked up without a restart: the files are checked every minute.
+ */
+function httpsServer(
+	tls: TlsFiles,
+	handler: (req: IncomingMessage, res: ServerResponse) => Promise<unknown>,
+): HttpsServer {
+	const read = () => ({
+		cert: readFileSync(tls.cert),
+		key: readFileSync(tls.key),
 	});
+	const server = createHttpsServer(read(), handler);
+	const reload = () => {
+		try {
+			server.setSecureContext(read());
+		} catch (error) {
+			// Half-written files during a renewal: the next change will load them.
+			console.error(`TLS certificate not reloaded: ${error}`);
+		}
+	};
+	const interval = tls.reloadMs ?? 60_000;
+	watchFile(tls.cert, { interval }, reload);
+	watchFile(tls.key, { interval }, reload);
+	server.on("close", () => {
+		unwatchFile(tls.cert, reload);
+		unwatchFile(tls.key, reload);
+	});
+	return server;
 }
 
 /** The project's team rules sent by a thin client, checked like a local file would be. */

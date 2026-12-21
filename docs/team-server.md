@@ -43,8 +43,8 @@ data. A command is never run twice when that happens. Restart the agent to use t
 
 The project's team rules (`.free-context/protect.json`) still apply: the client sends them with
 each check. The server's own `protect.json` (editable in the dashboard) is the personal level.
-Command outputs travel to the server: put it behind HTTPS (a reverse proxy) when it leaves your
-local network.
+Command outputs travel to the server: use HTTPS when it leaves your local network, with
+`--tls-cert` and `--tls-key` or a reverse proxy (see [the Claude.ai connector](claude-ai-connector.md)).
 
 Other MCP clients can also use the server's index and memory directly, without running code:
 `claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."`.

@@ -11,8 +11,11 @@ commandes ne tournent toujours que par le client léger, sur ta machine.
    ou change-le avec `free-context remote`, `free-context remote on|off`, ou dans les réglages du
    dashboard. Ça s'applique tout de suite ; le client léger est toujours servi.
 2. **Le serveur a besoin d'une adresse HTTPS publique**, car Claude se connecte depuis les serveurs
-   d'Anthropic. Mets un reverse proxy devant le port 8789, par exemple avec Caddy :
-   `free-context.example.com { reverse_proxy 127.0.0.1:8789 }`.
+   d'Anthropic. Soit tu donnes au serveur un certificat pour ton domaine (par exemple celui de
+   Let's Encrypt, obtenu avec certbot), et un certificat renouvelé est pris sans redémarrage :
+   `free-context server --host 0.0.0.0 --tls-cert fullchain.pem --tls-key privkey.pem`
+   (aussi `FREE_CONTEXT_TLS_CERT` et `FREE_CONTEXT_TLS_KEY`) ; soit tu mets un reverse proxy devant
+   le port 8789, par exemple avec Caddy : `free-context.example.com { reverse_proxy 127.0.0.1:8789 }`.
 3. **Dans Claude.ai** : Paramètres, Connecteurs, Ajouter un connecteur personnalisé. Adresse :
    `https://free-context.example.com/mcp`. Connexion : clé API, en-tête `Authorization`, valeur
    `Bearer fc_...` (ton jeton d'équipe, avec le mot Bearer).

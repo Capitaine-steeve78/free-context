@@ -11,8 +11,11 @@ light client on your machine.
    `free-context remote`, `free-context remote on|off`, or in the dashboard settings. It applies
    at once; the light client is always served.
 2. **The server needs a public HTTPS address**, because Claude connects from Anthropic's servers.
-   Put a reverse proxy in front of port 8789, for example with Caddy:
-   `free-context.example.com { reverse_proxy 127.0.0.1:8789 }`.
+   Either give the server a certificate for your domain (for example Let's Encrypt's, from
+   certbot), renewed certificates are picked up without a restart:
+   `free-context server --host 0.0.0.0 --tls-cert fullchain.pem --tls-key privkey.pem`
+   (also `FREE_CONTEXT_TLS_CERT` and `FREE_CONTEXT_TLS_KEY`); or put a reverse proxy in front
+   of port 8789, for example with Caddy: `free-context.example.com { reverse_proxy 127.0.0.1:8789 }`.
 3. **In Claude.ai**: Settings, Connectors, Add custom connector. Address:
    `https://free-context.example.com/mcp`. Sign-in: API key, header `Authorization`, value
    `Bearer fc_...` (your team token, with the word Bearer).

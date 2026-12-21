@@ -46,8 +46,9 @@ réutiliser le serveur.
 
 Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
 les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
-de niveau personnel. Les sorties des commandes partent vers le serveur : mets-le derrière HTTPS
-(un reverse proxy) dès qu'il sort de ton réseau local.
+de niveau personnel. Les sorties des commandes partent vers le serveur : utilise HTTPS
+dès qu'il sort de ton réseau local, avec `--tls-cert` et `--tls-key` ou un reverse proxy (voir
+[le connecteur Claude.ai](claude-ai-connector.md)).
 
 D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
 exécuter de code :

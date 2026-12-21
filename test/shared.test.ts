@@ -1,12 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request as httpsRequest } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TLSSocket } from "node:tls";
 import {
 	Client,
 	StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, it } from "vitest";
+import { findExecutable } from "../src/core/sandbox.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { UserStore } from "../src/gateway/team.js";
@@ -145,4 +149,68 @@ describe("remote access default", () => {
 		expect(remoteByDefault("0.0.0.0")).toBe(true);
 		expect(remoteByDefault("192.168.1.20")).toBe(true);
 	});
+});
+
+const openssl = findExecutable("openssl");
+describe.skipIf(openssl === undefined)("HTTPS", () => {
+	/** A fresh self-signed certificate for localhost, in its own folder. */
+	const makeCert = (dir: string, name: string) => {
+		execFileSync(
+			openssl as string,
+			[
+				"req",
+				"-x509",
+				"-newkey",
+				"rsa:2048",
+				"-nodes",
+				"-days",
+				"1",
+				"-subj",
+				`/CN=${name}`,
+				"-addext",
+				"subjectAltName=IP:127.0.0.1",
+				"-keyout",
+				join(dir, "key.pem"),
+				"-out",
+				join(dir, "cert.pem"),
+			],
+			{ stdio: "ignore" },
+		);
+		return readFileSync(join(dir, "cert.pem"));
+	};
+	/** The subject of the certificate the server shows. */
+	const served = (port: number, ca: Buffer) =>
+		new Promise<string>((done, fail) => {
+			const req = httpsRequest(
+				{ host: "127.0.0.1", port, path: "/mcp", method: "POST", ca },
+				(res) => {
+					const cert = (res.socket as TLSSocket).getPeerCertificate();
+					res.resume();
+					done(String(cert.subject.CN));
+				},
+			);
+			req.on("error", fail);
+			req.end();
+		});
+
+	it("serves HTTPS and picks up a renewed certificate without a restart", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-tls-"));
+		const first = makeCert(dir, "first");
+		const https = createSharedServer(
+			{ stats: new Stats(), store: new Store(":memory:"), dataDir },
+			users,
+			true,
+			{ cert: join(dir, "cert.pem"), key: join(dir, "key.pem"), reloadMs: 100 },
+		);
+		await new Promise<void>((resolve) => https.listen(0, "127.0.0.1", resolve));
+		const port = (https.address() as AddressInfo).port;
+		try {
+			expect(await served(port, first)).toBe("first");
+			const second = makeCert(dir, "second");
+			await new Promise((done) => setTimeout(done, 1500));
+			expect(await served(port, second)).toBe("second");
+		} finally {
+			https.close();
+		}
+	}, 20_000);
 });

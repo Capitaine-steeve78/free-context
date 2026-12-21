@@ -32,7 +32,7 @@ import {
 import { processHook } from "./hook-runner.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
-import { createSharedServer, MCP_PATH } from "./shared/http.js";
+import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
 import {
 	REMOTE_FILE,
 	remoteAccessEnabled,
@@ -42,15 +42,16 @@ import {
 
 const USAGE = `Usage :
   free-context [serve]                 runs the MCP server on stdin/stdout
-  free-context serve --http [--host 127.0.0.1] [--port 8789]
-                                       runs the shared team server (MCP over HTTP, team tokens)
+  free-context serve --http [--host 127.0.0.1] [--port 8789] [--tls-cert <file> --tls-key <file>]
+                                       runs the shared team server (MCP over HTTP, team tokens;
+                                       HTTPS with a certificate)
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
   free-context doctor                  checks the installation
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
                                        plugs Free-Context into an agent (default: claude-code, user)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
-  free-context server [--host 127.0.0.1] [--token <secret>]
+  free-context server [--host 127.0.0.1] [--token <secret>] [--tls-cert <file> --tls-key <file>]
                                        runs the shared server, gateway and dashboard together
   free-context gateway [--host 127.0.0.1] [--port 8787]
                                        runs the gateway (proxy between agents and model APIs)
@@ -74,14 +75,20 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			admin: { type: "boolean", default: false },
 			http: { type: "boolean", default: false },
 			connect: { type: "string" },
+			"tls-cert": { type: "string" },
+			"tls-key": { type: "string" },
 		},
 	});
 	const command = positionals[0] ?? "serve";
+	const tls = tlsFiles(
+		values["tls-cert"] ?? process.env.FREE_CONTEXT_TLS_CERT,
+		values["tls-key"] ?? process.env.FREE_CONTEXT_TLS_KEY,
+	);
 
 	switch (command) {
 		case "serve": {
 			if (values.http) {
-				runSharedServer(values.host, Number(values.port ?? 8789));
+				runSharedServer(values.host, Number(values.port ?? 8789), tls);
 				break;
 			}
 			const deps = localDeps();
@@ -117,6 +124,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			runAll(
 				values.host,
 				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+				tls,
 			);
 			break;
 		case "team":
@@ -345,7 +353,20 @@ function runRemote(choice: string | undefined): void {
 }
 
 /** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
-function runSharedServer(host: string, port: number): void {
+/** Both files or neither: one alone is a mistake worth stopping for. */
+function tlsFiles(
+	cert: string | undefined,
+	key: string | undefined,
+): TlsFiles | undefined {
+	if (!cert && !key) return undefined;
+	if (!cert || !key) {
+		console.error("HTTPS needs both --tls-cert and --tls-key.");
+		process.exit(2);
+	}
+	return { cert, key };
+}
+
+function runSharedServer(host: string, port: number, tls?: TlsFiles): void {
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	const server = createSharedServer(
@@ -358,10 +379,11 @@ function runSharedServer(host: string, port: number): void {
 		},
 		users,
 		remoteByDefault(host),
+		tls,
 	);
 	server.listen(port, host, () => {
 		console.error(
-			`Free-Context shared server on http://${host}:${port}${MCP_PATH}`,
+			`Free-Context shared server on ${tls ? "https" : "http"}://${host}:${port}${MCP_PATH}`,
 		);
 		if (users.list().length === 0)
 			console.error(
@@ -377,7 +399,11 @@ function runSharedServer(host: string, port: number): void {
  * Everything a team server runs, in one process: shared MCP (8789), gateway (8787), dashboard (8788).
  * Creates the first account and a dashboard token when missing, so it works on the first try.
  */
-function runAll(host: string, token: string | undefined): void {
+function runAll(
+	host: string,
+	token: string | undefined,
+	tls: TlsFiles | undefined,
+): void {
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	if (users.list().length === 0)
@@ -386,7 +412,7 @@ function runAll(host: string, token: string | undefined): void {
 		);
 	users.close();
 
-	runSharedServer(host, 8789);
+	runSharedServer(host, 8789, tls);
 	try {
 		runGateway(host, 8787);
 	} catch (error) {
