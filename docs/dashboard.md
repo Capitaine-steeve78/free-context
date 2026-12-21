@@ -10,7 +10,7 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |
-| Activity | Bytes saved per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. |
+| Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of `prices.json`; per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description). |

@@ -266,4 +266,20 @@ describe("dashboard data", () => {
 			readOverview(mkdtempSync(join(tmpdir(), "fc-dash-empty-"))).errors,
 		).toEqual([]);
 	});
+
+	it("prices the tokens saved with the first model of prices.json", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-dash-prices-"));
+		expect(readOverview(dir).priceReference).toBeNull();
+		writeFileSync(
+			join(dir, "prices.json"),
+			JSON.stringify({
+				"model-a": { input: 3, output: 15 },
+				"model-b": { input: 1, output: 5 },
+			}),
+		);
+		expect(readOverview(dir).priceReference).toEqual({
+			model: "model-a",
+			inputPerMillion: 3,
+		});
+	});
 });

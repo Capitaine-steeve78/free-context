@@ -197,7 +197,11 @@ async function loadActivity() {
 		card(kb(raw - returned), "kept out of context") +
 		card(raw ? Math.round((1 - returned / raw) * 100) + " %" : "–", "saved") +
 		card(Math.round((raw - returned) / 4).toLocaleString(), "tokens saved (estimate)") +
-		card("$" + cost.toFixed(2), "gateway cost (estimate)");
+		(data.priceReference
+			? card("$" + (((raw - returned) / 4) * data.priceReference.inputPerMillion / 1e6).toFixed(2),
+				"saved at " + data.priceReference.model + "'s input price (estimate)")
+			: card("–", "$ saved: add prices.json in Settings")) +
+		card("$" + cost.toFixed(2), "spent through the gateway (estimate)");
 
 	const maxSaved = Math.max(1, ...data.savingsByDay.map((d) => d.rawBytes - d.returnedBytes));
 	table("days", data.savingsByDay, [

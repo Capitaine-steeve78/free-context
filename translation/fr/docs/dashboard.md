@@ -10,7 +10,7 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
-| Activity | Octets économisés par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. |
+| Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle de `prices.json` ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
 | Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |

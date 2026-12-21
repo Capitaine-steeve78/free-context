@@ -21,7 +21,7 @@ million tokens). No prices are provided by default because they change often:
 
 ```json
 {
-	"nom-exact-du-modele": {
+	"exact-model-name": {
 		"input": 3,
 		"output": 15,
 		"cacheRead": 0.3,

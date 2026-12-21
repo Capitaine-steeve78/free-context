@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { loadPrices } from "../gateway/activity.js";
 
 /**
  * Runs a query on a database opened read-only. A missing database or table simply means "no data
@@ -55,6 +56,11 @@ export interface Overview {
 	errors: string[];
 	/** The folder read, shown on the page. */
 	dataDir: string;
+	/**
+	 * Price used to turn the tokens saved into dollars: the first model of prices.json, whose
+	 * input price is what those tokens would have cost. Null without prices.json.
+	 */
+	priceReference: { model: string; inputPerMillion: number } | null;
 }
 
 export function readOverview(dataDir: string): Overview {
@@ -95,5 +101,21 @@ export function readOverview(dataDir: string): Overview {
 		),
 		errors,
 		dataDir,
+		priceReference: firstPrice(join(dataDir, "prices.json"), errors),
 	};
+}
+
+function firstPrice(
+	file: string,
+	errors: string[],
+): Overview["priceReference"] {
+	try {
+		const [entry] = Object.entries(loadPrices(file));
+		return entry ? { model: entry[0], inputPerMillion: entry[1].input } : null;
+	} catch (error) {
+		errors.push(
+			`prices.json: ${error instanceof Error ? error.message : error}`,
+		);
+		return null;
+	}
 }
