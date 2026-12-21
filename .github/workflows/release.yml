@@ -8,20 +8,19 @@ name: Release binaries
 # The version number comes from the release's tag (v0.6.0 -> 0.6.0): it is written into the
 # project before each binary is built, then pushed to main so that the repository follows.
 # It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
-# the binaries are then kept as workflow artifacts, not attached to anything.
+# the binaries are then only kept as workflow artifacts, not attached to anything.
 on:
   release:
     types: [published]
   workflow_dispatch:
 
+# Read-only by default: the jobs that install npm packages never hold a token that can write.
 permissions:
-  contents: write # attach files to the release
+  contents: read
 
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
 
   binary:
     needs: checks
@@ -58,24 +57,38 @@ jobs:
           { sha256sum "${{ matrix.name }}" 2>/dev/null || shasum -a 256 "${{ matrix.name }}"; } > "${{ matrix.name }}.sha256"
           cat "${{ matrix.name }}.sha256"
         shell: bash
-      - if: github.event_name == 'release'
-        run: gh release upload "${{ github.event.release.tag_name }}" "build/${{ matrix.name }}" "build/${{ matrix.name }}.sha256" --clobber
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - if: github.event_name != 'release'
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
             build/${{ matrix.name }}
             build/${{ matrix.name }}.sha256
 
-  # Once every binary is attached: the same version number on main, from a Linux runner.
-  version-on-main:
+  # Once every binary is built: attach them to the release. No project code runs here.
+  attach:
     needs: binary
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: build
+          merge-multiple: true
+      - run: gh release upload "$TAG" build/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+
+  # Once every binary is attached: the same version number on main, from a Linux runner.
+  version-on-main:
+    needs: attach
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
