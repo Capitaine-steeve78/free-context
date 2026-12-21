@@ -5,17 +5,29 @@
 // "Without" = the raw output a plain shell or read tool would put in the context.
 // "With" = the text the Free-Context tool actually returns, through a real MCP client.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
+import { getEncoding } from "js-tiktoken";
+import { loadConfig } from "../dist/core/config.js";
 import { Stats } from "../dist/core/stats.js";
 import { Store } from "../dist/core/store.js";
+import {
+	DEFAULT_LOCAL_MODEL,
+	localEmbedder,
+} from "../dist/embeddings/local.js";
 import { createServer } from "../dist/server.js";
 
-/** Same estimate as ctx_stats: about 4 characters per token. */
-const tokens = (bytes) => Math.round(bytes / 4);
+/**
+ * Tokens counted by a real tokenizer, run locally: OpenAI's o200k_base (js-tiktoken). Claude's
+ * own tokenizer is not published; counts differ from one model to another, the ratio much less.
+ */
+const encoder = getEncoding("o200k_base");
+const tokens = (text) => encoder.encode(text).length;
+/** The estimate ctx_stats uses, to show how far it is from the real count. */
+const estimate = (text) => Math.round(Buffer.byteLength(text) / 4);
 
 /** Small deterministic pseudo-random generator (mulberry32), so the data never changes. */
 function random(seed) {
@@ -102,11 +114,12 @@ function bigDoc() {
 
 // --- Runner ---------------------------------------------------------------------------------
 
-async function connect() {
+async function connect(embedder) {
 	const server = createServer({
 		stats: new Stats(),
 		store: new Store(":memory:"),
 		dataDir: tmpdir(),
+		embedder,
 	});
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	await server.connect(serverSide);
@@ -120,7 +133,8 @@ async function call(client, name, args) {
 	return result.content.map((c) => c.text ?? "").join("\n");
 }
 
-const work = mkdtempSync(join(tmpdir(), "free-context-bench-"));
+// Inside the project: the sandbox lets ctx_execute read the project folder, not the rest of the disk.
+const work = mkdtempSync(join(process.cwd(), ".bench-"));
 const client = await connect();
 const rows = [];
 
@@ -136,8 +150,8 @@ async function execScenario(name, content, intent, needle) {
 	});
 	rows.push({
 		name,
-		raw: Buffer.byteLength(content),
-		returned: Buffer.byteLength(answer),
+		raw: content,
+		returned: answer,
 		found: answer.includes(needle),
 	});
 }
@@ -166,8 +180,8 @@ const answer = await call(client, "ctx_search", {
 });
 rows.push({
 	name: "Large doc (300 sections) + 1 search",
-	raw: Buffer.byteLength(doc),
-	returned: Buffer.byteLength(indexed) + Buffer.byteLength(answer),
+	raw: doc,
+	returned: indexed + answer,
 	found:
 		answer.includes("## idempotency keys") ||
 		answer.includes("> idempotency keys"),
@@ -184,6 +198,124 @@ for (const topic of TOPICS) {
 }
 timings.sort((a, b) => a - b);
 
+// --- Fidelity: hard cases ------------------------------------------------------------------
+// The intent the agent writes does not always share words with the line it needs. Each case
+// hides one line in 1,500 lines of noise; "first answer" is what ctx_execute returns, "after one
+// search" adds one ctx_search with the same words, as an agent would do next. A case where both
+// miss the line is a lost answer.
+
+/** 1,500 lines of ordinary log, with `line` hidden at `at` (0 to 1). */
+function noisyLog(line, at = 0.6) {
+	const lines = [];
+	for (let i = 0; i < 1500; i++) {
+		lines.push(
+			`2026-12-19T11:${String(i % 60).padStart(2, "0")}:00Z INFO ${sentence(8)}`,
+		);
+		if (i === Math.min(1499, Math.floor(1500 * at))) lines.push(line);
+	}
+	return lines.join("\n");
+}
+
+const HARD_CASES = [
+	[
+		"Vague intent",
+		"why did it crash",
+		"Traceback (most recent call last): KeyError: 'user_id' in billing/invoice.py line 88",
+	],
+	[
+		"Different words",
+		"ERROR timeout",
+		"FATAL db pool exhausted: 0 of 20 connections free",
+	],
+	[
+		"Test failure, other wording",
+		"test failures",
+		"  ✗ checkout totals rounding (expected 10.00, got 9.99)",
+	],
+	[
+		"Panic, no 'error' word",
+		"what went wrong",
+		"panic: index out of range [5] with length 3",
+	],
+	[
+		"Warning, not error",
+		"deprecated calls",
+		"DeprecationWarning: Buffer() is unsafe; use Buffer.from() instead",
+	],
+	[
+		"A number to read",
+		"how many tests failed",
+		"Summary: 1532 tests, 3 failed, 12 skipped",
+	],
+	[
+		"Code, not words",
+		"connection reset",
+		"net: read tcp 10.0.0.4:5432: E_CONNRESET by peer",
+	],
+	["At the very start", "error", "ERROR config: missing DATABASE_URL", 0],
+	["At the very end", "error", "ERROR shutdown: worker 7 did not stop", 1],
+	// Written after the "problem lines" rule, to check it on cases it was not tuned for.
+	[
+		"Killed, no error word",
+		"why did the pod restart",
+		"Last state: Terminated, reason: OOMKilled, exit code 137",
+	],
+	["Signal", "crash", "Segmentation fault (core dumped)"],
+	["HTTP status", "server down", "upstream responded 503 Service Unavailable"],
+	[
+		"npm",
+		"install problem",
+		"npm ERR! code ERESOLVE could not resolve dependency tree",
+	],
+	[
+		"French log, English intent",
+		"connection failure",
+		"ÉCHEC : impossible de joindre le serveur de paiement",
+	],
+];
+
+async function fidelityRun(client) {
+	const fidelity = [];
+	for (const [name, intent, line, at] of HARD_CASES) {
+		const needle = line.trim().slice(0, 30);
+		const file = join(work, `hard-${fidelity.length}.txt`);
+		writeFileSync(file, noisyLog(line, at));
+		const code = `process.stdout.write(process.getBuiltinModule("node:fs").readFileSync(${JSON.stringify(file)}, "utf8"))`;
+		const first = await call(client, "ctx_execute", {
+			language: "javascript",
+			code,
+			intent,
+		});
+		const search = await call(client, "ctx_search", {
+			query: intent,
+			limit: 5,
+		});
+		fidelity.push({
+			name,
+			intent,
+			first: first.includes(needle),
+			afterSearch: first.includes(needle) || search.includes(needle),
+		});
+	}
+	return fidelity;
+}
+const fidelity = await fidelityRun(client);
+
+// With --semantic, the same cases with semantic search, when the built-in model is already
+// downloaded (it is not downloaded for the benchmark): ctx_search then also ranks by meaning.
+// About 10 minutes: every chunk is embedded on the CPU.
+const modelsDir =
+	process.env.FREE_CONTEXT_BENCH_MODELS ?? join(loadConfig().dataDir, "models");
+let semanticFidelity;
+if (
+	process.argv.includes("--semantic") &&
+	existsSync(join(modelsDir, DEFAULT_LOCAL_MODEL))
+) {
+	const semanticClient = await connect(localEmbedder(modelsDir));
+	semanticFidelity = await fidelityRun(semanticClient);
+	await semanticClient.close();
+}
+
 await client.close();
 rmSync(work, { recursive: true, force: true });
 
@@ -191,19 +323,42 @@ rmSync(work, { recursive: true, force: true });
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
 console.log(
-	"| Scenario | Without (raw) | With Free-Context | Saved | Answer kept |",
+	"| Scenario | Without (raw) | With Free-Context | Saved (tokens) | 4-char estimate | Answer kept |",
 );
-console.log("| --- | --- | --- | --- | --- |");
+console.log("| --- | --- | --- | --- | --- | --- |");
 for (const r of rows) {
-	const saved = ((1 - r.returned / r.raw) * 100).toFixed(1);
+	const [raw, returned] = [tokens(r.raw), tokens(r.returned)];
+	const saved = ((1 - returned / raw) * 100).toFixed(1);
 	console.log(
-		`| ${r.name} | ${kb(r.raw)} (~${tokens(r.raw)} tokens) | ${kb(r.returned)} (~${tokens(r.returned)} tokens) | ${saved}% | ${r.found ? "yes" : "NO"} |`,
+		`| ${r.name} | ${kb(Buffer.byteLength(r.raw))}, ${raw.toLocaleString("en")} tokens | ${kb(Buffer.byteLength(r.returned))}, ${returned.toLocaleString("en")} tokens | ${saved}% | ${estimate(r.raw).toLocaleString("en")} → ${estimate(r.returned).toLocaleString("en")} | ${r.found ? "yes" : "NO"} |`,
 	);
 }
 console.log();
 console.log(
 	`Search: ${hits}/${TOPICS.length} topics ranked first; median ${timings[Math.floor(timings.length / 2)].toFixed(1)} ms per ctx_search (MCP round trip included).`,
 );
+console.log();
+const mark = (ok) => (ok ? "found" : "LOST");
+console.log(
+	`| Hard case | Intent | First answer | After one search |${semanticFidelity ? " After one search, semantic |" : ""}`,
+);
+console.log(`| --- | --- | --- | --- |${semanticFidelity ? " --- |" : ""}`);
+for (const [i, f] of fidelity.entries())
+	console.log(
+		`| ${f.name} | "${f.intent}" | ${f.first ? "found" : "missed"} | ${mark(f.afterSearch)} |${semanticFidelity ? ` ${mark(semanticFidelity[i].afterSearch)} |` : ""}`,
+	);
+const lost = fidelity.filter((f) => !f.afterSearch).length;
+console.log();
+console.log(
+	`Fidelity: ${fidelity.filter((f) => f.first).length}/${fidelity.length} found in the first answer, ${lost}/${fidelity.length} lost after one search (${Math.round((lost / fidelity.length) * 100)}% lost).`,
+);
+if (semanticFidelity) {
+	const lostSemantic = semanticFidelity.filter((f) => !f.afterSearch).length;
+	console.log(
+		`With semantic search (${DEFAULT_LOCAL_MODEL}): ${lostSemantic}/${semanticFidelity.length} lost after one search (${Math.round((lostSemantic / semanticFidelity.length) * 100)}% lost).`,
+	);
+} else
+	console.log("Semantic search not measured: its model is not downloaded.");
 console.log(`Node ${process.version}, ${process.platform}.`);
 
 if (rows.some((r) => !r.found) || hits < TOPICS.length) process.exitCode = 1;

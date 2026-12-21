@@ -15,8 +15,9 @@ It then calls the real tools through an MCP client, exactly as an agent would.
 - **With**: the text the Free-Context tool returns to the agent.
 - **Answer kept**: the line the agent was looking for (an error, a deprecated call, a doc
   section) is still in what the tool returns. A saving that loses the answer would be worthless.
-- **Tokens**: estimated at 4 characters per token, the same rule as `ctx_stats`. Real tokenizers
-  differ a little; the ratio is what matters.
+- **Tokens**: counted with a real tokenizer run locally, OpenAI's `o200k_base` (`js-tiktoken`).
+  Claude's own tokenizer is not published, so counts for Claude differ a little; the ratio is
+  what matters. The column "4-char estimate" shows the rule `ctx_stats` uses, for comparison.
 
 The scenarios:
 
@@ -30,15 +31,69 @@ Search quality: each of the 20 doc topics is searched by name and must come firs
 
 ## Results
 
-Node v26.13.0, Windows 10, 2026-12-19:
+Node v26.13.0, Windows 10, 2026-12-21:
 
-| Scenario                            | Without (raw)              | With Free-Context      | Saved | Answer kept |
-| ----------------------------------- | -------------------------- | ---------------------- | ----- | ----------- |
-| Large log (40k lines)               | 3,106.6 KB (~795,281 tokens) | 2.6 KB (~661 tokens) | 99.9% | yes         |
-| Monorepo grep (3k matches)          | 232.2 KB (~59,432 tokens)  | 2.6 KB (~662 tokens)   | 98.9% | yes         |
-| Large doc (300 sections) + 1 search | 503.7 KB (~128,947 tokens) | 4.6 KB (~1,173 tokens) | 99.1% | yes         |
+| Scenario                            | Without (raw)              | With Free-Context    | Saved (tokens) | 4-char estimate   | Answer kept |
+| ----------------------------------- | -------------------------- | -------------------- | -------------- | ----------------- | ----------- |
+| Large log (40k lines)               | 3,106.6 KB, 920,028 tokens | 2.6 KB, 789 tokens   | 99.9%          | 795,281 → 661     | yes         |
+| Monorepo grep (3k matches)          | 232.2 KB, 71,020 tokens    | 2.6 KB, 807 tokens   | 98.9%          | 59,432 → 662      | yes         |
+| Large doc (300 sections) + 1 search | 503.7 KB, 78,816 tokens    | 4.6 KB, 756 tokens   | 99.0%          | 128,947 → 1,173   | yes         |
 
-Search: 20/20 topics ranked first; median 2.3 ms per `ctx_search` (MCP round trip included).
+Search: 20/20 topics ranked first; median 2.1 ms per `ctx_search` (MCP round trip included).
+
+The 4-character rule is off by up to 40% here (it undercounts logs and overcounts prose), but
+the share saved stays the same to within 0.1 point.
+
+## Fidelity: hard cases
+
+The intent an agent writes does not always share words with the line it needs. Each case hides
+one line in 1,500 lines of log. "First answer" is what `ctx_execute` returns; "after one search"
+adds one `ctx_search` with the same words, as an agent would do next. A case where both miss
+the line is a lost answer.
+
+| Hard case                    | Intent                    | First answer | After one search |
+| ---------------------------- | ------------------------- | ------------ | ---------------- |
+| Vague intent (a Traceback)   | "why did it crash"        | found        | found            |
+| Different words (FATAL)      | "ERROR timeout"           | found        | found            |
+| Test failure, other wording  | "test failures"           | found        | found            |
+| Panic, no "error" word       | "what went wrong"         | found        | found            |
+| Warning, not error           | "deprecated calls"        | found        | found            |
+| A number to read             | "how many tests failed"   | found        | found            |
+| Code, not words              | "connection reset"        | found        | found            |
+| At the very start            | "error"                   | found        | found            |
+| At the very end              | "error"                   | found        | found            |
+| French log, English intent   | "connection failure"      | found        | found            |
+| Killed, no error word*       | "why did the pod restart" | missed       | lost             |
+| Signal*                      | "crash"                   | missed       | lost             |
+| HTTP status*                 | "server down"             | missed       | lost             |
+| npm*                         | "install problem"         | missed       | lost             |
+
+4 of 14 lost (29%). Before the two fixes below, 7 of the first 10 were lost (70%):
+- `ctx_execute` searched the intent in the whole index, then kept the passages of its own
+  output: older outputs matching the same words took all the places. It now searches its own
+  output only (same fix for `ctx_batch_execute`).
+- Lines that look like a problem (error, warning, exception, failure, panic, Traceback, ✗...,
+  at most 8) are now always shown with a large output, whatever the intent.
+
+\* Written after that rule, to test it on cases it was not tuned for: all four are lost. The
+rule only knows usual words; an agent should still search with the words of the problem itself.
+With `npm run bench -- --semantic` (built-in model already downloaded, about 10 minutes) the
+search also ranks by meaning; measured before the fixes, it saved the French case and the
+end-of-log case and lost 5 of 10.
+
+## Code graph on a large repository
+
+`node bench/code-graph.mjs <repository>` (after `npm run build`). Django (shallow clone of
+`main`, 2026-12-21), Node v26.13.0, Windows 10:
+
+| Measure                                   | Result                    |
+| ----------------------------------------- | ------------------------- |
+| Files, symbols                            | 3,054 files, 44,882 symbols |
+| First index                               | 59 to 84 s                |
+| Index again, nothing changed              | 1.2 s                     |
+| `code_impact` (depth 3), median           | 134 ms                    |
+| Peak memory of the process                | 338 MB                    |
+| Database                                  | 25 MB                     |
 
 ## Limits of this benchmark
 
@@ -47,4 +102,4 @@ Search: 20/20 topics ranked first; median 2.3 ms per `ctx_search` (MCP round tri
   as the "With" column of the doc scenario.
 - Outputs up to 20 MB per stream are indexed whole. Beyond that, the sandbox keeps the first and
   the last 10 MB and drops the middle.
-- Semantic search is not measured (it needs Ollama).
+- Semantic search is only measured with `--semantic`, on the hard cases.
