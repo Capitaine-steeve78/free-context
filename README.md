@@ -51,8 +51,8 @@ reads of very large files, and a short session summary is given back to the agen
 compacts its context.
 
 Around this core: [project memory](docs/memory.md) kept between sessions, a [code graph](docs/tools.md) that tells
-who uses a function without reading the files, [semantic search](docs/semantic-search.md) through
-Ollama, [Protect rules](docs/protect.md) that block risky commands, a
+who uses a function without reading the files, [semantic search](docs/semantic-search.md) with a
+built-in model, [Protect rules](docs/protect.md) that block risky commands, a
 [self-hosted gateway](docs/gateway.md) that counts tokens and costs per developer, and an
 [Insight dashboard](docs/dashboard.md). A team can share one [server](docs/team-server.md), with
 light clients and [Claude.ai and mobile](docs/claude-ai-connector.md) access. Claude Code is

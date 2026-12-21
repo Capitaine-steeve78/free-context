@@ -18,6 +18,13 @@ Le graphe de code utilise les grammaires tree-sitter TypeScript, TSX et Python (
 Copyright (c) 2016-2017 Max Brunsfeld, sous licence MIT (voir les fichiers `*-LICENSE.txt` de
 `assets/grammars`).
 
+## Moteur de recherche sémantique
+
+La recherche sémantique intégrée utilise ONNX Runtime Web (`onnxruntime-web`), Copyright (c)
+Microsoft Corporation, sous licence MIT, et Tokenizers.js (`@huggingface/tokenizers`), sous
+licence Apache-2.0. Le modèle téléchargé au premier usage, all-MiniLM-L6-v2 (sentence-transformers,
+conversion ONNX par Xenova), est sous licence Apache-2.0 ; il ne fait pas partie de ce dépôt.
+
 ## Projet indépendant
 
 Free-Context est un projet indépendant, écrit de zéro. Il n'est ni affilié, ni approuvé,

@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 
@@ -45,6 +45,11 @@ const assets = {
 	"grammars/tree-sitter-python.wasm": "assets/grammars/tree-sitter-python.wasm",
 	"web-tree-sitter.wasm": require.resolve(
 		"web-tree-sitter/web-tree-sitter.wasm",
+	),
+	// ONNX Runtime's engine, for the built-in semantic search.
+	"ort-wasm-simd-threaded.wasm": join(
+		dirname(require.resolve("onnxruntime-web")),
+		"ort-wasm-simd-threaded.wasm",
 	),
 };
 const config = join(buildDir, "sea-config.json");

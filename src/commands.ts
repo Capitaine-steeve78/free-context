@@ -375,7 +375,7 @@ function runSharedServer(host: string, port: number, tls?: TlsFiles): void {
 			// Separate from index.sqlite: a developer's local outputs never mix with the team's index.
 			store: new Store(join(dataDir, "shared-index.sqlite")),
 			dataDir,
-			embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
+			embedder: embedderFromEnv(process.env, dataDir),
 		},
 		users,
 		remoteByDefault(host),
@@ -443,6 +443,6 @@ export function localDeps(): Deps {
 			loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
 			loadProtectFile(join(dataDir, "protect.json")),
 		),
-		embedder: embedderFromEnv(process.env, join(dataDir, "embeddings.json")),
+		embedder: embedderFromEnv(process.env, dataDir),
 	};
 }

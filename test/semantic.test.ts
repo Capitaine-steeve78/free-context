@@ -1,9 +1,12 @@
+import { mkdtempSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { type Embedder, Store } from "../src/core/store.js";
+import { localEmbedder } from "../src/embeddings/local.js";
 import { embedderFromEnv, ollamaEmbedder } from "../src/embeddings/ollama.js";
 import { createServer } from "../src/server.js";
 import { call, connect } from "./helpers.js";
@@ -141,7 +144,11 @@ describe("Ollama embedder", () => {
 		}
 	});
 
-	it("is off unless asked for", () => {
+	it("uses the built-in model by default, Ollama or nothing when asked", () => {
+		expect(
+			embedderFromEnv({}, mkdtempSync(join(tmpdir(), "fc-emb-")))?.model,
+		).toBe("all-MiniLM-L6-v2");
+		// No data folder: nowhere to keep the model.
 		expect(embedderFromEnv({})).toBeUndefined();
 		expect(embedderFromEnv({ FREE_CONTEXT_EMBEDDINGS: "off" })).toBeUndefined();
 		expect(
@@ -154,4 +161,21 @@ describe("Ollama embedder", () => {
 			embedderFromEnv({ FREE_CONTEXT_EMBEDDINGS: "magic" }),
 		).toThrow();
 	});
+});
+
+// Downloads the model (about 23 MB) once per machine, into the system's temporary folder.
+describe("built-in model", () => {
+	it("finds texts that mean the same thing with other words", async () => {
+		const embedder = localEmbedder(join(tmpdir(), "free-context-test-models"));
+		const [timeout, connection, jam] = (await embedder.embed([
+			"The network request timed out",
+			"Connection error when calling the server",
+			"I like strawberry jam",
+		])) as [Float32Array, Float32Array, Float32Array];
+		const cosine = (a: Float32Array, b: Float32Array) =>
+			a.reduce((sum, x, i) => sum + x * (b[i] as number), 0);
+		expect(timeout.length).toBe(384);
+		expect(cosine(timeout, connection)).toBeGreaterThan(0.4);
+		expect(cosine(timeout, jam)).toBeLessThan(0.2);
+	}, 300_000);
 });

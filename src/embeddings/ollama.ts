@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import type { Embedder } from "../core/store.js";
+import { localEmbedder } from "./local.js";
 
 /** Default local Ollama address. */
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
@@ -43,30 +45,39 @@ export function ollamaEmbedder(
 
 /** embeddings.json in the data folder (editable from the dashboard). */
 export const embeddingsFileSchema = z.object({
-	provider: z.enum(["off", "ollama"]).default("off"),
+	/** local: the model built into Free-Context. ollama: a local Ollama server. */
+	provider: z.enum(["local", "ollama", "off"]).default("local"),
 	url: z.string().url().optional(),
 	model: z.string().min(1).optional(),
 });
 
 /**
- * Reads the semantic search settings: environment variables first, then `file` (embeddings.json).
- * Off unless one of them says "ollama", because it needs Ollama and a downloaded model.
+ * Reads the semantic search settings: environment variables first, then embeddings.json in
+ * `dataDir`. By default the built-in model, kept in `dataDir`/models; without a data folder there
+ * is nowhere to keep it, so semantic search is off.
  */
 export function embedderFromEnv(
 	env: NodeJS.ProcessEnv = process.env,
-	file?: string,
+	dataDir?: string,
 ): Embedder | undefined {
+	const file = dataDir && join(dataDir, "embeddings.json");
 	const saved =
 		file && existsSync(file)
 			? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
 			: undefined;
-	const kind = (env.FREE_CONTEXT_EMBEDDINGS || saved?.provider || "off")
+	const kind = (
+		env.FREE_CONTEXT_EMBEDDINGS ||
+		saved?.provider ||
+		(dataDir ? "local" : "off")
+	)
 		.trim()
 		.toLowerCase();
 	if (kind === "off") return undefined;
+	if (kind === "local" && dataDir)
+		return localEmbedder(join(dataDir, "models"));
 	if (kind !== "ollama")
 		throw new Error(
-			`FREE_CONTEXT_EMBEDDINGS="${kind}" is not supported (use "ollama" or "off").`,
+			`FREE_CONTEXT_EMBEDDINGS="${kind}" is not supported (use "local", "ollama" or "off").`,
 		);
 	return ollamaEmbedder(
 		env.FREE_CONTEXT_OLLAMA_URL || saved?.url || DEFAULT_OLLAMA_URL,
