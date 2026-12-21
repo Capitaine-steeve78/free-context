@@ -5,10 +5,13 @@
 #   & ([scriptblock]::Create((irm .../install.ps1))) -Connect http://server:8789 -Token fc_...
 #                                                                # a light client of a team server
 #
-# It asks what to install: the latest release (default), the latest pre-release, or the main
-# branch. -Channel stable|prerelease|main (or $env:FREE_CONTEXT_CHANNEL) answers without asking;
-# with no console, the latest release is taken (the newest pre-release when there is no full
-# release yet).
+# It asks two questions, each answered by a parameter or a variable instead:
+#   - how to use it: everything on this machine (default), a team server only (-Server), or a
+#     light client of a team server (-Connect). $env:FREE_CONTEXT_MODE = all|server|client; for a
+#     client, $env:FREE_CONTEXT_SERVER and $env:FREE_CONTEXT_TOKEN give the server and the token.
+#   - what to install: the latest release (default), the latest pre-release, or the main branch.
+#     -Channel stable|prerelease|main, or $env:FREE_CONTEXT_CHANNEL.
+# With no console, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release, which needs nothing else; it goes to
@@ -39,9 +42,31 @@ function Fetch($url, $file) {
 $work = Join-Path ([IO.Path]::GetTempPath()) "free-context-install-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $work | Out-Null
 try {
-    # With "irm | iex" there are no parameters: the variable is the only way.
+    $interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+    # With "irm | iex" there are no parameters: the variables are the only way.
+    $mode = $env:FREE_CONTEXT_MODE
+    if ($Server) { $mode = 'server' }
+    if ($Connect) { $mode = 'client' }
+    if (-not $mode -and $interactive) {
+        Write-Host "How will you use Free-Context?`n  1. everything on this machine: plugged into your agents (default)`n  2. a team server only: no agent setup here`n  3. a light client of a team server (its address and your token are asked next)"
+        $answer = Read-Host 'Your choice [1]'
+        $mode = switch ($answer) { '2' { 'server' } '3' { 'client' } default { 'all' } }
+    }
+    if (-not $mode) { $mode = 'all' }
+    if ('all', 'server', 'client' -notcontains $mode) { Fail 'FREE_CONTEXT_MODE must be all, server or client.' }
+    if ($mode -eq 'client') {
+        if (-not $Connect) { $Connect = $env:FREE_CONTEXT_SERVER }
+        if (-not $Token) { $Token = $env:FREE_CONTEXT_TOKEN }
+        if (-not $Connect -and $interactive) { $Connect = Read-Host 'Team server address (http://<server>:8789)' }
+        if (-not $Token -and $interactive) {
+            $secure = Read-Host 'Your team token (fc_..., not shown)' -AsSecureString
+            $Token = [Net.NetworkCredential]::new('', $secure).Password
+        }
+        if (-not $Connect -or -not $Token) { Fail 'a light client needs the server and a token: -Connect and -Token.' }
+    }
+
     if (-not $Channel) { $Channel = $env:FREE_CONTEXT_CHANNEL }
-    if (-not $Channel -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+    if (-not $Channel -and $interactive) {
         Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)"
         $answer = Read-Host 'Your choice [1]'
         $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } default { 'stable' } }
@@ -137,14 +162,14 @@ try {
     # The daily update follows the same channel.
     try { free-context update channel $Channel | Out-Null } catch {}
 
-    if ($Server) {
+    if ($mode -eq 'server') {
         # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
         free-context remote on
         free-context embeddings
         Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
     } else {
         Step 'Plugging Free-Context into your agents'
-        if ($Connect) { free-context install --connect $Connect --token $Token }
+        if ($mode -eq 'client') { free-context install --connect $Connect --token $Token }
         else { free-context install }
     }
 } finally {

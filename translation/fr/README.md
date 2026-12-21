@@ -30,10 +30,14 @@ fois par jour, quand ton agent le lance, il installe la dernière version du can
 avoir vérifié son empreinte SHA-256 (`free-context update auto off` pour arrêter ;
 `free-context update` pour mettre à jour tout de suite).
 
-Le script demande d'abord quoi installer : la dernière release (par défaut), la dernière
+Le script pose deux questions. D'abord, comment tu vas l'utiliser : tout sur cette machine,
+branché sur tes agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans
+réglage d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du
+serveur et ton jeton. Ensuite, quoi installer : la dernière release (par défaut), la dernière
 pre-release, ou la branche main (construite depuis le code source, il faut Node.js 24+). Sans
-terminal, il prend la dernière release ; `FREE_CONTEXT_CHANNEL=stable|prerelease|main` répond sans
-demander.
+terminal, les choix par défaut s'appliquent. Des variables répondent sans demander :
+`FREE_CONTEXT_MODE=all|server|client` (avec `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN` pour
+un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
 [Ce que l'installation change](docs/install.md).
 
 ## Commandes de base

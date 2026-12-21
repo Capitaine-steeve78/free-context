@@ -6,9 +6,13 @@
 #   curl -fsSL .../install.sh | sh -s -- --connect http://server:8789 --token fc_...
 #                                                      # a light client of a team server
 #
-# It asks what to install: the latest release (default), the latest pre-release, or the main
-# branch. FREE_CONTEXT_CHANNEL=stable|prerelease|main answers without asking; with no terminal,
-# the latest release is taken (the newest pre-release when there is no full release yet).
+# It asks two questions, each answered by an option or a variable instead:
+#   - how to use it: everything on this machine (default), a team server only (--server), or a
+#     light client of a team server (--connect). FREE_CONTEXT_MODE=all|server|client; for a
+#     client, FREE_CONTEXT_SERVER and FREE_CONTEXT_TOKEN give the server and the token.
+#   - what to install: the latest release (default), the latest pre-release, or the main branch.
+#     FREE_CONTEXT_CHANNEL=stable|prerelease|main.
+# With no terminal, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release for this system, which needs nothing
@@ -101,8 +105,42 @@ BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
 tty_in() {
 	if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then "$@" </dev/tty; else "$@" </dev/null; fi
 }
+has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
+
+MODE=${FREE_CONTEXT_MODE:-}
+[ "$SERVER" -eq 1 ] && MODE=server
+case " $* " in *" --connect "*) MODE=connected ;; esac
+if [ -z "$MODE" ] && has_tty; then
+	printf 'How will you use Free-Context?
+  1. everything on this machine: plugged into your agents (default)
+  2. a team server only: no agent setup here
+  3. a light client of a team server (its address and your token are asked next)
+Your choice [1]: '
+	read -r answer </dev/tty || answer=
+	case "$answer" in 2) MODE=server ;; 3) MODE=client ;; *) MODE=all ;; esac
+fi
+MODE=${MODE:-all}
+case "$MODE" in all | server | client | connected) ;; *) fail "FREE_CONTEXT_MODE must be all, server or client." ;; esac
+if [ "$MODE" = client ]; then
+	TEAM_SERVER=${FREE_CONTEXT_SERVER:-}
+	TEAM_TOKEN=${FREE_CONTEXT_TOKEN:-}
+	if [ -z "$TEAM_SERVER" ] && has_tty; then
+		printf 'Team server address (http://<server>:8789): '
+		read -r TEAM_SERVER </dev/tty || TEAM_SERVER=
+	fi
+	if [ -z "$TEAM_TOKEN" ] && has_tty; then
+		printf 'Your team token (fc_..., not shown): '
+		stty -echo </dev/tty 2>/dev/null || true
+		read -r TEAM_TOKEN </dev/tty || TEAM_TOKEN=
+		stty echo </dev/tty 2>/dev/null || true
+		printf '\n'
+	fi
+	[ -n "$TEAM_SERVER" ] && [ -n "$TEAM_TOKEN" ] ||
+		fail "a light client needs the server and a token: FREE_CONTEXT_SERVER and FREE_CONTEXT_TOKEN."
+fi
+
 CHANNEL=${FREE_CONTEXT_CHANNEL:-}
-if [ -z "$CHANNEL" ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+if [ -z "$CHANNEL" ] && has_tty; then
 	printf 'What to install?\n  1. the latest release (default)\n  2. the latest pre-release\n  3. the main branch (built from source, needs Node.js 24+)\nYour choice [1]: '
 	read -r answer </dev/tty || answer=
 	case "$answer" in 2) CHANNEL=prerelease ;; 3) CHANNEL=main ;; *) CHANNEL=stable ;; esac
@@ -137,12 +175,16 @@ fi
 # The daily update follows the same channel.
 "$FC" update channel "$CHANNEL" >/dev/null 2>&1 || true
 
-if [ "$SERVER" -eq 1 ]; then
+if [ "$MODE" = server ]; then
 	# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 	"$FC" remote on
 	tty_in "$FC" embeddings
 	step "Done. Start the team server with: free-context server --host 0.0.0.0"
 else
 	step "Plugging Free-Context into your agents"
-	tty_in "$FC" install "$@"
+	if [ "$MODE" = client ]; then
+		tty_in "$FC" install --connect "$TEAM_SERVER" --token "$TEAM_TOKEN" "$@"
+	else
+		tty_in "$FC" install "$@"
+	fi
 fi

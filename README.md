@@ -28,9 +28,13 @@ system, it needs Node.js 24 or newer. The binary then updates itself: once a day
 starts it, it installs the newest version of the channel you chose, after checking its SHA-256
 (`free-context update auto off` to stop; `free-context update` to update now).
 
-The script first asks what to install: the latest release (default), the latest pre-release, or
-the main branch (built from source, needs Node.js 24+). Without a terminal it takes the latest
-release; `FREE_CONTEXT_CHANNEL=stable|prerelease|main` answers without asking.
+The script asks two questions. First, how you will use it: everything on this machine, plugged
+into your agents (default); a [team server](docs/team-server.md) only, with no agent setup; or a
+light client of a team server, which then asks for the server's address and your token. Then,
+what to install: the latest release (default), the latest pre-release, or the main branch (built
+from source, needs Node.js 24+). Without a terminal the defaults apply. Variables answer without
+asking: `FREE_CONTEXT_MODE=all|server|client` (with `FREE_CONTEXT_SERVER` and
+`FREE_CONTEXT_TOKEN` for a client) and `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
 [What the install changes](docs/install.md).
 
 ## Basic commands
