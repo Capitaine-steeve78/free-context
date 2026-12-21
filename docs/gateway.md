@@ -17,7 +17,11 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code goes through the 
 | `/v1/chat/completions` | `https://api.openai.com`    | `FREE_CONTEXT_OPENAI_UPSTREAM`    |
 
 The log is in `gateway.sqlite`. To get costs, create `prices.json` in the data folder (dollars per
-million tokens). No prices are provided by default because they change often:
+million tokens), or paste it in the dashboard's Settings tab. The dashboard's "$ saved" card uses
+the input price of its first model. [prices.json](prices.json) holds the Claude API prices of
+2026-12-21, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
+5-minute cache write; Haiku 5.5 at its price for prompts up to 100,000 tokens). Prices change:
+check that page before relying on them. Each entry:
 
 ```json
 {
