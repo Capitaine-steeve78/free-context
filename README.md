@@ -56,7 +56,8 @@ built-in model, [Protect rules](docs/protect.md) that block risky commands, a
 [self-hosted gateway](docs/gateway.md) that counts tokens and costs per developer, and an
 [Insight dashboard](docs/dashboard.md). A team can share one [server](docs/team-server.md), with
 light clients and [Claude.ai and mobile](docs/claude-ai-connector.md) access. Claude Code is
-supported today, and [OpenClaw](docs/openclaw.md) through a plugin. How it is built:
+supported today, and [OpenClaw](docs/openclaw.md) through a plugin: see [what works in which
+app](docs/compatibility.md). How it is built:
 [architecture](docs/architecture.md), [how it works](HOW-IT-WORKS.md),
 [development](docs/development.md).
 

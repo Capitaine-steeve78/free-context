@@ -59,7 +59,8 @@ qui bloquent les commandes risquées, une [gateway auto-hébergée](docs/gateway
 jetons et les coûts par développeur, et un [dashboard Insight](docs/dashboard.md). Une équipe peut
 partager un [serveur](docs/team-server.md), avec des clients légers et l'accès depuis
 [Claude.ai et le mobile](docs/claude-ai-connector.md). Claude Code est pris en charge aujourd'hui,
-et [OpenClaw](docs/openclaw.md) par un plugin. Comment c'est construit :
+et [OpenClaw](docs/openclaw.md) par un plugin : voir [ce qui marche dans quelle
+app](docs/compatibility.md). Comment c'est construit :
 [architecture](docs/architecture.md), [fonctionnement](HOW-IT-WORKS.md),
 [développement](docs/development.md).
 
