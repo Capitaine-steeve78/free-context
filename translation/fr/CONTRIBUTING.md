@@ -44,5 +44,5 @@ release. Sans lui, les scripts compilent le code de la release.
 
 ## Pull requests
 
-Un sujet par pull request, avec ce qui change et comment tu l'as vérifié. La CI se lance à la
-main (onglet Actions, « Run workflow ») : dis si `npm run check` est passé chez toi.
+Un sujet par pull request, avec ce qui change et comment tu l'as vérifié. La CI tourne sur chaque
+pull request ; lance d'abord `npm run check` chez toi.

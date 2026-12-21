@@ -1,15 +1,26 @@
 name: CI
 
-# Started by hand (Actions > CI > Run workflow), not at each push, and by the release
-# workflow, which builds the binaries only once these checks pass.
+# Runs at each push to main and on each pull request (free: the repository is public and uses
+# the standard runners), by hand (Actions > CI > Run workflow), and from the release workflow,
+# which builds the binaries only once these checks pass.
 # Linux does everything it can (lint, types, every test, build, two Node versions). Windows and
 # macOS only run what depends on the system, since their runners cost more and are slower.
 on:
+  push:
+    branches: [main]
+  # pull_request, not pull_request_target: a pull request's code runs without secrets or write rights.
+  pull_request:
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
+
+# A newer push to the same branch or pull request cancels the run still going. Not when called
+# by the release workflow, whose run must finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   linux:

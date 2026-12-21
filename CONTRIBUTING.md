@@ -44,5 +44,5 @@ Without it, the scripts build from the release's source.
 
 ## Pull requests
 
-One topic per pull request, with what changed and how you checked it. The CI runs by hand
-(Actions tab, "Run workflow"), so say whether `npm run check` passed on your machine.
+One topic per pull request, with what changed and how you checked it. The CI runs on each pull
+request; run `npm run check` on your machine first.

@@ -12,7 +12,9 @@ npm run format  # corrige le formatage
 npm run bench   # banc d'essai reproductible (translation/fr/BENCHMARKS.md)
 ```
 
-La CI GitHub Actions se lance à la main : onglet Actions, workflow CI, « Run workflow ». Linux
+La CI GitHub Actions tourne à chaque push sur `main` et sur chaque pull request (gratuit pour un
+dépôt public sur les runners standards), et à la main : onglet Actions, workflow CI, « Run
+workflow ». Un push plus récent annule le run qu'il remplace. Linux
 fait tout (lint, types, tous les tests, build, Node 24 et 26). Windows lance les tests une fois,
 pour ses chemins et son dossier de données ; macOS ne lance que les tests du sandbox. Construire
 les binaires de release demande toujours un runner par système : Node construit un binaire à
