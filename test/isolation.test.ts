@@ -278,12 +278,14 @@ describe.skipIf(
 	it("stops the processes the script started, not only the script", async () => {
 		const project = mkdtempSync(join(tmpdir(), "fc-tree-"));
 		const marker = join(project, "late.txt");
-		// The child writes the marker 3 s later; the script itself would wait 30 s.
+		// The child writes the marker 6 s later; the script itself would wait 30 s. 6 s, because
+		// taskkill can take a few seconds to start on a cold Windows CI machine.
 		const code = [
 			"import subprocess, sys, time",
-			`subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3); open(${JSON.stringify(JSON.stringify(marker)).slice(1, -1)}, 'w').write('x')"])`,
+			`subprocess.Popen([sys.executable, "-c", "import time; time.sleep(6); open(${JSON.stringify(JSON.stringify(marker)).slice(1, -1)}, 'w').write('x')"])`,
 			"time.sleep(30)",
 		].join("\n");
+		const started = Date.now();
 		const result = await execute({
 			language: "python",
 			code,
@@ -291,7 +293,9 @@ describe.skipIf(
 			timeoutMs: 1000,
 		});
 		expect(result.timedOut).toBe(true);
-		await new Promise((done) => setTimeout(done, 4000));
+		// Until well after the moment the child would have written the marker.
+		const wait = 8000 - (Date.now() - started);
+		await new Promise((done) => setTimeout(done, Math.max(0, wait)));
 		expect(existsSync(marker)).toBe(false);
-	}, 15_000);
+	}, 20_000);
 });
