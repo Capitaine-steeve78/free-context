@@ -5,7 +5,8 @@
 // - macOS: sandbox-exec, with a profile written for the run (every language);
 // - otherwise, for JavaScript and TypeScript: Node's permission model (Node 25+ for the network);
 // - otherwise: no isolation, and `free-context doctor` says so.
-// shortcut: no Docker yet (docs/design/17-sandbox.md, step 3).
+// "isolation": "docker" in sandbox.json runs every script in a throwaway container instead
+// (for servers: Linux or macOS hosts).
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,8 +18,22 @@ export const sandboxFileSchema = z.object({
 	/** Lets the code reach the network. */
 	network: z.boolean().default(false),
 	/** "off": the code runs as a plain subprocess, with the user's rights. */
-	isolation: z.enum(["auto", "off"]).default("auto"),
+	isolation: z.enum(["auto", "off", "docker"]).default("auto"),
+	/** With "docker": the image of each language, to replace a default one. */
+	images: z.record(z.string(), z.string().min(1)).default({}),
 });
+
+/** Default images for "docker", and the interpreter each one runs. */
+export const DOCKER_IMAGES: Record<
+	string,
+	{ image: string; interpreter: string }
+> = {
+	javascript: { image: "node:26-slim", interpreter: "node" },
+	typescript: { image: "node:26-slim", interpreter: "node" },
+	python: { image: "python:3-slim", interpreter: "python3" },
+	shell: { image: "debian:stable-slim", interpreter: "bash" },
+	powershell: { image: "mcr.microsoft.com/powershell", interpreter: "pwsh" },
+};
 export type SandboxSettings = z.infer<typeof sandboxFileSchema>;
 
 /** sandbox.json of the data folder, read at each run so a change applies at once. */
@@ -38,6 +53,10 @@ export interface IsolationInput {
 	args: string[];
 	/** True when `command` is Node.js (JavaScript, TypeScript). */
 	isNode: boolean;
+	language: string;
+	/** Working folder of the run. */
+	cwd: string;
+	timeoutMs: number;
 	/** Folders the code may read and write: its temporary folder and the project. */
 	dirs: string[];
 	settings: SandboxSettings;
@@ -59,6 +78,8 @@ export interface IsolationTools {
 	bwrap?: string;
 	/** Path of macOS's sandbox-exec, if any. */
 	sandboxExec?: string;
+	/** Path of the docker command, if any. */
+	docker?: string;
 	/** Major version of the `node` that runs JavaScript, if found. */
 	nodeMajor?: number;
 }
@@ -74,6 +95,13 @@ export function isolate(
 			args,
 			level: "off (sandbox.json)",
 			networkBlocked: false,
+		};
+	if (settings.isolation === "docker")
+		return {
+			command: dockerCommand(tools),
+			args: dockerArgs(input),
+			level: "docker",
+			networkBlocked: !settings.network,
 		};
 	if (tools.platform === "linux" && tools.bwrap)
 		return {
@@ -100,6 +128,56 @@ export function isolate(
 		};
 	}
 	return { command, args, level: "none", networkBlocked: false };
+}
+
+function dockerCommand(tools: IsolationTools): string {
+	if (tools.platform === "win32")
+		throw new Error(
+			'"isolation": "docker" needs a Linux or macOS host: the folders are shared at the same path.',
+		);
+	if (!tools.docker)
+		throw new Error(
+			'"isolation": "docker" is set in sandbox.json, but docker was not found.',
+		);
+	return tools.docker;
+}
+
+/**
+ * A throwaway container: the two folders at the same path, the user's own ids (files stay
+ * theirs), no network unless allowed. `timeout` inside the container stops it even if the
+ * docker client is killed.
+ */
+export function dockerArgs(
+	input: Pick<
+		IsolationInput,
+		"args" | "dirs" | "settings" | "language" | "cwd" | "timeoutMs"
+	>,
+	ids = process.getuid
+		? `${process.getuid()}:${process.getgid?.()}`
+		: undefined,
+): string[] {
+	const known = DOCKER_IMAGES[input.language];
+	if (!known) throw new Error(`No docker image for ${input.language}.`);
+	const image = input.settings.images[input.language] ?? known.image;
+	const args = [
+		"run",
+		"--rm",
+		"--network",
+		input.settings.network ? "bridge" : "none",
+	];
+	if (ids) args.push("--user", ids);
+	for (const dir of input.dirs) args.push("--volume", `${dir}:${dir}`);
+	args.push("--workdir", input.cwd, "--env", "HOME=/tmp", image);
+	const seconds = String(Math.ceil(input.timeoutMs / 1000));
+	return [
+		...args,
+		"timeout",
+		"-s",
+		"KILL",
+		seconds,
+		known.interpreter,
+		...input.args,
+	];
 }
 
 /** Node flags: files only in `dirs`, no child process, no network unless allowed. */
@@ -196,6 +274,8 @@ export function detectIsolationTools(
 			// No usable node: JavaScript will fail anyway, with a clear error.
 		}
 	}
+	const docker = findExecutable("docker");
+	if (docker) tools.docker = docker;
 	if (platform === "darwin") {
 		const sandboxExec = findExecutable("sandbox-exec");
 		if (sandboxExec) tools.sandboxExec = sandboxExec;

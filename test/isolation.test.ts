@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	dockerArgs,
 	isolate,
 	readSandboxSettings,
 	sandboxFileSchema,
@@ -22,6 +23,9 @@ const input = {
 	command: "/usr/bin/python3",
 	args: ["script.py"],
 	isNode: false,
+	language: "python",
+	cwd: "/tmp/run",
+	timeoutMs: 30_000,
 	dirs: ["/tmp/run", "/home/me/project"],
 	settings: closed,
 };
@@ -98,6 +102,52 @@ describe("isolation choice", () => {
 		).not.toContain("network");
 	});
 
+	it("runs in a throwaway container with isolation docker", () => {
+		const docker = sandboxFileSchema.parse({
+			isolation: "docker",
+			images: { python: "my/python" },
+		});
+		const args = dockerArgs({ ...input, settings: docker }, "1000:1000");
+		expect(args).toEqual([
+			"run",
+			"--rm",
+			"--network",
+			"none",
+			"--user",
+			"1000:1000",
+			"--volume",
+			"/tmp/run:/tmp/run",
+			"--volume",
+			"/home/me/project:/home/me/project",
+			"--workdir",
+			"/tmp/run",
+			"--env",
+			"HOME=/tmp",
+			"my/python",
+			"timeout",
+			"-s",
+			"KILL",
+			"30",
+			"python3",
+			"script.py",
+		]);
+		expect(
+			isolate(
+				{ ...input, settings: docker },
+				{ platform: "linux", docker: "/usr/bin/docker" },
+			).command,
+		).toBe("/usr/bin/docker");
+		expect(() =>
+			isolate({ ...input, settings: docker }, { platform: "linux" }),
+		).toThrow(/docker was not found/);
+		expect(() =>
+			isolate(
+				{ ...input, settings: docker },
+				{ platform: "win32", docker: "docker" },
+			),
+		).toThrow(/Linux or macOS/);
+	});
+
 	it("says when nothing isolates, and obeys isolation off", () => {
 		expect(isolate(input, { platform: "win32" }).level).toBe("none");
 		const off = isolate(
@@ -112,6 +162,7 @@ describe("isolation choice", () => {
 		expect(readSandboxSettings(dir)).toEqual({
 			network: false,
 			isolation: "auto",
+			images: {},
 		});
 		writeFileSync(join(dir, "sandbox.json"), "{ broken");
 		expect(readSandboxSettings(dir).network).toBe(false);
@@ -171,6 +222,24 @@ describe.skipIf(!jsIsolated)("isolated run", () => {
 			server.close();
 		}
 	});
+
+	it.skipIf(tools.docker === undefined || process.platform === "win32")(
+		"runs in docker without network nor the rest of the disk",
+		async () => {
+			const settings = sandboxFileSchema.parse({ isolation: "docker" });
+			const read = await execute({
+				language: "javascript",
+				projectDir: project,
+				sandbox: settings,
+				code: `import { readFileSync } from "node:fs"; console.log(readFileSync(${JSON.stringify(join(project, "inside.txt"))}, "utf8")); try { readFileSync(${JSON.stringify(outside)}); console.log("leak"); } catch { console.log("no outside"); } try { await fetch("https://example.com"); console.log("online"); } catch { console.log("offline"); }`,
+				timeoutMs: 120_000,
+			});
+			expect(read.stdout).toContain("visible");
+			expect(read.stdout).toContain("no outside");
+			expect(read.stdout).toContain("offline");
+		},
+		180_000,
+	);
 
 	it.skipIf(!osIsolated)(
 		"isolates shell scripts too (bubblewrap, sandbox-exec)",

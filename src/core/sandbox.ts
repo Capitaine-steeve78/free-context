@@ -224,6 +224,9 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				command: executable,
 				args: runtime.args(script),
 				isNode: runtime.commands[0] === "node",
+				language,
+				cwd: options.cwd ?? workDir,
+				timeoutMs,
 				dirs: [
 					workDir,
 					resolve(options.projectDir ?? options.cwd ?? process.cwd()),

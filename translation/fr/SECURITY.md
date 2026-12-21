@@ -21,6 +21,7 @@ sauf si `sandbox.json` l'autorise :
 - Ailleurs, JavaScript et TypeScript seulement, avec le modèle de permissions de Node (Node 25 ou
   plus récent pour le réseau). Node prévient lui-même que ce modèle n'arrête pas un code malveillant.
 - Python, shell et PowerShell sous Windows : pas encore isolés.
+- Sur un serveur, `"isolation": "docker"` lance plutôt chaque script dans un conteneur jetable.
 
 `free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
 comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.

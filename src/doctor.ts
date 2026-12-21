@@ -40,11 +40,31 @@ function checkIsolation(dataDir: string): Check {
 	const tools = isolationTools();
 	const probe = (isNode: boolean) =>
 		isolate(
-			{ command: "/x/bin/run", args: [], isNode, dirs: [], settings },
+			{
+				command: "/x/bin/run",
+				args: [],
+				isNode,
+				language: isNode ? "javascript" : "shell",
+				cwd: "/",
+				timeoutMs: 1000,
+				dirs: [],
+				settings,
+			},
 			tools,
 		);
-	const scripts = probe(false);
-	const js = probe(true);
+	let scripts: ReturnType<typeof probe>;
+	let js: ReturnType<typeof probe>;
+	try {
+		scripts = probe(false);
+		js = probe(true);
+	} catch (error) {
+		// "docker" set without docker: every run would fail.
+		return {
+			status: "fail",
+			label: "Sandbox",
+			detail: error instanceof Error ? error.message : String(error),
+		};
+	}
 	const network = settings.network ? "allowed (sandbox.json)" : "blocked";
 	if (scripts.level !== "none")
 		return {

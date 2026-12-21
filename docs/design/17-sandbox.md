@@ -36,7 +36,11 @@ subprocess.
 2. **Done.** macOS: a `sandbox-exec` profile per run: no network, writes only in the two
    folders, no reading the content of user files elsewhere (`/Users`, other disks, temporary
    folders). Not tried on a Mac yet: the CI now has one, which runs the same tests.
-3. Docker as an option for servers (`"isolation": "docker"`).
+3. **Done.** Docker as an option for servers: `"isolation": "docker"` runs each script in a
+   throwaway container (`--network none`, the two folders mounted at the same path, the user's
+   own ids, `timeout` inside so it stops even if the client is killed). Images per language,
+   replaceable with `"images": { "python": "..." }`. Linux and macOS hosts only. Tested by the
+   Linux CI, not on this PC (no Docker here).
 4. **Done.** On timeout, the whole process tree stops (process group on Unix, `taskkill /T` on
    Windows), not only the main process.
 
