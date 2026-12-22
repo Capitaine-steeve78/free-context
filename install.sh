@@ -171,6 +171,8 @@ Type=oneshot
 ExecStart=/bin/systemctl try-restart free-context.service
 UNIT
 	as_root systemctl daemon-reload
+	# After many restarts in a few seconds, systemd refuses the next one: not here. (Unknown yet: no counter.)
+	as_root systemctl reset-failed free-context.service 2>/dev/null || true
 	as_root systemctl enable --now free-context.service free-context-restart.path
 	# Already running before this install: with the new settings from now on.
 	as_root systemctl restart free-context.service
