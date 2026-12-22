@@ -38,10 +38,6 @@ const SKIPPED_DIRS = new Set([
 ]);
 
 const SCHEMA = `
-PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 5000;
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
 CREATE TABLE IF NOT EXISTS code_roots (
 	root TEXT PRIMARY KEY,
 	indexed_at INTEGER NOT NULL
@@ -137,8 +133,7 @@ export class CodeGraph {
 
 	/** @param path SQLite file (the search index file is fine), or ":memory:". */
 	constructor(path: string) {
-		this.#db = openDatabase(path);
-		this.#db.exec(SCHEMA);
+		this.#db = openDatabase(path, (db) => db.exec(SCHEMA));
 	}
 
 	/** Brings the graph of the repository at `root` up to date. */

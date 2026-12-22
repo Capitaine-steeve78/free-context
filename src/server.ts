@@ -98,6 +98,8 @@ export interface Deps {
 	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
+	/** What went wrong at start (a damaged file, a folder that cannot be written): told to the agent. */
+	problems?: string[];
 }
 
 /** Converts a fetched page to text and indexes it under its URL. */
@@ -135,7 +137,15 @@ export function createServer(
 		dataDir: tmpdir(),
 	},
 ): McpServer {
-	const server = new McpServer({ name: "free-context", version: VERSION });
+	const problems = deps.problems ?? [];
+	const server = new McpServer(
+		{ name: "free-context", version: VERSION },
+		problems.length > 0
+			? {
+					instructions: `Free-Context started with a problem; tell the user:\n${problems.map((p) => `- ${p}`).join("\n")}`,
+				}
+			: {},
+	);
 	if (deps.embedder) deps.store.embedInBackground(deps.embedder);
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
@@ -157,7 +167,13 @@ export function createServer(
 				description:
 					"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
 			},
-			async () => reply(formatChecks(await runDoctor(deps.dataDir))),
+			async () =>
+				reply(
+					[
+						formatChecks(await runDoctor(deps.dataDir)),
+						...problems.map((p) => `✗ ${p}`),
+					].join("\n"),
+				),
 		);
 	}
 	// On a team server, it is the server's version and update, for its admins only.

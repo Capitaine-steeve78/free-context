@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { openDatabase } from "./database.js";
+import { columnsOf, openDatabase } from "./database.js";
 
 export interface ToolStats {
 	calls: number;
@@ -28,9 +28,8 @@ export class Stats {
 			this.#db = path;
 			return;
 		}
-		this.#db = openDatabase(path);
-		this.#db.exec(`
-			PRAGMA journal_mode = WAL;
+		this.#db = openDatabase(path, (db) => {
+			db.exec(`
 			CREATE TABLE IF NOT EXISTS tool_calls (
 				at              INTEGER NOT NULL,
 				tool            TEXT NOT NULL,
@@ -38,12 +37,12 @@ export class Stats {
 				returned_bytes  INTEGER NOT NULL,
 				user            TEXT NOT NULL DEFAULT ''
 			);`);
-		// Files made before calls had a member: the column is added, their calls stay unassigned.
-		const columns = this.#db.prepare("PRAGMA table_info(tool_calls)").all();
-		if (!columns.some((c) => c.name === "user"))
-			this.#db.exec(
-				"ALTER TABLE tool_calls ADD COLUMN user TEXT NOT NULL DEFAULT ''",
-			);
+			// Files made before calls had a member: the column is added, their calls stay unassigned.
+			if (!columnsOf(db, "tool_calls").includes("user"))
+				db.exec(
+					"ALTER TABLE tool_calls ADD COLUMN user TEXT NOT NULL DEFAULT ''",
+				);
+		});
 	}
 
 	/** A team member's view: the same file, their calls filed under their name, their own summary. */

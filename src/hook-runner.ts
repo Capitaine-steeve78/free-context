@@ -1,6 +1,6 @@
 // Runs one agent hook from its raw JSON input to the text the agent expects on stdout.
 // Used by `free-context hook` on the developer's machine, and by the shared server for thin clients.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { getAdapter } from "./adapters/index.js";
@@ -45,7 +45,21 @@ export function processHook(
 		"teamProtect" in sources
 			? sources.teamProtect
 			: loadTeamProtectFile(teamProtectFile(event.cwd));
-	const log = new SessionLog(join(dataDir, "sessions.sqlite"));
+	// A file that cannot be opened (damaged, locked too long) must not stop the hook: the
+	// journal is then kept in memory, and the output passes as it is. The error is logged.
+	const attempt = <T>(file: string, open: () => T): T | undefined => {
+		try {
+			return open();
+		} catch (error) {
+			logHookError(dataDir, `${join(dataDir, file)}: ${errorMessage(error)}`);
+			return undefined;
+		}
+	};
+	const log =
+		attempt(
+			"sessions.sqlite",
+			() => new SessionLog(join(dataDir, "sessions.sqlite")),
+		) ?? new SessionLog(":memory:");
 	// Opened only when a shell output may have to be indexed, to keep the other hooks quick.
 	const files = sources.outputFiles ?? {
 		index: "index.sqlite",
@@ -55,11 +69,11 @@ export function processHook(
 		event.type === "post_tool_use" &&
 		event.action.kind === "shell" &&
 		adapter.capabilities.replaceToolOutput
-			? {
+			? attempt(files.index, () => ({
 					store: new Store(join(dataDir, files.index)),
 					stats: new Stats(join(dataDir, files.stats), sources.owner),
 					owner: sources.owner,
-				}
+				}))
 			: undefined;
 	try {
 		const decision = handleEvent(event, log, {
@@ -98,14 +112,55 @@ export async function runHookCommand(
 		console.error("Missing --agent.");
 		process.exit(2);
 	}
+	const { dataDir } = loadConfig();
+	let input: unknown;
 	try {
-		const output = processHook(agentId, JSON.parse(await text(process.stdin)), {
-			dataDir: loadConfig().dataDir,
-		});
+		input = JSON.parse(await text(process.stdin));
+		const output = processHook(agentId, input, { dataDir });
 		if (output !== undefined) process.stdout.write(output);
 	} catch (error) {
-		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
-		console.error(`free-context hook : ${errorMessage(error)}`);
-		process.exit(1);
+		process.exit(hookFailed(error, input, agentId, dataDir));
 	}
+}
+
+/** Errors of the hooks, which the agent does not show: one line each, the last megabyte or so. */
+const HOOK_ERRORS_FILE = "hook-errors.log";
+
+export function logHookError(dataDir: string, error: unknown): void {
+	const file = join(dataDir, HOOK_ERRORS_FILE);
+	try {
+		if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > 1_000_000)
+			renameSync(file, `${file}.old`);
+		appendFileSync(
+			file,
+			`${new Date().toISOString()} ${errorMessage(error).replaceAll("\n", " ")}\n`,
+		);
+	} catch {
+		// No log either: the agent still goes on.
+	}
+}
+
+/**
+ * What a failed hook does: the error goes to hook-errors.log and the agent goes on (exit 0).
+ * Except before a tool call: an error must never let through what a Protect rule forbids, so
+ * the call is refused with the reason (exit 2). Returns the exit code.
+ */
+export function hookFailed(
+	error: unknown,
+	input: unknown,
+	agentId: string,
+	dataDir: string,
+): number {
+	logHookError(dataDir, error);
+	let beforeCall = false;
+	try {
+		beforeCall = getAdapter(agentId).parseEvent(input).type === "pre_tool_use";
+	} catch {
+		// Not an input we can read: nothing to protect.
+	}
+	if (!beforeCall) return 0;
+	console.error(
+		`Free-Context could not check this call against its Protect rules, so it refuses it: ${errorMessage(error)}. Details in ${join(dataDir, HOOK_ERRORS_FILE)}; free-context doctor checks the installation.`,
+	);
+	return 2;
 }

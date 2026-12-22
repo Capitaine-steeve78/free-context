@@ -5,7 +5,6 @@ import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { loadConfig } from "../core/config.js";
-import { errorMessage } from "../core/errors.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** A hook must not slow the agent down for long when the server is unreachable. */
@@ -16,19 +15,19 @@ export async function runHook(
 	remote: RemoteConfig,
 ): Promise<void> {
 	const agent = argv[argv.indexOf("--agent") + 1];
+	if (!argv.includes("--agent") || !agent) {
+		console.error("Missing --agent.");
+		process.exit(2);
+	}
+	let input: unknown;
 	try {
-		if (!argv.includes("--agent") || !agent)
-			throw new Error("Missing --agent.");
-		const output = await hookOutput(
-			agent,
-			JSON.parse(await text(process.stdin)),
-			remote,
-		);
+		input = JSON.parse(await text(process.stdin));
+		const output = await hookOutput(agent, input, remote);
 		if (output !== null) process.stdout.write(output);
 	} catch (error) {
-		// Exit code 1: non-blocking error for the agent, as in the all-local mode.
-		console.error(`free-context hook : ${errorMessage(error)}`);
-		process.exit(1);
+		// As in the all-local mode: logged, and the agent goes on, unless it is before a tool call.
+		const { hookFailed } = await import("../hook-runner.js");
+		process.exit(hookFailed(error, input, agent, loadConfig().dataDir));
 	}
 }
 

@@ -28,14 +28,6 @@ export interface SearchResult {
 }
 
 const SCHEMA = `
-	PRAGMA foreign_keys = ON;
-	-- Hooks and the server write to the same file: wait for each other instead of failing,
-	-- and let readers go on while one writes. NORMAL: no disk flush on every write (the last
-	-- writes may be lost if the machine itself crashes, never corrupted).
-	PRAGMA busy_timeout = 5000;
-	PRAGMA journal_mode = WAL;
-	PRAGMA synchronous = NORMAL;
-
 	CREATE TABLE IF NOT EXISTS sources (
 		id          INTEGER PRIMARY KEY,
 		-- Team server: the member who indexed it, who alone finds it. '': everyone's (web pages,
@@ -93,9 +85,8 @@ const VISIBLE = "AND (? IS NULL OR s.owner = '' OR s.owner = ?)";
 function addOwnerColumn(db: DatabaseSync): void {
 	const columns = columnsOf(db, "sources");
 	if (columns.length === 0 || columns.includes("owner")) return;
+	// Foreign keys are off until the setup is over (see openDatabase).
 	db.exec(`
-		PRAGMA foreign_keys = OFF;
-		BEGIN;
 		CREATE TABLE sources_new (
 			id          INTEGER PRIMARY KEY,
 			owner       TEXT NOT NULL DEFAULT '',
@@ -107,9 +98,7 @@ function addOwnerColumn(db: DatabaseSync): void {
 		INSERT INTO sources_new (id, label, indexed_at, expires_at)
 			SELECT id, label, indexed_at, expires_at FROM sources;
 		DROP TABLE sources;
-		ALTER TABLE sources_new RENAME TO sources;
-		COMMIT;
-		PRAGMA foreign_keys = ON;`);
+		ALTER TABLE sources_new RENAME TO sources;`);
 }
 
 /** Indexes made before meaning_passages: the column is added (NULL, every passage as before). */
@@ -152,11 +141,12 @@ export class Store {
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
 	constructor(path: string) {
-		this.#db = openDatabase(path);
 		try {
-			addOwnerColumn(this.#db);
-			addMeaningColumn(this.#db);
-			this.#db.exec(SCHEMA);
+			this.#db = openDatabase(path, (db) => {
+				addOwnerColumn(db);
+				addMeaningColumn(db);
+				db.exec(SCHEMA);
+			});
 		} catch (error) {
 			throw new Error(
 				`Cannot create the index (SQLite without FTS5?): ${error}`,

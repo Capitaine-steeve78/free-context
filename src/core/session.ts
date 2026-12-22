@@ -29,10 +29,7 @@ export class SessionLog {
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable journal. */
 	constructor(path: string) {
-		this.#db = openDatabase(path);
-		// Several hooks may write at the same time: WAL + short wait rather than a "database is locked" error.
-		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
-		this.#db.exec(SCHEMA);
+		this.#db = openDatabase(path, (db) => db.exec(SCHEMA));
 		this.#db
 			.prepare("DELETE FROM session_events WHERE at < ?")
 			.run(Date.now() - RETENTION_MS);

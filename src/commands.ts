@@ -11,6 +11,7 @@ import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
+import { openRepairable } from "./core/database.js";
 import { errorMessage } from "./core/errors.js";
 import { Memory } from "./core/memory.js";
 import { teamProtectFile } from "./core/project.js";
@@ -596,13 +597,16 @@ function showFirstToken(dataDir: string, token: string): void {
 }
 
 /** Everything the all-local MCP server needs (also the thin client's fallback). */
-export function localDeps(): Deps {
-	const { dataDir } = loadConfig();
-	return {
-		stats: new Stats(join(dataDir, "stats.sqlite")),
-		store: new Store(join(dataDir, "index.sqlite")),
-		code: new CodeGraph(join(dataDir, "index.sqlite")),
+export function localDeps(dataDir = loadConfig().dataDir): Deps {
+	const problems: string[] = [];
+	const repairable = <T>(file: string, open: (path: string) => T) =>
+		openRepairable(join(dataDir, file), open, problems);
+	const deps: Deps = {
+		stats: repairable("stats.sqlite", (path) => new Stats(path)),
+		store: repairable("index.sqlite", (path) => new Store(path)),
+		code: repairable("index.sqlite", (path) => new CodeGraph(path)),
 		dataDir,
+		problems,
 		// Claude Code starts MCP servers in the project folder.
 		memory: new Memory(dataDir, process.cwd()),
 		protect: buildProtectConfig(
@@ -611,6 +615,8 @@ export function localDeps(): Deps {
 		),
 		embedder: embedderFromEnv(process.env, dataDir),
 	};
+	for (const problem of problems) console.error(`free-context: ${problem}`);
+	return deps;
 }
 
 /**
