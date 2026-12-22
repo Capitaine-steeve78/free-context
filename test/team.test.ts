@@ -53,6 +53,13 @@ describe("developer accounts", () => {
 		).toBe(401);
 	});
 
+	it("refuses a name that is not a plain folder name", () => {
+		const users = new UserStore(":memory:");
+		for (const name of ["..", ".", "a/b", "a\\b", "nul", "x.", ""])
+			expect(() => users.add(name, "member"), name).toThrow(/Invalid account/);
+		expect(users.add("jean.dupont", "member")).toMatch(/^fc_/);
+	});
+
 	it("a removed developer can no longer get in", async () => {
 		const users = new UserStore(":memory:");
 		const token = users.add("bob", "admin");

@@ -92,6 +92,28 @@ const post = (body: unknown) =>
 	});
 
 describe("gateway", () => {
+	it("checks the account token before reading or logging anything", async () => {
+		const log = new ActivityLog(":memory:", {});
+		const locked = createGateway({
+			activity: log,
+			// Nothing listens there: a request let through would end in a logged 502.
+			upstreams: { anthropic: "http://127.0.0.1:9" },
+			knownToken: (token) => token === "fc_good",
+		});
+		const port = await listen(locked);
+		try {
+			const response = await fetch(`http://127.0.0.1:${port}/v1/messages`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: "{}",
+			});
+			expect(response.status).toBe(401);
+			expect(log.countRequestsSince(new Date(0))).toBe(0);
+		} finally {
+			locked.close();
+		}
+	});
+
 	it("refuses what a web page in the developer's browser could send", async () => {
 		const send = (headers: Record<string, string>) =>
 			fetch(`${base}/v1/messages`, {

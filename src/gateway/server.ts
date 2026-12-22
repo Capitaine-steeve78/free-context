@@ -24,6 +24,7 @@ import {
 	type Middleware,
 	runPipeline,
 } from "./pipeline.js";
+import { TOKEN_HEADER } from "./team.js";
 
 export interface GatewayOptions {
 	activity: ActivityLog;
@@ -35,6 +36,11 @@ export interface GatewayOptions {
 	tls?: TlsFiles | undefined;
 	/** Listening on this machine only: requests must name it in their Host header. */
 	localOnly?: boolean;
+	/**
+	 * Accounts required: the gateway token is checked before the body is read or anything is
+	 * logged, so that a stranger costs neither memory nor log lines.
+	 */
+	knownToken?: (token: string) => boolean;
 }
 
 /** Maximum size of an agent request (a conversation with images can be large). */
@@ -108,6 +114,19 @@ async function handle(
 			res,
 			415,
 			"The body must be JSON (content-type: application/json).",
+		);
+		return;
+	}
+
+	const token = req.headers[TOKEN_HEADER];
+	if (
+		options.knownToken &&
+		!(typeof token === "string" && options.knownToken(token))
+	) {
+		sendError(
+			res,
+			401,
+			`Missing or unknown gateway token (header ${TOKEN_HEADER}).`,
 		);
 		return;
 	}

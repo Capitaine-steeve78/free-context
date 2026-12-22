@@ -283,6 +283,11 @@ function runGateway(host: string, port: number, tls?: TlsFiles): void {
 		middlewares,
 		tls,
 		localOnly: isLoopback(host),
+		...(config.auth === "required"
+			? {
+					knownToken: (token: string) => users.findByToken(token) !== undefined,
+				}
+			: {}),
 	}).listen(port, host, () => {
 		const base = `${tls ? "https" : "http"}://${host}:${port}`;
 		console.log(`Free-Context gateway listening on ${base}`);

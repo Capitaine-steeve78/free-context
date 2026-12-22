@@ -16,7 +16,11 @@ import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
 import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
-import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
+import {
+	ACCOUNT_NAME,
+	gatewayConfigSchema,
+	UserStore,
+} from "../gateway/team.js";
 import { remoteFileSchema } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
@@ -108,7 +112,10 @@ const skillBodySchema = z.object({
 const teamMemberSchema = z.object({
 	name: z
 		.string()
-		.regex(/^[\w.-]{1,64}$/, "letters, digits, '.', '_' or '-', at most 64"),
+		.regex(
+			ACCOUNT_NAME,
+			"letters, digits, '.', '_' or '-', starting and ending with a letter or digit, at most 64",
+		),
 	admin: z.boolean().default(false),
 });
 

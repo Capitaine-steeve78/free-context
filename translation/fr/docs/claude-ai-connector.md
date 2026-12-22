@@ -9,7 +9,10 @@ commandes ne tournent toujours que par le client léger, sur ta machine.
 1. **L'accès distant doit être activé.** Il est désactivé par défaut sur un serveur qui écoute
    sur 127.0.0.1, et activé par défaut pour une installation « server only » (`--server`). Vérifie
    ou change-le avec `free-context remote`, `free-context remote on|off`, ou dans les réglages du
-   dashboard. Ça s'applique tout de suite ; le client léger est toujours servi.
+   dashboard. Ça s'applique tout de suite ; le client léger est toujours servi. « Off » coupe les
+   connecteurs comme Claude.ai, pas l'accès en lui-même : qui a un jeton d'équipe peut toujours
+   utiliser le serveur, avec le client léger ou un outil qui envoie son en-tête. Pour couper
+   quelqu'un, supprime son compte.
 2. **Le serveur a besoin d'une adresse HTTPS publique**, car Claude se connecte depuis les serveurs
    d'Anthropic. Soit tu donnes au serveur un certificat pour ton domaine (par exemple celui de
    Let's Encrypt, obtenu avec certbot), et un certificat renouvelé est pris sans redémarrage :

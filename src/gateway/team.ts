@@ -68,6 +68,14 @@ export class UserStore {
 
 	/** Creates a developer and returns their token. It is shown only once and cannot be recovered. */
 	add(name: string, role: Role): string {
+		// The name is also a folder (team notes): no "..", nothing Windows would rename or refuse.
+		if (
+			!ACCOUNT_NAME.test(name) ||
+			/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name)
+		)
+			throw new Error(
+				`Invalid account name "${name}": letters, digits, '.', '_' or '-', starting and ending with a letter or digit, at most 64.`,
+			);
 		const token = `fc_${randomBytes(24).toString("base64url")}`;
 		this.#db
 			.prepare(
@@ -115,6 +123,9 @@ function hashToken(token: string): string {
 }
 
 /** Identifies the developer from their token, and removes the token before the request leaves. */
+/** Account names: also used as folder names. */
+export const ACCOUNT_NAME = /^[A-Za-z0-9]([\w.-]{0,62}[A-Za-z0-9])?$/;
+
 export function authMiddleware(users: UserStore): Middleware {
 	return (request) => {
 		const { [TOKEN_HEADER]: token, ...headers } = request.headers;

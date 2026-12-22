@@ -9,7 +9,9 @@ light client on your machine.
 1. **Remote access must be on.** It is off by default on a server that listens on 127.0.0.1,
    and on by default for a "server only" install (`--server`). Check or change it with
    `free-context remote`, `free-context remote on|off`, or in the dashboard settings. It applies
-   at once; the light client is always served.
+   at once; the light client is always served. "Off" turns off connectors such as Claude.ai, not
+   access as such: whoever holds a team token can still use the server, with the light client or
+   a tool that sends its header. To cut someone off, remove their account.
 2. **The server needs a public HTTPS address**, because Claude connects from Anthropic's servers.
    Either give the server a certificate for your domain (for example Let's Encrypt's, from
    certbot), renewed certificates are picked up without a restart:
