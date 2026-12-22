@@ -15,29 +15,32 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		color-scheme: dark;
 		--bg: #000000; --text: #d6d6d6; --bright: #ffffff; --dim: #7c7c7c; --line: #222222;
 		--accent: #e3b341; --ok: #7bc47f; --error: #f0706a;
-		font: 14px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
+		font: 16px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
 	}
-	body { background: var(--bg); color: var(--text); max-width: 1040px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+	/* The tabs in a band on the left, the content over the rest of the screen. */
+	body { background: var(--bg); color: var(--text); margin: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 100vh; }
+	aside { border-right: 1px solid var(--line); padding: 2rem 1.4rem; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; }
+	main { padding: 2rem 2.5rem 4rem; min-width: 0; }
 	::selection { background: var(--accent); color: #000; }
 	a, code { color: var(--bright); }
-	h1 { font-size: 1rem; font-weight: 700; color: var(--bright); margin: 0; }
+	h1 { font-size: 1.1rem; font-weight: 700; color: var(--bright); margin: 0; }
 	h1::before { content: "$ "; color: var(--accent); }
-	.subtitle { color: var(--dim); margin: .2rem 0 0; }
-	h2 { font-size: .78rem; font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 2.5rem 0 .6rem; }
+	.subtitle { color: var(--dim); margin: .4rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+	h2 { font-size: .9rem; font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 2.5rem 0 .6rem; }
 	h2::before { content: "# "; color: var(--accent); }
 
-	nav { display: flex; gap: 1.5rem; margin: 1.8rem 0 0; border-bottom: 1px solid var(--line); }
-	nav button { border: 0; border-bottom: 2px solid transparent; padding: .5rem 0; margin-bottom: -1px; color: var(--dim); }
-	nav button:hover { color: var(--text); background: none; }
-	nav button.active { color: var(--bright); border-bottom-color: var(--accent); }
+	nav { display: flex; flex-direction: column; gap: .2rem; margin: 2rem 0 0; }
+	nav button { border: 0; border-left: 2px solid transparent; padding: .5rem .8rem; text-align: left; color: var(--dim); }
+	nav button:hover { color: var(--text); background: #0c0c0c; }
+	nav button.active { color: var(--bright); border-left-color: var(--accent); background: #0c0c0c; }
 
 	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 2rem 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 	.card { padding: 1rem 1.2rem 1rem 0; }
 	.card + .card { border-left: 1px solid var(--line); padding-left: 1.2rem; }
-	.card .value { font-size: 1.6rem; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
-	.card .label { color: var(--dim); font-size: .8rem; }
+	.card .value { font-size: 1.8rem; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
+	.card .label { color: var(--dim); font-size: .9rem; }
 
-	table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+	table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 	th { font-weight: 500; color: var(--dim); text-align: left; padding: .35rem .8rem .35rem 0; border-bottom: 1px solid var(--line); }
 	td { padding: .35rem .8rem .35rem 0; border-bottom: 1px solid #111; vertical-align: top; overflow-wrap: anywhere; }
 	tbody tr:hover td { background: #0c0c0c; }
@@ -59,13 +62,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 	/* Settings: one panel per file, a label column with its help, then the input. */
 	.panel { border: 1px solid var(--line); padding: 1.4rem 1.6rem 1.2rem; margin: 1.6rem 0; }
-	.panel h3 { font-size: 1rem; font-weight: 600; color: var(--bright); margin: 0 0 .3rem; }
+	.panel h3 { font-size: 1.1rem; font-weight: 600; color: var(--bright); margin: 0 0 .3rem; }
 	.panel h3::before { content: "> "; color: var(--accent); }
 	.panel .about { color: var(--dim); margin: 0 0 1.4rem; max-width: 72ch; }
 	.fields { display: grid; gap: 1.2rem; }
 	.field { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; gap: .5rem 2rem; align-items: start; }
 	.field-label { color: var(--text); padding-top: .3rem; }
-	.field-label small { display: block; color: var(--dim); font-size: .78rem; line-height: 1.5; margin-top: .25rem; }
+	.field-label small { display: block; color: var(--dim); font-size: .88rem; line-height: 1.5; margin-top: .25rem; }
 	.field > :last-child { justify-self: start; max-width: 100%; }
 	.field input[type="checkbox"] { margin-top: .55rem; width: 1rem; height: 1rem; }
 	.field .fields { border-left: 2px solid var(--line); padding-left: 1.2rem; }
@@ -81,18 +84,17 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.record-row .field { display: block; }
 	.record-row .field-label { display: none; }
 	.record-row input[type="number"] { width: 6.5rem; box-sizing: border-box; }
-	.record-head { color: var(--dim); font-size: .8rem; align-items: end; }
+	.record-head { color: var(--dim); font-size: .9rem; align-items: end; }
 	.record-head > .fields span { width: 6.5rem; }
 	.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px dashed var(--line); }
-	.actions .hint { font-size: .8rem; }
+	.actions .hint { font-size: .9rem; }
 	button.primary { color: var(--accent); border-color: var(--accent); }
 	button.primary:hover { color: #000; background: var(--accent); }
 	.panel .error { color: var(--error); }
-	@media (max-width: 720px) { .field, .item .field { grid-template-columns: 1fr; } }
-	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .82rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
+	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .92rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
 	details { margin: 1rem 0 0; color: var(--dim); }
 	summary { cursor: pointer; }
-	pre { font: inherit; font-size: .8rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
+	pre { font: inherit; font-size: .9rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
 
 	.status { position: sticky; top: 0; z-index: 1; background: var(--bg); white-space: pre-wrap; margin: 0; padding: .4rem 0; }
 	.status:empty { padding: 0; }
@@ -100,9 +102,23 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
 	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
+	/* Phone: the band goes on top, the tabs in one row that scrolls sideways. */
+	@media (max-width: 760px) {
+		body { display: block; }
+		aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem 0; }
+		nav { flex-direction: row; overflow-x: auto; margin: 1rem 0 0; gap: 0; }
+		nav button { border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; padding: .6rem .8rem; }
+		nav button.active { border-bottom-color: var(--accent); background: none; }
+		main { padding: 1.2rem 1rem 3rem; }
+		.card + .card { border-left: 0; padding-left: 0; }
+		.fields, .field, .item .field { grid-template-columns: minmax(0, 1fr); }
+		.record-table { overflow-x: auto; }
+		table { display: block; overflow-x: auto; }
+	}
 </style>
 </head>
 <body>
+<aside>
 <h1>Free-Context Insight</h1>
 <p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
 <nav>
@@ -113,6 +129,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="skills" data-i18n>Skills</button>
 	<button data-tab="settings" data-i18n>Settings</button>
 </nav>
+</aside>
+<main>
 <div class="status" id="status" role="status"></div>
 
 <section id="tab-activity">
@@ -171,6 +189,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<p class="hint" data-i18n>Each section is saved on its own, after a check: a wrong value is refused and nothing changes.</p>
 	<div id="configs"></div>
 </section>
+</main>
 <script>
 // Strings of each language but English, by their English text (src/dashboard/i18n/).
 const STRINGS = {{STRINGS}};
@@ -191,6 +210,12 @@ function translatePage() {
 		node.innerHTML = t(node.dataset.i18nKey);
 	}
 }
+
+// A dropdown (<details>) closes when the click lands anywhere else.
+document.addEventListener("click", (event) => {
+	for (const open of document.querySelectorAll("details[open]"))
+		if (!open.contains(event.target)) open.open = false;
+});
 
 const kb = (bytes) => (bytes / 1000).toLocaleString(language, { maximumFractionDigits: 1 }) + " KB";
 const date = (ms) => ms ? new Date(ms).toLocaleString(language) : t("never");
