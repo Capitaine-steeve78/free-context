@@ -38,6 +38,13 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 
 ## Publier une release
 
+Ne change pas le numéro de version à la main : il vient du tag de la release. Publie une release
+avec le tag `vX.Y.Z` (notes à partir de `.github/RELEASE_TEMPLATE.md`) ; le workflow de release
+lance la CI, construit les binaires avec ce numéro, les attache, puis pousse « Version X.Y.Z »
+sur `main`. Ce push arrive après le tag : le code du tag porte donc encore le numéro précédent.
+Pour compiler un tag toi-même, lance d'abord `node scripts/set-version.mjs vX.Y.Z` (voir
+[docs/install.md](docs/install.md#construire-depuis-le-code-source)).
+
 Les scripts d'installation cherchent un fichier `free-context.tgz` sur la dernière release
 GitHub. Pour le créer : `npm pack`, renomme le fichier en `free-context.tgz` et attache-le à la
 release. Sans lui, les scripts compilent le code de la release.

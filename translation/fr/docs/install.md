@@ -34,3 +34,13 @@ Utilise l'un ou l'autre, pas les deux, sinon chaque hook s'exécute deux fois.
 Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus récent) l'écrit
 dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
 Node.js sur la machine.
+
+Le numéro de version est écrit par le workflow de release après la publication : le code d'un tag
+porte encore le numéro précédent (le tag `v0.5.1` indique 0.5.0), alors que les binaires de la
+release ont le bon. Pour compiler un tag avec son propre numéro, écris-le avant de compiler :
+
+```
+git checkout v0.5.1
+node scripts/set-version.mjs v0.5.1
+npm run build:binary
+```

@@ -32,3 +32,13 @@ Use one of the two, not both, or every hook runs twice. `free-context doctor` on
 
 To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
 Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.
+
+The version number is written by the release workflow after the release is published: the source
+of a tag still carries the previous number (the `v0.5.1` tag says 0.5.0), while the release's
+binaries have the right one. To build a tag with its own number, set it before building:
+
+```
+git checkout v0.5.1
+node scripts/set-version.mjs v0.5.1
+npm run build:binary
+```

@@ -38,6 +38,13 @@ npm run bench   # if you touch search, chunking or the tools' output
 
 ## Publishing a release
 
+Do not change the version number by hand: it comes from the release's tag. Publish a release
+tagged `vX.Y.Z` (notes from `.github/RELEASE_TEMPLATE.md`); the release workflow runs the CI,
+builds the binaries with that number, attaches them, then pushes "Version X.Y.Z" to `main`.
+That push comes after the tag, so the tag's own source still carries the previous number; to
+build a tag yourself, run `node scripts/set-version.mjs vX.Y.Z` first (see
+[docs/install.md](docs/install.md#build-from-source)).
+
 The install scripts look for an asset named `free-context.tgz` on the latest GitHub release.
 To make one: `npm pack`, rename the file to `free-context.tgz`, and attach it to the release.
 Without it, the scripts build from the release's source.
