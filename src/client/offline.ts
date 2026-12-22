@@ -1,18 +1,51 @@
 // What a light client indexed while its team server was away, sent to the server once it is back,
 // so the team finds it there. Only what was indexed here during the outage: the local index may
 // hold older things (from before this machine joined a team) that never leave it.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findSecret } from "../core/secrets.js";
 import { Store } from "../core/store.js";
 
-/** Where the outage started, or where an interrupted sending stopped: what is still to send. */
-const STATE_FILE = "offline-sync.json";
+/**
+ * Which server went away and since when, then the last text sent if a sending was interrupted:
+ * what is still to send, and to whom. Never to another server: the person may have changed team.
+ */
+export const OFFLINE_FILE = "offline-sync.json";
 
-/** The server went away: from now on, what is indexed here is to be sent. Kept if already set. */
-export function markOffline(dataDir: string, now = Date.now()): void {
-	const file = join(dataDir, STATE_FILE);
-	if (!existsSync(file)) writeFileSync(file, JSON.stringify({ since: now }));
+interface State {
+	server: string;
+	since: number;
+	/** The last text sent (its number in the index): the sending goes on after it. */
+	afterId?: number;
+}
+
+function readState(dataDir: string): State | undefined {
+	try {
+		return JSON.parse(readFileSync(join(dataDir, OFFLINE_FILE), "utf8"));
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * `server` went away: from now on, what is indexed here is to be sent to it. An outage of the
+ * same server that is still to send keeps its start; another server's is replaced.
+ */
+export function markOffline(
+	dataDir: string,
+	server: string,
+	now = Date.now(),
+): void {
+	if (readState(dataDir)?.server === server) return;
+	writeFileSync(
+		join(dataDir, OFFLINE_FILE),
+		JSON.stringify({ server, since: now } satisfies State),
+	);
+}
+
+/** Nothing is to be sent any more (this machine joins another server, or leaves its team). */
+export function forgetOffline(dataDir: string): void {
+	rmSync(join(dataDir, OFFLINE_FILE), { force: true });
 }
 
 /** One indexed text, as ctx_index on the server takes it. */
@@ -36,17 +69,22 @@ export interface OfflineReport {
  */
 export async function sendOffline(
 	dataDir: string,
+	server: string,
 	send: (text: OfflineText) => Promise<void>,
 	refusal: (source: string) => string | undefined,
 	now = Date.now(),
 ): Promise<OfflineReport | undefined> {
-	const file = join(dataDir, STATE_FILE);
-	if (!existsSync(file)) return undefined;
-	const { since } = JSON.parse(readFileSync(file, "utf8")) as { since: number };
+	const file = join(dataDir, OFFLINE_FILE);
+	const state = readState(dataDir);
+	if (!state) return undefined;
+	if (state.server !== server) {
+		forgetOffline(dataDir);
+		return undefined;
+	}
 	const store = new Store(join(dataDir, "index.sqlite"));
 	const report: OfflineReport = { sent: 0, kept: [] };
 	try {
-		for (const text of store.indexedSince(since)) {
+		for (const text of store.indexedSince(state.since, state.afterId)) {
 			if (text.expiresAt !== null && text.expiresAt <= now) continue;
 			if (refusal(text.source) || findSecret(text.content))
 				report.kept.push(text.source);
@@ -60,7 +98,14 @@ export async function sendOffline(
 				});
 				report.sent++;
 			}
-			writeFileSync(file, JSON.stringify({ since: text.indexedAt }));
+			writeFileSync(
+				file,
+				JSON.stringify({
+					server,
+					since: text.indexedAt,
+					afterId: text.id,
+				} satisfies State),
+			);
 		}
 	} finally {
 		store.close();

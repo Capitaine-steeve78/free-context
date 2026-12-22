@@ -295,7 +295,12 @@ export class Store {
 	 * The texts indexed since `since` (ms) for everyone on this machine, oldest first, rebuilt
 	 * from their passages (a light client sends them to its server when it is back).
 	 */
-	indexedSince(since: number): {
+	indexedSince(
+		since: number,
+		/** Only after this source, at the same time `since` (a sending that was interrupted). */
+		afterId = -1,
+	): {
+		id: number;
 		source: string;
 		content: string;
 		indexedAt: number;
@@ -303,9 +308,9 @@ export class Store {
 	}[] {
 		const sources = this.#db
 			.prepare(
-				"SELECT id, label, indexed_at, expires_at FROM sources WHERE indexed_at >= ? AND owner = '' ORDER BY indexed_at, id",
+				"SELECT id, label, indexed_at, expires_at FROM sources WHERE (indexed_at > ? OR (indexed_at = ? AND id > ?)) AND owner = '' ORDER BY indexed_at, id",
 			)
-			.all(since) as {
+			.all(since, since, afterId) as {
 			id: number;
 			label: string;
 			indexed_at: number;
@@ -315,6 +320,7 @@ export class Store {
 			"SELECT body FROM chunks WHERE source_id = ? ORDER BY id",
 		);
 		return sources.map((s) => ({
+			id: s.id,
 			source: s.label,
 			content: (passages.all(s.id) as { body: string }[])
 				.map((p) => p.body)

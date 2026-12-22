@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { loadConfig, writeJson } from "../core/config.js";
 import { errorMessage } from "../core/errors.js";
 import { baseAddress, CLIENT_FILE } from "./config.js";
+import { forgetOffline } from "./offline.js";
 
 /**
  * Turns this machine into a thin client of a shared server: saves the address and the token in
@@ -53,4 +54,6 @@ export async function connectToServer(
 	mkdirSync(dataDir, { recursive: true });
 	// The token is a secret: readable by this user only (ignored on Windows, where the profile is private).
 	writeJson(join(dataDir, CLIENT_FILE), { server, token }, { mode: 0o600 });
+	// What was indexed during an outage of the previous server is not for this one.
+	forgetOffline(dataDir);
 }

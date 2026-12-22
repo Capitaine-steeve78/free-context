@@ -256,8 +256,8 @@ describe("what was indexed while the server was away", () => {
 		const local = new Store(join(dataDir, "index.sqlite"));
 		local.index("before-the-outage", "# Old\nfrom the all-local days");
 		await new Promise((done) => setTimeout(done, 5));
-		markOffline(dataDir);
-		markOffline(dataDir); // a second outage before sending keeps the first start
+		markOffline(dataDir, "http://a");
+		markOffline(dataDir, "http://a"); // a second outage before sending keeps the first start
 		local.index("notes", "# Build\nthe build needs node 24");
 		local.index(".env", "# Env\nnothing");
 		local.index("keys", "# Key\nAKIAABCDEFGHIJKLMNOP is the key");
@@ -269,6 +269,7 @@ describe("what was indexed while the server was away", () => {
 		await expect(
 			sendOffline(
 				dataDir,
+				"http://a",
 				async (text) => {
 					if (sent.length === 1) throw new Error("gone again");
 					sent.push(text);
@@ -278,6 +279,7 @@ describe("what was indexed while the server was away", () => {
 		).rejects.toThrow("gone again");
 		const report = await sendOffline(
 			dataDir,
+			"http://a",
 			async (text) => {
 				sent.push(text);
 			},
@@ -285,12 +287,46 @@ describe("what was indexed while the server was away", () => {
 		);
 		expect(sent.map((t) => t.source)).toEqual(["notes", "shell-1"]);
 		expect(sent[1]?.ttlHours).toBeGreaterThan(23);
-		// .env was kept by the first try; this one went on from where it stopped.
-		expect(report?.kept).toEqual(["keys"]);
+		// .env and keys were kept by the first try; this one went on from where it stopped.
+		expect(report).toEqual({ sent: 1, kept: [] });
 		// All sent: nothing left for next time.
 		expect(
 			await sendOffline(
 				dataDir,
+				"http://a",
+				async () => {},
+				() => undefined,
+			),
+		).toBeUndefined();
+	});
+
+	it("never goes to another server than the one that was away", async () => {
+		const { markOffline, sendOffline } = await import(
+			"../src/client/offline.js"
+		);
+		const dataDir = mkdtempSync(join(tmpdir(), "fc-offline-team-"));
+		markOffline(dataDir, "http://team-a");
+		const local = new Store(join(dataDir, "index.sqlite"));
+		local.index("while-alone", "# Mine\nindexed after leaving team A");
+		local.close();
+		// Team B goes away: its outage replaces team A's, from now on.
+		markOffline(dataDir, "http://team-b");
+		const sent: string[] = [];
+		await sendOffline(
+			dataDir,
+			"http://team-b",
+			async (text) => {
+				sent.push(text.source);
+			},
+			() => undefined,
+		);
+		expect(sent).toEqual([]);
+		// And team A's outage is never sent to team B.
+		markOffline(dataDir, "http://team-a");
+		expect(
+			await sendOffline(
+				dataDir,
+				"http://team-b",
 				async () => {},
 				() => undefined,
 			),

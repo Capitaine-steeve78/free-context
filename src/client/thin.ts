@@ -126,6 +126,7 @@ export function thinServerFactory(
 		if (remote.sendOffline === false) return;
 		sendOffline(
 			loadConfig().dataDir,
+			remote.server,
 			async ({ source, content, ttlHours }) => {
 				const result = await back.client.callTool({
 					name: "ctx_index",
@@ -315,7 +316,8 @@ async function connectLocal(
 	console.error(
 		`free-context: shared server unavailable (${errorMessage(reason)}), switching to local mode.`,
 	);
-	if (remote.sendOffline !== false) markOffline(loadConfig().dataDir);
+	if (remote.sendOffline !== false)
+		markOffline(loadConfig().dataDir, remote.server);
 	const [{ localDeps }, { createServer }] = await Promise.all([
 		import("../commands.js"),
 		import("../server.js"),
