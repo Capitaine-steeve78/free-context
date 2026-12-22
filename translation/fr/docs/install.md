@@ -16,6 +16,21 @@ D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés,
 Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
 reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
 
+## En plugin Claude Code
+
+Si le binaire `free-context` est déjà dans ton PATH, tu peux le brancher comme plugin au lieu de
+lancer `free-context install` :
+
+```
+/plugin marketplace add Capitaine-steeve78/free-context
+/plugin install free-context@free-context
+```
+
+Utilise l'un ou l'autre, pas les deux, sinon chaque hook s'exécute deux fois.
+`free-context doctor` vérifie seulement ce qu'écrit `free-context install`, pas le plugin.
+
+## Construire depuis le code source
+
 Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus récent) l'écrit
 dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
 Node.js sur la machine.

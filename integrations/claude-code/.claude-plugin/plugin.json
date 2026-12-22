@@ -1,0 +1,63 @@
+{
+	"name": "free-context",
+	"version": "0.5.0",
+	"description": "Keeps large tool outputs out of coding agents' context. Free, self-hostable MCP server.",
+	"author": {
+		"name": "Capitaine-steeve78"
+	},
+	"repository": "https://github.com/Capitaine-steeve78/free-context",
+	"license": "Apache-2.0",
+	"mcpServers": {
+		"free-context": {
+			"command": "free-context"
+		}
+	},
+	"hooks": {
+		"PreToolUse": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "free-context hook --agent claude-code",
+						"timeout": 10
+					}
+				],
+				"matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit"
+			}
+		],
+		"UserPromptSubmit": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "free-context hook --agent claude-code",
+						"timeout": 10
+					}
+				]
+			}
+		],
+		"PostToolUse": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "free-context hook --agent claude-code",
+						"timeout": 10
+					}
+				],
+				"matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit"
+			}
+		],
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "free-context hook --agent claude-code",
+						"timeout": 10
+					}
+				]
+			}
+		]
+	}
+}
