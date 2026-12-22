@@ -531,7 +531,7 @@ async function loadMemory() {
 
 /** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
 const SETTING_GROUPS = {
-	"General": ["language", "update", "session"],
+	"General": ["language", "update", "session", "resources"],
 	"Search and web": ["embeddings", "web"],
 	"Security": ["sandbox", "protect", "remote"],
 	"Gateway": ["gateway", "prices"],

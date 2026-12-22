@@ -133,6 +133,25 @@ Vectors of French, English, code, Spanish and German text are identical to those
 (cosine similarity 1.0000); Russian, Chinese and Arabic text drop to about 0.83, hence the
 `all-languages` choice.
 
+## A whole task: do agents use these tools, and what does it save (v0.7.0, 2026-12-22)
+
+The figures above are for one output. This one is for whole tasks: 8 questions and small changes on
+this repository, given twice each to the same model in Claude Code, on Linux, before and after
+v0.7.0 taught agents when to choose these tools.
+
+| What | Before | After |
+| ---- | ------ | ----- |
+| Tasks done right | 16 of 16 | 16 of 16 |
+| Calls to Free-Context's tools | 10 of 122 | 27 of 120 |
+| Tokens read by the model, all requests | 2,370,212 | 2,270,248 (-4%) |
+| Same, the 6 short tasks | | +9% |
+| Same, the 2 long tasks | | -12% |
+| Cost | $1.66 | $1.81 |
+
+So the gain comes on long tasks. On short ones, describing the tools (about 550 tokens in each
+request) costs more than it saves. Two runs of the same task differ by about as much as the cost
+does here: these runs do not show a lower bill.
+
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.

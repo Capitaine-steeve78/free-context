@@ -1,6 +1,9 @@
 🇬🇧 [English version](../../../../docs/design/16-remote-connector.md)
 
-# Idée 16 : connecteur distant et skills (conception seulement, pas encore de code)
+# Idée 16 : connecteur distant et skills
+
+Ceci est la conception. Elle est faite ; comment s'en servir est dans
+[la page du connecteur](../claude-ai-connector.md).
 
 ## But
 Permettre d'utiliser le serveur partagé comme connecteur MCP distant depuis Claude.ai et l'appli

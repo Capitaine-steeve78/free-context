@@ -7,7 +7,7 @@ run Free-Context on one server and keep only a light client on each machine:
 
 | On each developer's machine: the light client | On the server: everything else |
 | --------------------------------------------- | ------------------------------ |
-| Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
+| Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database, except while the server does not answer. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
 
 **On the server**, one command starts the shared server (port 8789) and the gateway (8787), and
 the dashboard (8788) if it is turned on:
@@ -22,10 +22,10 @@ network, give it a certificate: `free-context server --host 0.0.0.0 --tls-cert <
 <file>`. Without one, tokens and command outputs can be read on the way.
 
 On its first start it creates an `admin` account and prints its token (with no terminal, it writes
-it in `first-admin-token.txt` in the data folder instead of the logs); add one account per
-developer with `free-context team add <name>` or from the dashboard. The gateway only starts beyond
-this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
-`free-context serve --http`, `free-context gateway`, `free-context dashboard`.
+it in `first-admin-token.txt` in the data folder instead of the logs); add one account per developer
+with `free-context team add <name>` (`--admin` for an admin) or from the dashboard. The gateway only
+starts beyond this machine once `"auth": "required"` is set in `gateway.json`. Each part can also
+run alone: `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
 **As a systemd service (Linux).** When systemd runs, the server install asks whether to run the
 server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
@@ -55,21 +55,25 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 ```
 
 **The team dashboard.** Each developer opens the dashboard on their own machine, as usual
-(`free-context dashboard`): on a light client it shows the team server's data, read with the
-token the client already keeps. What each one sees depends on their account, and the server checks
-it at every request:
+(`free-context dashboard`): on a light client it shows the team server's data, read with the token
+the client already keeps. The command opens it in your browser, already signed in, with a link that
+works once; in another browser, sign in with your team token. What each one sees depends on their
+account, and the server checks it at every request:
 
 | Account | Sees and may change |
 | ------- | ------------------- |
 | member  | Their own activity, charts and gateway costs, their own memory notes (and may delete them), and the team's skills, to read. |
 | admin   | Everything: the whole team's activity, the accounts, the server's settings and its updates, the skills. |
 
-Anything a member is not given is refused by the server, whatever the page shows. The server's own
+The version and its update button, the Context tab and the Code tab stay those of the developer's
+own machine: to update the server without waiting, an admin asks their agent for `ctx_update`.
+Anything a member is not given is refused by the server, whatever the page shows. An admin's token
+can manage the server and its accounts from any machine, even when the server's own dashboard is
+off: work with a member account day to day, and keep the admin one for managing. The server's own
 dashboard (port 8788) is off by default; `free-context remote dashboard on` turns it on, from the
-next start. There, everyone signs in with their own team token: it is kept in a cookie for 12
-hours, never in the address, and five wrong tokens in a row make that address wait 15 minutes.
-Since 0.7.0 there is no single dashboard token any more: `--token` and
-`FREE_CONTEXT_DASHBOARD_TOKEN` are not used by `free-context server`.
+next start. There, everyone signs in with their own team token: the sign-in lasts 12 hours, in a
+cookie, and ends at once if the account is removed. Since 0.7.0 there is no single dashboard token
+any more: `--token` and `FREE_CONTEXT_DASHBOARD_TOKEN` are not used by `free-context server`.
 
 **On each developer's machine**, install as usual and give the server and your token:
 
@@ -109,15 +113,14 @@ Each member's command outputs and the texts they index with `ctx_index` are thei
 others' searches do not find them. Web pages (`ctx_fetch_and_index`, `ctx_crawl`) are shared by
 the whole team. A file given to `ctx_index` is read by the client, on the developer's machine.
 
-**Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in
-`web.json` (dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML
-pages in the Chrome or Edge installed on the server, so text built by scripts is indexed too.
-Nothing is downloaded: it needs `playwright-core` in the data folder
-(`npm install playwright-core` there; the npm install already has it) and Chrome, Edge or
-Chromium (or `FREE_CONTEXT_BROWSER` set to one). Without them the page is indexed as before and
-the server log says why. It is slower and runs the site's code, which is why it stays on the
-server. Every request the page makes is checked like a plain fetch; downloads and pop-ups are
-refused; 20 s per page.
+**Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in `web.json`
+(dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML pages in the
+Chrome or Edge installed on the server, so text built by scripts is indexed too. Nothing is
+downloaded: it needs `playwright-core` in the data folder (`npm install playwright-core` there; an
+install built from source already has it) and Chrome, Edge or Chromium (or `FREE_CONTEXT_BROWSER`
+set to one). Without them the page is indexed as before and the server log says why. It is slower
+and runs the site's code, which is why it stays on the server. Every request the page makes is
+checked like a plain fetch; downloads and pop-ups are refused; 20 s per page.
 
 Other MCP clients can also use the server's index and memory directly, without running code:
 `claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."`.

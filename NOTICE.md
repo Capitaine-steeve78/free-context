@@ -35,6 +35,7 @@ Product names mentioned belong to their respective owners.
 
 ## No telemetry
 
-Free-Context does not send any usage data, statistics, or error reports to anyone.
-Everything stays on your machine. The only network connections are those you explicitly request
-(for example a web page to index, or the gateway to your own model provider).
+Free-Context does not send any usage data, statistics, or error reports to anyone. Everything stays
+on your machine. The network is only used for what you ask (a web page to index, the gateway to your
+own model provider, your own team server), to download the search model once, and to read and
+download new versions on GitHub.

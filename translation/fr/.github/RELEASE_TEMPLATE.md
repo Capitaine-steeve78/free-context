@@ -1,7 +1,7 @@
 <!--
 🇬🇧 English version: .github/RELEASE_TEMPLATE.md
 Traduction pour la lecture : les notes publiées sur GitHub sont en anglais.
-Copier le modèle dans les notes d'une nouvelle release (GitHub ne le fait pas tout seul).
+Le workflow Release met ce texte dans le brouillon d'une nouvelle release : le compléter avant de publier.
 Tag : vX.Y.Z    Titre : vX.Y.Z - Les principaux changements en quelques mots
 Dire ce qui change pour l'utilisateur, pas comment le code a changé. Retirer les sections vides.
 -->

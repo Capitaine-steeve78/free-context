@@ -33,14 +33,14 @@ subprocess.
    JavaScript/TypeScript elsewhere; `free-context doctor` says what applies. Tested on
    Windows (JavaScript cannot read outside the project nor reach the network); the CI installs
    bubblewrap on Linux to test every language.
-2. **Done.** macOS: a `sandbox-exec` profile per run: no network, writes only in the two
-   folders, no reading the content of user files elsewhere (`/Users`, other disks, temporary
-   folders). Not tried on a Mac yet: the CI now has one, which runs the same tests.
+2. **Done.** macOS: a `sandbox-exec` profile per run: no network, writes only in the two folders, no
+   reading the content of user files elsewhere (`/Users`, other disks, temporary folders). Tested by
+   the CI on a macOS runner.
 3. **Done.** Docker as an option for servers: `"isolation": "docker"` runs each script in a
-   throwaway container (`--network none`, the two folders mounted at the same path, the user's
-   own ids, `timeout` inside so it stops even if the client is killed). Images per language,
-   replaceable with `"images": { "python": "..." }`. Linux and macOS hosts only. Tested by the
-   Linux CI, not on this PC (no Docker here).
+   throwaway container (`--network none`, the two folders mounted at the same path, the user's own
+   ids, `timeout` inside so it stops even if the client is killed). Images per language, replaceable
+   with `"images": { "python": "..." }`. Linux and macOS hosts only. Tested by the Linux CI, not on
+   Windows.
 4. **Done.** On timeout, the whole process tree stops (process group on Unix, `taskkill /T` on
    Windows), not only the main process.
 

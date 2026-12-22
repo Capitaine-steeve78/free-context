@@ -16,11 +16,16 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code goes through the 
 | `/v1/messages`         | `https://api.anthropic.com` | `FREE_CONTEXT_ANTHROPIC_UPSTREAM` |
 | `/v1/chat/completions` | `https://api.openai.com`    | `FREE_CONTEXT_OPENAI_UPSTREAM`    |
 
+OpenAI's Responses API is not supported yet. When OpenAI streams its answer, it only gives the token
+counts if the request asks for them (`stream_options.include_usage`); without them the request is
+logged without a cost.
+
 The log is in `gateway.sqlite`. Costs use the prices shipped with the version (dollars per million
 tokens). To change or add one, edit it in the dashboard (Settings, Gateway) or in `prices.json` in
 the data folder: that file holds only your changes, so a new version still brings its new prices,
 and yours win. `free-context doctor` shows how many models have a price. The dashboard's "$ saved"
-card uses the input price of the first model (yours first). [The shipped prices](../assets/prices.json)
+card uses the input price of the first model (yours first). [The shipped
+prices](../assets/prices.json)
 are the Claude API prices of
 2026-12-22, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
 5-minute cache write, cacheWrite1h the 1-hour one; without cacheWrite1h, both are counted at
