@@ -54,6 +54,12 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(compareVersions("v0.10.0", "0.9.9")).toBe(1);
 		expect(compareVersions("v0.2.0", "0.2.0")).toBe(0);
 		expect(compareVersions("v0.2.0-beta", "0.2.1")).toBe(-1);
+		// Test versions: before their final version, in the order of their label.
+		expect(compareVersions("v0.5.2-dev002", "0.5.2-dev001")).toBe(1);
+		expect(compareVersions("v0.5.2", "0.5.2-dev001")).toBe(1);
+		expect(compareVersions("v0.5.2-dev001", "0.5.1")).toBe(1);
+		expect(compareVersions("v0.5.2-dev001", "0.5.2-dev001")).toBe(0);
+		expect(compareVersions("v1.0.0-rc.2", "1.0.0-rc.10")).toBe(-1);
 	});
 
 	it("replaces the binary with a newer one whose SHA-256 matches", async () => {

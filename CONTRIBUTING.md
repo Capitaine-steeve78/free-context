@@ -45,6 +45,12 @@ That push comes after the tag, so the tag's own source still carries the previou
 build a tag yourself, run `node scripts/set-version.mjs vX.Y.Z` first (see
 [docs/install.md](docs/install.md#build-from-source)).
 
+A test version takes a suffix and is published as a pre-release: `v0.5.2-dev001`, then
+`v0.5.2-dev002`, then `v0.5.2`. Updates follow that order (semver: a test version comes before its
+final one), on the `prerelease` channel. Only tags starting with `v` and a digit are versions:
+another release, such as `model-e5-latin-1` for the embedding model, gets no binaries and is never
+offered as an update.
+
 The install scripts look for an asset named `free-context.tgz` on the latest GitHub release.
 To make one: `npm pack`, rename the file to `free-context.tgz`, and attach it to the release.
 Without it, the scripts build from the release's source.

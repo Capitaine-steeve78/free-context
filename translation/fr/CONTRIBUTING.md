@@ -45,6 +45,12 @@ sur `main`. Ce push arrive après le tag : le code du tag porte donc encore le n
 Pour compiler un tag toi-même, lance d'abord `node scripts/set-version.mjs vX.Y.Z` (voir
 [docs/install.md](docs/install.md#construire-depuis-le-code-source)).
 
+Une version de test prend un suffixe et se publie en pre-release : `v0.5.2-dev001`, puis
+`v0.5.2-dev002`, puis `v0.5.2`. Les mises à jour suivent cet ordre (semver : une version de test
+passe avant sa version finale), sur le canal `prerelease`. Seuls les tags qui commencent par `v`
+et un chiffre sont des versions : une autre release, comme `model-e5-latin-1` pour le modèle
+d'embeddings, n'a pas de binaires et n'est jamais proposée en mise à jour.
+
 Les scripts d'installation cherchent un fichier `free-context.tgz` sur la dernière release
 GitHub. Pour le créer : `npm pack`, renomme le fichier en `free-context.tgz` et attache-le à la
 release. Sans lui, les scripts compilent le code de la release.

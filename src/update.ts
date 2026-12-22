@@ -72,18 +72,37 @@ export function assetName(
 	return names[`${platform}-${arch}`];
 }
 
-/** -1, 0 or 1, comparing "v1.2.3" or "1.2.3-beta" by their numbers. */
+/**
+ * -1, 0 or 1, comparing versions as semver does: "v1.2.3" by its numbers, and a test version
+ * comes before its final one, in the order of its label (0.5.2-dev001 < 0.5.2-dev002 < 0.5.2).
+ */
 export function compareVersions(a: string, b: string): number {
-	const parts = (v: string) =>
-		v
-			.replace(/^v/, "")
-			.split(/[.-]/)
-			.slice(0, 3)
-			.map((n) => Number.parseInt(n, 10) || 0);
-	const [x, y] = [parts(a), parts(b)];
+	const parse = (v: string) => {
+		const [core = "", ...label] = v.replace(/^v/, "").split("-");
+		return {
+			numbers: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
+			label: label.join("-"), // "" for a final version
+		};
+	};
+	const [x, y] = [parse(a), parse(b)];
 	for (let i = 0; i < 3; i++) {
-		const diff = (x[i] ?? 0) - (y[i] ?? 0);
+		const diff = (x.numbers[i] ?? 0) - (y.numbers[i] ?? 0);
 		if (diff !== 0) return Math.sign(diff);
+	}
+	if (x.label === y.label) return 0;
+	if (!x.label) return 1; // the final version comes after its test versions
+	if (!y.label) return -1;
+	// Dot-separated parts: numbers by value, and before words; words in ASCII order.
+	const [p, q] = [x.label.split("."), y.label.split(".")];
+	for (let i = 0; i < Math.max(p.length, q.length); i++) {
+		const [m, n] = [p[i], q[i]];
+		if (m === undefined) return -1;
+		if (n === undefined) return 1;
+		const [mNum, nNum] = [/^\d+$/.test(m), /^\d+$/.test(n)];
+		if (mNum && nNum && Number(m) !== Number(n))
+			return Math.sign(Number(m) - Number(n));
+		if (mNum !== nNum) return mNum ? -1 : 1;
+		if (m !== n) return m < n ? -1 : 1;
 	}
 	return 0;
 }
