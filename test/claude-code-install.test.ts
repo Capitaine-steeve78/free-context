@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	addCommand,
+	COMMAND_SKILL,
+	commandFile,
+	removeCommand,
+} from "../src/adapters/claude-code-command.js";
+import {
 	addHooks,
 	hookCommand,
 	removeHooks,
@@ -67,5 +73,48 @@ describe("installation in Claude Code", () => {
 		);
 		updateSettingsFile(file, (s) => addHooks(s, command));
 		expect(existsSync(file)).toBe(true);
+	});
+});
+
+describe("the /free-context command", () => {
+	const claudeDir = () => mkdtempSync(join(tmpdir(), "free-context-cmd-"));
+
+	it("is added, updated and removed, leaving nothing behind", () => {
+		const dir = claudeDir();
+		addCommand(dir);
+		addCommand(dir);
+		expect(readFileSync(commandFile(dir), "utf8")).toBe(COMMAND_SKILL);
+		expect(removeCommand(dir)).toContain("removed");
+		expect(existsSync(join(dir, "skills", "free-context"))).toBe(false);
+		expect(removeCommand(dir)).toBeUndefined();
+	});
+
+	it("never replaces nor removes a file of the user's with the same name", () => {
+		const dir = claudeDir();
+		addCommand(dir);
+		writeFileSync(commandFile(dir), "my own skill");
+		expect(addCommand(dir)).toContain("kept");
+		expect(removeCommand(dir)).toBeUndefined();
+		expect(readFileSync(commandFile(dir), "utf8")).toBe("my own skill");
+	});
+
+	it("only starts when typed, and runs nothing the user typed", () => {
+		expect(COMMAND_SKILL).toContain("disable-model-invocation: true");
+		// The typed words appear once, in the prompt: never on a line run by the shell (!`...`).
+		expect(COMMAND_SKILL.match(/\$ARGUMENTS/g)).toHaveLength(1);
+		expect(COMMAND_SKILL).not.toMatch(/(^|\s)!`/m);
+		expect(COMMAND_SKILL).not.toContain("```!");
+		const allowed = COMMAND_SKILL.match(/^ {2}- .*$/gm) ?? [];
+		expect(allowed.filter((t) => t.includes("Bash"))).toEqual([
+			"  - Bash(free-context dashboard)",
+		]);
+	});
+
+	it("is the same in the Claude Code plugin", () => {
+		const plugin = new URL(
+			"../integrations/claude-code/skills/free-context/SKILL.md",
+			import.meta.url,
+		);
+		expect(readFileSync(plugin, "utf8")).toBe(COMMAND_SKILL);
 	});
 });

@@ -48,6 +48,31 @@ jusqu'au redémarrage de ton agent ; pour une mise à jour critique, l'agent et 
 `free-context update auto off` arrête les installations automatiques : une mise à jour critique est
 alors seulement annoncée.
 
+## La commande /free-context dans Claude Code
+
+`free-context install` ajoute aussi une commande `/free-context` à Claude Code (dans
+`~/.claude/skills/free-context/`, ou dans le `.claude/` du projet avec `--scope project`), et
+`free-context uninstall` la retire. Un fichier à toi qui porte le même nom n'est jamais remplacé ni
+supprimé.
+
+| Commande                         | Ce qu'elle fait                                                     |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `/free-context status`           | Ce que Free-Context a économisé dans cette session.                 |
+| `/free-context doctor`           | Vérifie l'installation.                                             |
+| `/free-context update`           | Installe la dernière version. Sur un serveur d'équipe : admins seulement. |
+| `/free-context dashboard`        | Ouvre le dashboard, en arrière-plan : la session continue.          |
+| `/free-context search <mots>`    | Cherche dans ce que Free-Context a indexé.                          |
+
+Sans mot, ou avec un autre mot, elle affiche ces commandes. Toi seul peux la lancer : l'agent ne la
+lance jamais de lui-même. Chaque commande appelle un outil de Free-Context, elle marche donc pareil
+sous Windows et sur un client léger. Ce que tu tapes après n'est jamais lancé par un shell : ce
+n'est qu'une recherche.
+
+Le plugin apporte la même commande. Claude Code la nomme alors d'après le plugin,
+`/free-context:free-context`, et `/free-context` marche aussi tant qu'aucune autre commande ne porte
+ce nom. Avec le plugin, ne lance pas aussi `free-context install`, comme dit plus haut : tu aurais
+la commande deux fois.
+
 ## Construire depuis le code source
 
 Le script d'installation construit la branche main, ou une version de ton choix, avec Node.js 24 ou

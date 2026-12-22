@@ -45,6 +45,29 @@ agent restarts; for a critical update, the agent and the dashboard say so.
 `free-context update` updates now, `--check` only looks. `free-context update auto off` stops the
 automatic installs: a critical update is then only announced.
 
+## The /free-context command in Claude Code
+
+`free-context install` also adds a `/free-context` command to Claude Code (in
+`~/.claude/skills/free-context/`, or the project's `.claude/` with `--scope project`), and
+`free-context uninstall` removes it. A file of yours with the same name is never replaced nor removed.
+
+| Command                          | What it does                                                      |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `/free-context status`           | What Free-Context saved in this session.                          |
+| `/free-context doctor`           | Checks the installation.                                          |
+| `/free-context update`           | Installs the newest version. On a team server: admins only.       |
+| `/free-context dashboard`        | Opens the dashboard, in the background: the session goes on.      |
+| `/free-context search <words>`   | Searches what Free-Context indexed.                               |
+
+With no word, or another word, it lists these commands. Only you can start it: the agent never runs
+it on its own. Each command calls a Free-Context tool, so it works the same on Windows and on a light
+client. What you type after it is never run by a shell: it is only a search query.
+
+The plugin brings the same command. Claude Code then names it after the plugin,
+`/free-context:free-context`, and `/free-context` works too as long as no other command has that
+name. With the plugin, do not also run `free-context install`, as said above: you would have the
+command twice.
+
 ## Build from source
 
 The install script builds the main branch, or a version of your choice, with Node.js 24 or newer:
