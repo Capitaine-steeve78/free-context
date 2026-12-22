@@ -14,6 +14,12 @@
 #     FREE_CONTEXT_CHANNEL=stable|prerelease|main.
 # With no terminal, the defaults apply (the newest pre-release when there is no full release yet).
 #
+# On Linux with systemd, a team server install also asks whether to run it as a service
+# (FREE_CONTEXT_SERVICE=yes|no answers ahead): its own user without root rights, started at boot,
+# restarted after a crash and after an update. Remove it with:
+#   curl -fsSL .../install.sh | sh -s -- --uninstall-service
+# FREE_CONTEXT_BINARY=<file> installs that binary instead of downloading one (tests).
+#
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release for this system, which needs nothing
 #      else; it goes to ~/.local/bin (or $FREE_CONTEXT_BIN_DIR);
@@ -29,6 +35,96 @@ SERVER=0
 
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 step() { printf '==> %s\n' "$1"; }
+
+# --- The team server as a systemd service ---
+SERVICE_USER=free-context
+SERVICE_HOME=/var/lib/free-context
+# The binary lives in the service user's home: the server can then update itself without root.
+SERVICE_BIN=$SERVICE_HOME/bin/free-context
+UNITS=/etc/systemd/system
+# Root rights for creating the user and the units only: sudo when not root already.
+as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
+as_service() { as_root env HOME="$SERVICE_HOME" setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --init-groups "$@"; }
+
+install_service() {
+	step "Creating the $SERVICE_USER user and its service"
+	id "$SERVICE_USER" >/dev/null 2>&1 ||
+		as_root useradd --system --home-dir "$SERVICE_HOME" --create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+	as_root install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 750 "$SERVICE_HOME" "$SERVICE_HOME/bin"
+	as_root install -o "$SERVICE_USER" -g "$SERVICE_USER" -m 755 "$1" "$SERVICE_BIN"
+	# Its settings, in its own data folder: reached from elsewhere, same update channel.
+	as_service "$SERVICE_BIN" remote on
+	as_service "$SERVICE_BIN" update channel "$CHANNEL" >/dev/null
+	tty_in as_service "$SERVICE_BIN" embeddings
+	# A dashboard token that stays the same across restarts, readable by the service only.
+	if ! as_root test -f "$SERVICE_HOME/dashboard.env"; then
+		token=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')
+		printf 'FREE_CONTEXT_DASHBOARD_TOKEN=%s\n' "$token" | as_root tee "$SERVICE_HOME/dashboard.env" >/dev/null
+		as_root chown "$SERVICE_USER:$SERVICE_USER" "$SERVICE_HOME/dashboard.env"
+		as_root chmod 600 "$SERVICE_HOME/dashboard.env"
+	fi
+	as_root tee "$UNITS/free-context.service" >/dev/null <<UNIT
+[Unit]
+Description=Free-Context team server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$SERVICE_USER
+Group=$SERVICE_USER
+Environment=HOME=$SERVICE_HOME
+EnvironmentFile=$SERVICE_HOME/dashboard.env
+ExecStart=$SERVICE_BIN server --host 0.0.0.0
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=$SERVICE_HOME
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+	# A new binary (an update, from the server itself or from here) restarts the server.
+	as_root tee "$UNITS/free-context-restart.path" >/dev/null <<UNIT
+[Unit]
+Description=Restart Free-Context when its binary changes
+
+[Path]
+PathChanged=$SERVICE_BIN
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+	as_root tee "$UNITS/free-context-restart.service" >/dev/null <<UNIT
+[Unit]
+Description=Restart Free-Context after an update
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl try-restart free-context.service
+UNIT
+	as_root systemctl daemon-reload
+	as_root systemctl enable --now free-context.service free-context-restart.path
+	step "Free-Context runs as a service. The first admin token is in: sudo journalctl -u free-context"
+	step "Dashboard token: sudo cat $SERVICE_HOME/dashboard.env"
+	step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
+}
+
+uninstall_service() {
+	step "Removing the Free-Context service"
+	as_root systemctl disable --now free-context.service free-context-restart.path 2>/dev/null || true
+	as_root rm -f "$UNITS/free-context.service" "$UNITS/free-context-restart.path" "$UNITS/free-context-restart.service"
+	as_root systemctl daemon-reload
+	# The data (accounts, index, settings) is kept: the user goes, its folder stays.
+	id "$SERVICE_USER" >/dev/null 2>&1 && as_root userdel "$SERVICE_USER"
+	step "Done. Its data is still in $SERVICE_HOME: delete that folder to remove it too."
+}
+if [ "${1:-}" = "--uninstall-service" ]; then
+	uninstall_service
+	exit 0
+fi
 
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 
@@ -53,11 +149,15 @@ install_binary() {
 		Darwin-arm64) name=free-context-macos-arm64 ;;
 		*) return 1 ;;
 	esac
-	fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
-	expected=$(expected_sha256 "$name")
+	if [ -n "${FREE_CONTEXT_BINARY:-}" ]; then
+		cp "$FREE_CONTEXT_BINARY" "$WORK/free-context"
+	else
+		fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
+		expected=$(expected_sha256 "$name")
 	[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
 	[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
 		fail "the downloaded $name does not match its published SHA-256: nothing was installed."
+	fi
 	step "Installing the standalone binary in $BIN_DIR"
 	mkdir -p "$BIN_DIR"
 	chmod +x "$WORK/free-context"
@@ -202,10 +302,25 @@ fi
 "$FC" update channel "$CHANNEL" >/dev/null 2>&1 || true
 
 if [ "$MODE" = server ]; then
-	# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
-	"$FC" remote on
-	tty_in "$FC" embeddings
-	step "Done. Start the team server with: free-context server --host 0.0.0.0"
+	SERVICE=${FREE_CONTEXT_SERVICE:-}
+	# Linux with systemd running, and the standalone binary (it updates itself).
+	if [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && [ "$FC" != free-context ]; then
+		if [ -z "$SERVICE" ] && has_tty; then
+			printf 'Run the team server as a systemd service (its own user, started at boot)? [Y/n]: '
+			read -r answer </dev/tty || answer=
+			case "$answer" in n | N | no) SERVICE=no ;; *) SERVICE=yes ;; esac
+		fi
+	else
+		SERVICE=no
+	fi
+	if [ "$SERVICE" = yes ]; then
+		install_service "$FC"
+	else
+		# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
+		"$FC" remote on
+		tty_in "$FC" embeddings
+		step "Done. Start the team server with: free-context server --host 0.0.0.0"
+	fi
 else
 	step "Plugging Free-Context into your agents"
 	if [ "$MODE" = client ]; then

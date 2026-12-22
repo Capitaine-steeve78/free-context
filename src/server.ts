@@ -179,8 +179,8 @@ const RESTART_NOTE =
 	"finish the current work cleanly, then wait for their go-ahead before stopping: never stop or " +
 	"restart it yourself.";
 const SERVER_RESTART_NOTE =
-	"The team server must be restarted to use it (its service, or free-context server): tell the " +
-	"user. This machine and its agent are not changed.";
+	"The team server must be restarted to use it: its systemd service (install.sh) does it on its " +
+	"own, otherwise restart free-context server. Tell the user. This machine and its agent are not changed.";
 
 function registerUpdateTool(server: McpServer, deps: Deps): void {
 	const { dataDir, shared } = deps;

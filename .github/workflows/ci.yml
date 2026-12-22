@@ -121,3 +121,38 @@ jobs:
           path: |
             build/${{ matrix.name }}
             build/${{ matrix.name }}.sha256
+
+  # install.sh --server with the systemd service, on a real Linux machine: its own user without
+  # root rights, answering, restarted when its binary changes, then removed.
+  service:
+    needs: binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: free-context-linux-x64
+          path: build
+      - run: |
+          chmod +x build/free-context-linux-x64
+          FREE_CONTEXT_BINARY=$PWD/build/free-context-linux-x64 FREE_CONTEXT_MODE=server \
+            FREE_CONTEXT_SERVICE=yes FREE_CONTEXT_CHANNEL=stable sh install.sh </dev/null
+          # Started, as its own user, and answering.
+          systemctl is-active free-context
+          test "$(ps -o uid= -p "$(systemctl show -p MainPID --value free-context)" | tr -d ' ')" = "$(id -u free-context)"
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8789/health && break; sleep 1; done
+          curl -fs http://127.0.0.1:8789/health
+          # A new binary (as an update writes it) restarts it.
+          before=$(systemctl show -p MainPID --value free-context)
+          sudo -u free-context cp /var/lib/free-context/bin/free-context /var/lib/free-context/bin/new
+          sudo -u free-context mv /var/lib/free-context/bin/new /var/lib/free-context/bin/free-context
+          for i in $(seq 30); do
+            now=$(systemctl show -p MainPID --value free-context)
+            [ "$now" != 0 ] && [ "$now" != "$before" ] && break; sleep 1
+          done
+          test "$now" != "$before"
+          # Removed: service and user gone, data kept.
+          sh install.sh --uninstall-service
+          if systemctl is-active free-context; then exit 1; fi
+          if id free-context; then exit 1; fi
+          test -d /var/lib/free-context

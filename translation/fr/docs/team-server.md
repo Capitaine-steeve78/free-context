@@ -24,6 +24,25 @@ démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `ga
 partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
 `free-context dashboard`.
 
+**En service systemd (Linux).** Quand systemd tourne, l'installation du serveur demande s'il faut
+le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
+
+- tourne sous son propre utilisateur `free-context`, sans droits root, avec son binaire et ses
+  données dans `/var/lib/free-context` (il peut ainsi se mettre à jour lui-même) ;
+- démarre au boot et redémarre après un plantage ;
+- redémarre quand son binaire change, donc une mise à jour (la quotidienne, `ctx_update` par un
+  admin, ou une nouvelle installation) sert tout de suite ;
+- garde le jeton du dashboard dans `/var/lib/free-context/dashboard.env`, le même à chaque
+  redémarrage.
+
+Le premier jeton `admin` est dans `sudo journalctl -u free-context`. Les comptes s'ajoutent avec
+`sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
+dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`) :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
+```
+
 **Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 
 ```sh

@@ -23,6 +23,24 @@ dashboard gets a new token at each start, printed in the output. The gateway onl
 this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
 `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
+**As a systemd service (Linux).** When systemd runs, the server install asks whether to run the
+server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
+
+- runs as its own `free-context` user, without root rights, with its binary and data in
+  `/var/lib/free-context` (so it can update itself);
+- starts at boot and restarts after a crash;
+- restarts when its binary changes, so an update (its daily one, `ctx_update` by an admin, or a
+  new install) is used at once;
+- keeps the dashboard token in `/var/lib/free-context/dashboard.env`, the same across restarts.
+
+The first `admin` token is in `sudo journalctl -u free-context`. Accounts are added with
+`sudo -u free-context -H /var/lib/free-context/bin/free-context team add <name>`, or from the
+dashboard. To remove the service (its data stays in `/var/lib/free-context`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
+```
+
 **On each developer's machine**, install as usual and give the server and your token:
 
 ```sh

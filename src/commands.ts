@@ -515,6 +515,10 @@ function runAll(
 	users.close();
 
 	runSharedServer(host, 8789, tls);
+	// A server runs for weeks: the daily update is looked at every hour (it waits a day itself).
+	// The new binary is used from the next start: the systemd service of install.sh restarts it.
+	updateDaily(dataDir);
+	setInterval(() => updateDaily(dataDir), 60 * 60 * 1000).unref();
 	try {
 		runGateway(host, 8787, tls);
 	} catch (error) {
