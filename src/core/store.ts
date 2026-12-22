@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { chunkText } from "./chunking.js";
+import { mapWithConcurrency } from "./concurrency.js";
 import { columnsOf, openDatabase, transaction } from "./database.js";
 
 /**
@@ -11,6 +12,8 @@ export interface Embedder {
 	readonly model: string;
 	/** `kind`: some models encode a search query differently from the passages it looks for. */
 	embed(texts: string[], kind?: "query" | "passage"): Promise<Float32Array[]>;
+	/** How many requests it computes at the same time (processes of the built-in model). Default 1. */
+	readonly parallel?: number;
 }
 
 /** Texts sent to the embedder in one request. */
@@ -358,8 +361,10 @@ export class Store {
 		const insert = this.#db.prepare(
 			"INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vector) VALUES (?, ?, ?)",
 		);
-		for (let i = 0; i < pending.length; i += batchSize) {
-			const batch = pending.slice(i, i + batchSize);
+		const batches: (typeof pending)[] = [];
+		for (let i = 0; i < pending.length; i += batchSize)
+			batches.push(pending.slice(i, i + batchSize));
+		await mapWithConcurrency(batches, embedder.parallel ?? 1, async (batch) => {
 			const vectors = await embedder.embed(
 				batch.map((c) => `${c.title}\n${c.body}`),
 			);
@@ -377,7 +382,7 @@ export class Store {
 					);
 				} catch {}
 			}
-		}
+		});
 		return { embedded: pending.length };
 	}
 

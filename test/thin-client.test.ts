@@ -183,6 +183,21 @@ describe("thin client when the server is down", () => {
 		expect(answer.text).toContain("still works");
 	});
 
+	it("answers the very first search, on a data folder never used", async () => {
+		const before = process.env.FREE_CONTEXT_DATA_DIR;
+		process.env.FREE_CONTEXT_DATA_DIR = mkdtempSync(
+			join(tmpdir(), "fc-thin-first-"),
+		);
+		try {
+			const client = await connect(thinServerFactory(deadRemote)() as never);
+			const answer = await call(client, "ctx_search", { query: "anything" });
+			expect(answer.isError ?? false).toBe(false);
+			expect(answer.text).not.toContain("no such table");
+		} finally {
+			process.env.FREE_CONTEXT_DATA_DIR = before;
+		}
+	});
+
 	it("still answers hooks locally", async () => {
 		const output = await hookOutput(
 			"claude-code",

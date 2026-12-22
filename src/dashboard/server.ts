@@ -18,6 +18,11 @@ import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
+import {
+	modelCores,
+	RESOURCES_FILE,
+	resourcesFileSchema,
+} from "../core/resources.js";
 import { SESSION_FILE, sessionFileSchema } from "../core/session-settings.js";
 import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
@@ -171,6 +176,11 @@ export const CONFIG_FILES = {
 		schema: embeddingsFileSchema,
 		appliesWhen:
 			"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.",
+	},
+	resources: {
+		file: RESOURCES_FILE,
+		schema: resourcesFileSchema,
+		appliesWhen: "At the next MCP server start.",
 	},
 } as const;
 
@@ -641,6 +651,8 @@ async function api(
 				...(config === "protect" ? { defaultRules: DEFAULT_RULES } : {}),
 				// Prices: the shipped ones, to mark the person's changes and go back to them.
 				...(config === "prices" ? { shipped: shippedPrices() } : {}),
+				// Resources: what this machine gets now, with the automatic choice when the file has none.
+				...(config === "resources" ? { modelCores: modelCores(dataDir) } : {}),
 			});
 		}
 		if (method === "PUT") {

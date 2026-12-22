@@ -525,6 +525,7 @@ const CONFIGS = {
 	prices: ["Model prices", 'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.'],
 	remote: ["Remote access", "Whether Claude.ai and the mobile apps may use this server, through a connector."],
 	web: ["Web pages (team server)", "How the team server reads the web pages the agent asks for."],
+	resources: ["Resources", "How much of this machine Free-Context may use."],
 };
 
 /** Plain names of the fields; the others are named from their key. */
@@ -560,6 +561,7 @@ const LABELS = {
 	"remote.enabled": "Allow remote access",
 	"remote.dashboard": "Dashboard on the server",
 	"web.render": "Read pages",
+	"resources.modelCores": "Cores for search by meaning",
 };
 
 /** Help under a field's name, in plain words. */
@@ -573,6 +575,7 @@ const HELP = {
 	"embeddings.url": "Only for ollama.",
 	"embeddings.model": "Empty: the engine's default model.",
 	"embeddings.makeHere": "Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.",
+	"resources.modelCores": "Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.",
 	"sandbox.network": "Let that code use the internet and local servers.",
 	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
 	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
@@ -919,6 +922,7 @@ async function loadSettings() {
 		try { value = data.content === null ? undefined : JSON.parse(data.content); }
 		catch { section.append(el("p", { class: "error" }, t('This file is not valid JSON: fix it under "Edit the file" below.'))); }
 		if (data.shipped) shippedPrices = data.shipped;
+		if (data.modelCores) section.append(el("p", {}, t("Now: {count} core(s) for search by meaning.", { count: data.modelCores })));
 		const editor = field(data.schema, value, name, true);
 		const save = el("button", { type: "button", class: "primary" }, t("Save"));
 		save.onclick = () => saveConfig(name, editor.read());

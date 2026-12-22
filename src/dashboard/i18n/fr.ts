@@ -223,6 +223,15 @@ export const FR: Record<string, string> = {
 	"Update now": "Mettre à jour maintenant",
 	"Checking…": "Recherche…",
 	"Search by meaning": "Recherche par le sens",
+	Resources: "Ressources",
+	"At the next MCP server start.": "Au prochain démarrage du serveur MCP.",
+	"How much of this machine Free-Context may use.":
+		"Quelle part de cette machine Free-Context peut utiliser.",
+	"Cores for search by meaning": "Cœurs pour la recherche par le sens",
+	"Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.":
+		"Chaque cœur fait tourner le modèle dans son propre processus, sous la priorité de tes programmes, avec environ 500 Mo pendant le calcul. Vide : 1, ou 2 sur une machine d'au moins 4 cœurs avec 2 Go libres. Ils s'arrêtent après 5 minutes sans travail.",
+	"Now: {count} core(s) for search by meaning.":
+		"En ce moment : {count} cœur(s) pour la recherche par le sens.",
 	"Lets a search find text that says the same thing with other words, or in another language.":
 		"Permet à une recherche de trouver un texte qui dit la même chose avec d'autres mots, ou dans une autre langue.",
 	Sandbox: "Sandbox",

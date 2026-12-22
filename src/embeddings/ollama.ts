@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { modelCores } from "../core/resources.js";
 import type { Embedder } from "../core/store.js";
 import { workerEmbedder } from "./worker.js";
 
@@ -89,6 +90,7 @@ export function embedderFromEnv(
 			join(dataDir, "models"),
 			env.FREE_CONTEXT_EMBEDDING_MODEL || saved?.model,
 			saved?.makeHere === true,
+			modelCores(dataDir),
 		);
 	if (kind !== "ollama")
 		throw new Error(

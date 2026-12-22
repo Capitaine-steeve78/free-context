@@ -294,3 +294,40 @@ describe("built-in model", () => {
 		300_000,
 	);
 });
+
+describe("cores for the built-in model", () => {
+	it("is 1, or 2 on a machine with room for it, unless the person chose", async () => {
+		const { autoModelCores, modelCores, RESOURCES_FILE } = await import(
+			"../src/core/resources.js"
+		);
+		expect(autoModelCores(2, 8e9)).toBe(1);
+		expect(autoModelCores(8, 1e9)).toBe(1);
+		expect(autoModelCores(4, 2e9)).toBe(2);
+		const { mkdtempSync, writeFileSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const dir = mkdtempSync(join(tmpdir(), "fc-cores-"));
+		writeFileSync(join(dir, RESOURCES_FILE), '{ "modelCores": 1 }');
+		expect(modelCores(dir)).toBe(1);
+	});
+
+	it("computes as many passages at once as it has cores", async () => {
+		const { Store } = await import("../src/core/store.js");
+		let running = 0;
+		let most = 0;
+		const embedder = {
+			model: "slow",
+			parallel: 2,
+			async embed(texts: string[]) {
+				most = Math.max(most, ++running);
+				await new Promise((done) => setTimeout(done, 20));
+				running--;
+				return texts.map(() => Float32Array.from([1, 0]));
+			},
+		};
+		const store = new Store(":memory:");
+		store.index("doc", "# A\none\n\n# B\ntwo\n\n# C\nthree\n\n# D\nfour");
+		await store.embedPending(embedder, 1);
+		expect(most).toBe(2);
+	});
+});
