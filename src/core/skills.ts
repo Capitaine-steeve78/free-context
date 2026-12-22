@@ -14,6 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { writeJson } from "./config.js";
 import { findSecret } from "./secrets.js";
 
 /** Lowercase letters, digits and hyphens: safe as a folder name on every system. */
@@ -153,10 +154,7 @@ export class Skills {
 		const disabled = this.#disabled();
 		if (enabled) disabled.delete(name);
 		else disabled.add(name);
-		writeFileSync(
-			this.#stateFile,
-			`${JSON.stringify({ disabled: [...disabled].sort() }, null, "\t")}\n`,
-		);
+		writeJson(this.#stateFile, { disabled: [...disabled].sort() });
 	}
 
 	delete(name: string): boolean {

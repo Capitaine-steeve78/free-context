@@ -10,10 +10,15 @@ import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
 import type { Memory } from "./memory.js";
 import { problemLines } from "./output.js";
-import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
+import {
+	buildProtectConfig,
+	findRule,
+	type ProtectConfig,
+	ruleMessage,
+} from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
 import type { Stats } from "./stats.js";
-import { OUTPUT_MEANING_PASSAGES, type Store } from "./store.js";
+import type { Store } from "./store.js";
 
 export interface HookOptions {
 	/** Above this size, reading a whole file is redirected to the index. */
@@ -94,8 +99,6 @@ export function handleEvent(
 
 /** Characters kept from the start and from the end of a long output. */
 const KEPT_CHARS = 1500;
-/** An indexed output stays searchable for a day, like ctx_execute's. */
-const OUTPUT_TTL_MS = 24 * 3_600_000;
 
 /**
  * A long shell output goes to the index; the agent sees its start, its end, the lines that look
@@ -117,11 +120,7 @@ function keepShellOutput(
 	if (bytes <= maxBytes) return { type: "allow" };
 
 	const source = `shell-${new Date().toISOString()}`;
-	store.index(source, `$ ${action.command}\n${output}`, {
-		owner,
-		ttlMs: OUTPUT_TTL_MS,
-		meaningPassages: OUTPUT_MEANING_PASSAGES,
-	});
+	store.indexOutput(source, `$ ${action.command}\n${output}`, owner);
 	const problems = problemLines(output);
 	const text = [
 		output.slice(0, KEPT_CHARS),
@@ -154,8 +153,7 @@ function checkProtect(
 		});
 		return { type: "allow" };
 	}
-	const message = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
-	return { type: decision, message };
+	return { type: decision, message: ruleMessage(match) };
 }
 
 /** Blocks reading a file that is too large in full and suggests the index instead. */

@@ -10,12 +10,13 @@ import type {
 	ServerResponse,
 } from "node:http";
 import type { Server as HttpsServer } from "node:https";
-import { hostname, isLoopback } from "../dashboard/server.js";
 import {
 	providers as defaultProviders,
 	type ProviderCodec,
 	type Usage,
 } from "../providers/index.js";
+import { readLimited } from "../shared/body.js";
+import { hostname, isLoopback } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import type { ActivityLog } from "./activity.js";
 import {
@@ -93,12 +94,10 @@ async function handle(
 	// it sends an Origin, and cannot send JSON without asking first (CORS, never granted here).
 	// Its Host, for a site whose name points to 127.0.0.1 (DNS rebinding), is not this machine.
 	if (req.headers.origin !== undefined) {
-		sendError(res, 403, "Requests from web pages are refused.");
-		return;
+		return sendError(res, 403, "Requests from web pages are refused.");
 	}
 	if (options.localOnly && !isLoopback(hostname(req.headers.host))) {
-		sendError(res, 403, "Unexpected Host header.");
-		return;
+		return sendError(res, 403, "Unexpected Host header.");
 	}
 
 	const codec = (options.providers ?? defaultProviders).find(
@@ -106,16 +105,14 @@ async function handle(
 		(p) => url.pathname.startsWith(p.path),
 	);
 	if (!codec || req.method !== "POST") {
-		sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
-		return;
+		return sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
 	}
 	if (!req.headers["content-type"]?.includes("application/json")) {
-		sendError(
+		return sendError(
 			res,
 			415,
 			"The body must be JSON (content-type: application/json).",
 		);
-		return;
 	}
 
 	const token = req.headers[TOKEN_HEADER];
@@ -123,12 +120,11 @@ async function handle(
 		options.knownToken &&
 		!(typeof token === "string" && options.knownToken(token))
 	) {
-		sendError(
+		return sendError(
 			res,
 			401,
 			`Missing or unknown gateway token (header ${TOKEN_HEADER}).`,
 		);
-		return;
 	}
 
 	const started = Date.now();
@@ -150,7 +146,13 @@ async function handle(
 
 	let request: GatewayRequest;
 	try {
-		const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+		const body = JSON.parse(
+			await readLimited(
+				req,
+				MAX_REQUEST_BYTES,
+				() => new GatewayRefusal(413, "Request too large for the gateway."),
+			),
+		) as Record<string, unknown>;
 		request = await runPipeline(
 			{ provider: codec.id, headers: forwardable(req.headers), body },
 			options.middlewares ?? [],
@@ -238,18 +240,6 @@ function forwardable(headers: IncomingHttpHeaders): Record<string, string> {
 		result[name] = Array.isArray(value) ? value.join(", ") : value;
 	}
 	return result;
-}
-
-async function readBody(req: IncomingMessage): Promise<string> {
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of req as AsyncIterable<Buffer>) {
-		size += chunk.length;
-		if (size > MAX_REQUEST_BYTES)
-			throw new GatewayRefusal(413, "Request too large for the gateway.");
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks).toString("utf8");
 }
 
 function sendError(res: ServerResponse, status: number, message: string): void {

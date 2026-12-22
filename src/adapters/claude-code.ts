@@ -1,14 +1,17 @@
 // Claude Code adapter, written from the public hooks documentation:
 // https://code.claude.com/docs/en/hooks
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
 import { z } from "zod";
 import type { Decision, Event, ToolAction } from "../core/events.js";
 import { install, uninstall } from "./claude-code-install.js";
+import { detectCommand } from "./detect.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
 const base = { session_id: z.string(), cwd: z.string() };
-const toolInput = z.record(z.string(), z.unknown());
+const toolCall = {
+	...base,
+	tool_name: z.string(),
+	tool_input: z.record(z.string(), z.unknown()),
+};
 
 const hookInput = z.discriminatedUnion("hook_event_name", [
 	z.object({
@@ -22,16 +25,12 @@ const hookInput = z.discriminatedUnion("hook_event_name", [
 		prompt: z.string(),
 	}),
 	z.object({
-		...base,
+		...toolCall,
 		hook_event_name: z.literal("PreToolUse"),
-		tool_name: z.string(),
-		tool_input: toolInput,
 	}),
 	z.object({
-		...base,
+		...toolCall,
 		hook_event_name: z.literal("PostToolUse"),
-		tool_name: z.string(),
-		tool_input: toolInput,
 		tool_response: z.unknown(),
 	}),
 	z.object({
@@ -171,18 +170,6 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 	);
 }
 
-async function detect() {
-	try {
-		// Single command string: on Windows, "claude" is a .cmd script that goes through the shell.
-		const { stdout } = await promisify(exec)("claude --version", {
-			timeout: 5000,
-		});
-		return { installed: true, version: stdout.trim() };
-	} catch {
-		return { installed: false };
-	}
-}
-
 export const claudeCode: AgentAdapter = {
 	info: {
 		id: "claude-code",
@@ -198,7 +185,7 @@ export const claudeCode: AgentAdapter = {
 		baseUrlOverride: true,
 		replaceToolOutput: true,
 	},
-	detect,
+	detect: () => detectCommand("claude"),
 	parseEvent,
 	renderDecision,
 	install,

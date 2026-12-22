@@ -1,8 +1,7 @@
 // Session continuity: we record what happens (requests, modified files, commands)
 // so it can be recalled to the agent after it has compacted its context and lost the details.
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { openDatabase } from "./database.js";
 import type { Event } from "./events.js";
 
 export type SessionEntry =
@@ -30,8 +29,7 @@ export class SessionLog {
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable journal. */
 	constructor(path: string) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		// Several hooks may write at the same time: WAL + short wait rather than a "database is locked" error.
 		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
 		this.#db.exec(SCHEMA);

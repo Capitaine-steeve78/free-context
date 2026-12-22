@@ -8,10 +8,12 @@
 // "isolation": "docker" in sandbox.json runs every script in a throwaway container instead
 // (for servers: Linux or macOS hosts).
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { posix } from "node:path";
 import { z } from "zod";
+import { readSettings } from "./config.js";
+import { realPath } from "./project.js";
 
 export const SANDBOX_FILE = "sandbox.json";
 
@@ -39,14 +41,7 @@ export type SandboxSettings = z.infer<typeof sandboxFileSchema>;
 
 /** sandbox.json of the data folder, read at each run so a change applies at once. */
 export function readSandboxSettings(dataDir: string): SandboxSettings {
-	try {
-		return sandboxFileSchema.parse(
-			JSON.parse(readFileSync(join(dataDir, SANDBOX_FILE), "utf8")),
-		);
-	} catch {
-		// Missing or broken file: the safe defaults (a broken file is shown in the dashboard).
-		return sandboxFileSchema.parse({});
-	}
+	return readSettings(dataDir, SANDBOX_FILE, sandboxFileSchema);
 }
 
 export interface IsolationInput {
@@ -194,7 +189,7 @@ export function dockerArgs(
 	];
 	if (ids) args.push("--user", ids);
 	for (const dir of input.dirs) args.push("--volume", `${dir}:${dir}`);
-	for (const dir of existing(input.readOnly))
+	for (const dir of (input.readOnly ?? []).filter((d) => existsSync(d)))
 		args.push("--volume", `${dir}:${dir}:ro`);
 	args.push("--workdir", input.cwd, "--env", "HOME=/tmp", image);
 	const seconds = String(Math.ceil(input.timeoutMs / 1000));
@@ -268,15 +263,10 @@ export function seatbeltProfile(
 	home = process.env.HOME,
 ): string {
 	// The profile language wants real paths (/tmp is /private/tmp on macOS).
-	const real = (path: string) => {
-		try {
-			return realpathSync(path);
-		} catch {
-			return path;
-		}
-	};
-	const quote = (path: string) => JSON.stringify(real(path));
-	const dirs = input.dirs.map((d) => `(subpath ${quote(d)})`).join(" ");
+	const quote = (path: string) => JSON.stringify(realPath(path));
+	const subpaths = (paths: string[]) =>
+		paths.map((path) => `(subpath ${quote(path)})`).join(" ");
+	const dirs = subpaths(input.dirs);
 	const lines = ["(version 1)", "(allow default)"];
 	if (!input.settings.network) lines.push("(deny network*)");
 	lines.push(
@@ -285,9 +275,7 @@ export function seatbeltProfile(
 	);
 	// Later rules win: these stay read-only inside the project.
 	if (input.readOnly?.length)
-		lines.push(
-			`(deny file-write* ${input.readOnly.map((d) => `(subpath ${quote(d)})`).join(" ")})`,
-		);
+		lines.push(`(deny file-write* ${subpaths(input.readOnly)})`);
 	// Nothing started through launchd runs inside the sandbox: no opening apps or scripts
 	// (`open x.command`), no Apple Events, no clipboard. Pentest finding 4.
 	lines.push(
@@ -306,7 +294,7 @@ export function seatbeltProfile(
 		? ` (subpath ${quote(runtime)}) (literal ${JSON.stringify(input.command)})`
 		: "";
 	lines.push(
-		`(deny file-read-data ${userFiles.map((p) => `(subpath ${quote(p)})`).join(" ")})`,
+		`(deny file-read-data ${subpaths(userFiles)})`,
 		`(allow file-read-data ${dirs}${runtimeAllow})`,
 	);
 	return lines.join("\n");
@@ -339,10 +327,6 @@ export function withLimits(
 	return ["/bin/sh", "-c", script, "sh", input.command, ...input.args];
 }
 
-function existing(dirs: string[] = []): string[] {
-	return dirs.filter((dir) => existsSync(dir));
-}
-
 /**
  * The folder an interpreter is installed in (`<root>/bin/python3`), opened read-only so it can
  * load its libraries. Links are followed first: `~/bin/python3` is not an install of `~`. None
@@ -353,19 +337,12 @@ export function interpreterRoot(
 	command: string,
 	home = process.env.HOME ?? homedir(),
 ): string | undefined {
-	let real = command;
-	try {
-		real = realpathSync(command);
-	} catch {}
 	// POSIX paths: only bubblewrap and macOS use it.
 	const { dirname, isAbsolute, relative, sep } = posix;
-	const root = dirname(dirname(real));
+	const root = dirname(dirname(realPath(command)));
 	// A system interpreter (/bin/bash is /usr/bin/bash on most Linux): nothing more to open.
 	if (dirname(root) === root || root === "/usr") return undefined;
-	let realHome = home;
-	try {
-		realHome = realpathSync(home);
-	} catch {}
+	const realHome = realPath(home);
 	const fromHome = relative(realHome, root);
 	const inHome = !fromHome.startsWith("..") && !isAbsolute(fromHome);
 	const parentOfHome = !relative(root, realHome).startsWith("..");
@@ -397,35 +374,22 @@ export function detectIsolationTools(
 	}
 	const bwrap = platform === "linux" ? findExecutable("bwrap") : undefined;
 	if (bwrap) {
+		const probe = (...flags: string[]) =>
+			execFileSync(
+				bwrap,
+				["--unshare-all", ...flags, "--ro-bind", "/", "/", "true"],
+				{ stdio: "ignore", timeout: 5000 },
+			);
 		try {
 			// Some systems forbid the user namespaces bwrap needs (Ubuntu 24.04's AppArmor rule).
-			execFileSync(bwrap, ["--unshare-all", "--ro-bind", "/", "/", "true"], {
-				stdio: "ignore",
-				timeout: 5000,
-			});
+			probe();
 			tools.bwrap = bwrap;
+			probe("--unshare-user", "--disable-userns");
+			tools.bwrapDisableUserns = true;
 		} catch {
-			// Not usable here: fall back to the next level.
+			// First probe: not usable here, fall back to the next level. Second one: an older
+			// bubblewrap, nested user namespaces stay possible.
 		}
-		if (tools.bwrap)
-			try {
-				execFileSync(
-					bwrap,
-					[
-						"--unshare-all",
-						"--unshare-user",
-						"--disable-userns",
-						"--ro-bind",
-						"/",
-						"/",
-						"true",
-					],
-					{ stdio: "ignore", timeout: 5000 },
-				);
-				tools.bwrapDisableUserns = true;
-			} catch {
-				// Older bubblewrap: nested user namespaces stay possible.
-			}
 	}
 	return tools;
 }

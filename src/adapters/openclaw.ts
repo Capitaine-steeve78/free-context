@@ -5,10 +5,9 @@
 // plugin in integrations/openclaw/ forwards each hook to `free-context hook --agent openclaw` as JSON:
 //   { "hook": "<OpenClaw hook name>", "event": { ... }, "ctx": { ... }, "cwd": "<plugin's cwd>" }
 // and turns the printed JSON back into the hook's return value.
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
 import { z } from "zod";
 import type { Decision, Event, ToolAction } from "../core/events.js";
+import { detectCommand } from "./detect.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
 const params = z.record(z.string(), z.unknown());
@@ -145,17 +144,6 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 	);
 }
 
-async function detect() {
-	try {
-		const { stdout } = await promisify(exec)("openclaw --version", {
-			timeout: 5000,
-		});
-		return { installed: true, version: stdout.trim() };
-	} catch {
-		return { installed: false };
-	}
-}
-
 export const openclaw: AgentAdapter = {
 	info: { id: "openclaw", name: "OpenClaw", apiVersion: ADAPTER_API_VERSION },
 	capabilities: {
@@ -168,7 +156,7 @@ export const openclaw: AgentAdapter = {
 		baseUrlOverride: false,
 		replaceToolOutput: false,
 	},
-	detect,
+	detect: () => detectCommand("openclaw"),
 	parseEvent,
 	renderDecision,
 };

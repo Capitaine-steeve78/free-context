@@ -1,8 +1,9 @@
 // The semantic search model, chosen at install time (`free-context install`) or later
 // (`free-context embeddings`). The choice is saved in embeddings.json, also editable in the dashboard.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { writeJson } from "../core/config.js";
 
 export const EMBEDDING_CHOICES = {
 	multilingual: {
@@ -51,10 +52,7 @@ export async function chooseEmbeddings(
 		process.exit(2);
 	}
 	mkdirSync(dataDir, { recursive: true });
-	writeFileSync(
-		file,
-		`${JSON.stringify(EMBEDDING_CHOICES[choice].settings, null, "\t")}\n`,
-	);
+	writeJson(file, EMBEDDING_CHOICES[choice].settings);
 	console.error(`Semantic search: ${EMBEDDING_CHOICES[choice].label}.`);
 }
 
@@ -86,10 +84,7 @@ export async function askToMakeHere(
 	const file = join(dataDir, "embeddings.json");
 	const saved = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 	mkdirSync(dataDir, { recursive: true });
-	writeFileSync(
-		file,
-		`${JSON.stringify({ ...saved, makeHere: allowed }, null, "\t")}\n`,
-	);
+	writeJson(file, { ...saved, makeHere: allowed });
 	return allowed;
 }
 

@@ -3,10 +3,11 @@
 // installed on the server, driven by playwright-core (optional dependency, downloads nothing),
 // and its HTML after the scripts ran is indexed instead. The standalone binary does not contain
 // playwright-core: it loads the one installed in the data folder (see docs/team-server.md).
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { z } from "zod";
+import { readSettings } from "../core/config.js";
+import { errorMessage } from "../core/errors.js";
 import { type FetchedPage, fetchPage } from "./fetch.js";
 import { startCheckedProxy } from "./proxy.js";
 
@@ -24,13 +25,7 @@ const IDLE_MS = 60_000;
 export function readWebSettings(
 	dataDir: string,
 ): z.infer<typeof webFileSchema> {
-	try {
-		return webFileSchema.parse(
-			JSON.parse(readFileSync(join(dataDir, WEB_FILE), "utf8")),
-		);
-	} catch {
-		return webFileSchema.parse({});
-	}
+	return readSettings(dataDir, WEB_FILE, webFileSchema);
 }
 
 /**
@@ -50,7 +45,7 @@ export function teamFetcher(dataDir: string) {
 			return { ...page, body: await renderPage(page.url, { dataDir }) };
 		} catch (error) {
 			console.error(
-				`free-context: ${url} indexed without JavaScript: ${error instanceof Error ? error.message : error}`,
+				`free-context: ${url} indexed without JavaScript: ${errorMessage(error)}`,
 			);
 			return page;
 		}

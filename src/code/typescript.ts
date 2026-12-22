@@ -19,12 +19,15 @@ export interface ExtractedSymbol {
 
 export type ReferenceKind = "call" | "new" | "extends" | "implements";
 
-export interface ExtractedReference {
-	kind: ReferenceKind;
+export interface CalledName {
 	/** Name being called or extended, e.g. `index` for `store.index()`. */
 	name: string;
 	/** What it is called on (`store`, `this`), or null for a bare name. */
 	receiver: string | null;
+}
+
+export interface ExtractedReference extends CalledName {
+	kind: ReferenceKind;
 	/** Index in `symbols` of the enclosing symbol, or null at the top of the file. */
 	from: number | null;
 	line: number;
@@ -89,18 +92,7 @@ export async function extractWith(
 	}
 }
 
-export const typescriptProvider: LanguageProvider = {
-	extensions: [".ts", ".mts", ".cts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
-	extract(path, text) {
-		// The TSX grammar also reads JavaScript and JSX; plain .ts needs its own for `<T>x` casts.
-		const grammar = /\.[mc]?ts$/.test(path)
-			? "tree-sitter-typescript.wasm"
-			: "tree-sitter-tsx.wasm";
-		return extractWith(grammar, text, extractFrom);
-	},
-	resolve: resolveModule,
-};
-
+/** In the order an import without its extension is looked for. */
 const MODULE_EXTENSIONS = [
 	".ts",
 	".tsx",
@@ -111,6 +103,18 @@ const MODULE_EXTENSIONS = [
 	".mjs",
 	".cjs",
 ];
+
+export const typescriptProvider: LanguageProvider = {
+	extensions: MODULE_EXTENSIONS,
+	extract(path, text) {
+		// The TSX grammar also reads JavaScript and JSX; plain .ts needs its own for `<T>x` casts.
+		const grammar = /\.[mc]?ts$/.test(path)
+			? "tree-sitter-typescript.wasm"
+			: "tree-sitter-tsx.wasm";
+		return extractWith(grammar, text, extractFrom);
+	},
+	resolve: resolveModule,
+};
 
 /** The repository file a relative import points to (`./a.js` may be `a.ts`), or null. */
 export function resolveModule(
@@ -218,9 +222,7 @@ function declaredSymbol(
 			kind = node.type === "variable_declarator" ? "function" : "method";
 		else nameNode = null;
 	}
-	if (!kind || !nameNode) return null;
-	if (nameNode.type !== "identifier" && !nameNode.type.endsWith("identifier"))
-		return null;
+	if (!kind || !nameNode?.type.endsWith("identifier")) return null;
 	return {
 		name: nameNode.text,
 		kind,
@@ -241,24 +243,26 @@ function isExported(node: Node): boolean {
 }
 
 /** `foo` → foo; `a.b.foo` → foo on `a.b`; `Foo<T>` → Foo. Other shapes are dynamic: skipped. */
-function calledName(
-	node: Node,
-): { name: string; receiver: string | null } | null {
+function calledName(node: Node): CalledName | null {
 	switch (node.type) {
 		case "identifier":
 		case "type_identifier":
 			return { name: node.text, receiver: null };
-		case "member_expression": {
-			const property = node.childForFieldName("property");
-			const object = node.childForFieldName("object");
-			if (!property || !object) return null;
-			return { name: property.text, receiver: shortReceiver(object.text) };
-		}
+		case "member_expression":
+			return memberName(node, "property");
 		case "generic_type":
 			return node.namedChildren[0] ? calledName(node.namedChildren[0]) : null;
 		default:
 			return null;
 	}
+}
+
+/** `a.b.foo` → foo on `a.b`; `field` is the grammar's word for the part after the dot. */
+export function memberName(node: Node, field: string): CalledName | null {
+	const member = node.childForFieldName(field);
+	const object = node.childForFieldName("object");
+	if (!member || !object) return null;
+	return { name: member.text, receiver: shortReceiver(object.text) };
 }
 
 /** `this.#db.prepare(\n"…").run` is unreadable in an answer: one line, cut after 40 characters. */

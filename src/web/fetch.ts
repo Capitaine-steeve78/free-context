@@ -7,6 +7,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
+import { readLimited } from "../shared/body.js";
 
 // Generic name on purpose: no information about the user or their project leaves the machine.
 export const USER_AGENT = "Free-Context/0.0 (local documentation indexer)";
@@ -77,13 +78,13 @@ export function isBlockedAddress(address: string): boolean {
 	return BLOCKED.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
-/** Refuses URLs that are not http(s) or whose host resolves to a blocked address. */
-export async function assertPublicUrl(url: URL): Promise<void> {
+/** The checked address to fetch `url` from. Refuses URLs that are not http(s) or whose host resolves to a blocked address. */
+async function checkedAddress(url: URL): Promise<string> {
 	if (url.protocol !== "http:" && url.protocol !== "https:")
 		throw new Error(`Only http and https URLs are allowed (${url.protocol}).`);
 	if (url.username || url.password)
 		throw new Error("URLs with credentials are not allowed.");
-	await publicAddress(url.hostname);
+	return publicAddress(url.hostname);
 }
 
 /** The address to connect to for `hostname`, refused when any of its addresses is blocked. */
@@ -101,16 +102,20 @@ export async function publicAddress(hostname: string): Promise<string> {
 	return addresses[0];
 }
 
+/** The "field: value" lines of a robots.txt, comments removed. */
+function robotsFields(robotsTxt: string): { key: string; value: string }[] {
+	return robotsTxt.split(/\r?\n/).map((line) => {
+		const [field = "", ...rest] = line.replace(/#.*/, "").split(":");
+		return { key: field.trim().toLowerCase(), value: rest.join(":").trim() };
+	});
+}
+
 /** robots.txt rules for every crawler ("*"): is this path allowed? Missing or unreadable robots.txt: allowed. */
 export function robotsAllows(robotsTxt: string, path: string): boolean {
 	let appliesToUs = false;
 	const disallowed: string[] = [];
 	const allowed: string[] = [];
-	for (const rawLine of robotsTxt.split(/\r?\n/)) {
-		const line = rawLine.replace(/#.*/, "").trim();
-		const [field = "", ...rest] = line.split(":");
-		const value = rest.join(":").trim();
-		const key = field.trim().toLowerCase();
+	for (const { key, value } of robotsFields(robotsTxt)) {
 		if (key === "user-agent")
 			appliesToUs =
 				value === "*" ||
@@ -130,10 +135,7 @@ export function robotsAllows(robotsTxt: string, path: string): boolean {
 /** The Crawl-delay (seconds) that robots.txt asks of every crawler ("*"), if any. */
 export function robotsCrawlDelay(robotsTxt: string): number | undefined {
 	let appliesToUs = false;
-	for (const rawLine of robotsTxt.split(/\r?\n/)) {
-		const [field = "", ...rest] = rawLine.replace(/#.*/, "").split(":");
-		const key = field.trim().toLowerCase();
-		const value = rest.join(":").trim();
+	for (const { key, value } of robotsFields(robotsTxt)) {
 		if (key === "user-agent") appliesToUs = value === "*";
 		else if (appliesToUs && key === "crawl-delay") {
 			const seconds = Number(value);
@@ -144,8 +146,7 @@ export function robotsCrawlDelay(robotsTxt: string): number | undefined {
 }
 
 async function fetchChecked(url: URL): Promise<Response> {
-	await assertPublicUrl(url);
-	return getAt(url, await publicAddress(url.hostname));
+	return getAt(url, await checkedAddress(url));
 }
 
 /**
@@ -189,7 +190,8 @@ export function getAt(url: URL, address: string): Promise<Response> {
 	});
 }
 
-function toHeaders(raw: IncomingHttpHeaders): Headers {
+/** Node's headers as the web-standard ones. */
+export function toHeaders(raw: IncomingHttpHeaders): Headers {
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(raw))
 		for (const one of [value ?? []].flat()) headers.append(name, one);
@@ -204,24 +206,16 @@ async function robotsTxt(origin: string): Promise<string> {
 	const cached = robotsCache.get(origin);
 	if (cached && Date.now() - cached.at < ROBOTS_CACHE_MS) return cached.text;
 	const response = await fetchChecked(new URL("/robots.txt", origin));
-	const text = response.ok ? await readLimited(response) : "";
+	const text = response.ok ? await readPage(response) : "";
 	robotsCache.set(origin, { text, at: Date.now() });
 	return text;
 }
 
 async function checkRobots(url: URL): Promise<void> {
-	try {
-		if (
-			robotsAllows(await robotsTxt(url.origin), url.pathname + url.search) ===
-			false
-		) {
-			throw new Error(`Refused by ${url.origin}/robots.txt.`);
-		}
-	} catch (error) {
-		if (error instanceof Error && error.message.startsWith("Refused by"))
-			throw error;
-		// robots.txt unreachable: treated as "no rules", like crawlers do.
-	}
+	// robots.txt unreachable: treated as "no rules", like crawlers do.
+	const rules = await robotsTxt(url.origin).catch(() => "");
+	if (!robotsAllows(rules, url.pathname + url.search))
+		throw new Error(`Refused by ${url.origin}/robots.txt.`);
 }
 
 export interface FetchedPage {
@@ -248,20 +242,15 @@ export async function fetchPage(address: string): Promise<FetchedPage> {
 		return {
 			url: url.toString(),
 			contentType,
-			body: await readLimited(response),
+			body: await readPage(response),
 		};
 	}
 	throw new Error(`Too many redirects (more than ${MAX_REDIRECTS}).`);
 }
 
-async function readLimited(response: Response): Promise<string> {
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for await (const chunk of response.body ?? []) {
-		size += chunk.length;
-		if (size > MAX_BYTES)
-			throw new Error(`Page too large (over ${MAX_BYTES / 1024 / 1024} MB).`);
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks).toString("utf8");
-}
+const readPage = (response: Response): Promise<string> =>
+	readLimited(
+		response.body ?? [],
+		MAX_BYTES,
+		() => new Error(`Page too large (over ${MAX_BYTES / 1024 / 1024} MB).`),
+	);

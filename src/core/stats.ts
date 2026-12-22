@@ -1,6 +1,5 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { openDatabase } from "./database.js";
 
 export interface ToolStats {
 	calls: number;
@@ -18,8 +17,7 @@ export class Stats {
 	/** @param path optional SQLite file where every call is also kept, for the dashboard (idea 11). */
 	constructor(path?: string) {
 		if (path === undefined) return;
-		mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		this.#db.exec(`
 			PRAGMA journal_mode = WAL;
 			CREATE TABLE IF NOT EXISTS tool_calls (

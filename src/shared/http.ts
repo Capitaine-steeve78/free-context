@@ -11,22 +11,22 @@ import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { errorMessage } from "../core/errors.js";
 import { Memory } from "../core/memory.js";
 import {
 	buildProtectConfig,
 	loadProtectFile,
 	type ProtectFile,
 	protectFileSchema,
+	scriptRefusal,
 } from "../core/protect.js";
 import { LANGUAGES } from "../core/sandbox.js";
 import type { UserStore } from "../gateway/team.js";
 import { processHook } from "../hook-runner.js";
-import {
-	createServer as createMcpServer,
-	type Deps,
-	protectRefusal,
-} from "../server.js";
+import { createServer as createMcpServer, type Deps } from "../server.js";
 import { teamFetcher } from "../web/browser.js";
+import { toHeaders } from "../web/fetch.js";
+import { readLimited } from "./body.js";
 import { remoteAccessEnabled } from "./remote.js";
 import { serveHttp, type TlsFiles } from "./tls.js";
 
@@ -149,10 +149,8 @@ export function createSharedServer(
 					{ guardTeam: true },
 				);
 				return reply(200, {
-					refusals: body.commands.map((c) =>
-						c.language === "shell" || c.language === "powershell"
-							? (protectRefusal(c.code, body.cwd, protect) ?? null)
-							: null,
+					refusals: body.commands.map(
+						(c) => scriptRefusal(c, body.cwd, protect) ?? null,
 					),
 				});
 			}
@@ -162,9 +160,7 @@ export function createSharedServer(
 			const message =
 				error instanceof z.ZodError
 					? z.prettifyError(error)
-					: error instanceof Error
-						? error.message
-						: String(error);
+					: errorMessage(error);
 			reply(error instanceof z.ZodError ? 400 : 500, { error: message });
 		}
 	};
@@ -182,29 +178,17 @@ function parseTeamProtect(text: string | undefined): ProtectFile | undefined {
 	}
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of req as AsyncIterable<Buffer>) {
-		size += chunk.length;
-		if (size > MAX_BODY_BYTES) throw new Error("Body too large.");
-		chunks.push(chunk);
-	}
-	return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-}
+const readJson = async (req: IncomingMessage): Promise<unknown> =>
+	JSON.parse(
+		await readLimited(req, MAX_BODY_BYTES, () => new Error("Body too large.")),
+	);
 
 /** Node request → web-standard Request, the shape the MCP handler expects. */
 function toWebRequest(req: IncomingMessage): Request {
-	const headers = new Headers();
-	for (const [name, value] of Object.entries(req.headers)) {
-		if (value === undefined) continue;
-		for (const v of Array.isArray(value) ? value : [value])
-			headers.append(name, v);
-	}
 	const hasBody = req.method !== "GET" && req.method !== "HEAD";
 	return new Request(`http://${req.headers.host ?? "localhost"}${req.url}`, {
 		method: req.method ?? "GET",
-		headers,
+		headers: toHeaders(req.headers),
 		...(hasBody
 			? { body: Readable.toWeb(req) as ReadableStream, duplex: "half" }
 			: {}),

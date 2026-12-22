@@ -136,16 +136,16 @@ const work = mkdtempSync(join(process.cwd(), ".bench-"));
 const client = await connect();
 const rows = [];
 
-/** Prints a file through ctx_execute, as an agent would `cat` it, with an intent to filter it. */
-async function execScenario(name, content, intent, needle) {
+/** Prints a text through ctx_execute, as an agent would `cat` a file, with an intent to filter it. */
+async function printFile(client, name, content, intent) {
 	const file = join(work, `${name.replace(/\W+/g, "-")}.txt`);
 	writeFileSync(file, content);
 	const code = `process.stdout.write(process.getBuiltinModule("node:fs").readFileSync(${JSON.stringify(file)}, "utf8"))`;
-	const answer = await call(client, "ctx_execute", {
-		language: "javascript",
-		code,
-		intent,
-	});
+	return call(client, "ctx_execute", { language: "javascript", code, intent });
+}
+
+async function execScenario(name, content, intent, needle) {
+	const answer = await printFile(client, name, content, intent);
 	rows.push({
 		name,
 		raw: content,
@@ -276,14 +276,12 @@ async function fidelityRun(client) {
 	const fidelity = [];
 	for (const [name, intent, line, at] of HARD_CASES) {
 		const needle = line.trim().slice(0, 30);
-		const file = join(work, `hard-${fidelity.length}.txt`);
-		writeFileSync(file, noisyLog(line, at));
-		const code = `process.stdout.write(process.getBuiltinModule("node:fs").readFileSync(${JSON.stringify(file)}, "utf8"))`;
-		const first = await call(client, "ctx_execute", {
-			language: "javascript",
-			code,
+		const first = await printFile(
+			client,
+			`hard-${fidelity.length}`,
+			noisyLog(line, at),
 			intent,
-		});
+		);
 		const search = await call(client, "ctx_search", {
 			query: intent,
 			limit: 5,

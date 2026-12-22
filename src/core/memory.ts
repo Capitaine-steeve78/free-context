@@ -34,23 +34,27 @@ export const MAX_NOTE_CHARS = 1000;
 export function listPersonalNotes(
 	dataDir: string,
 ): (MemoryNote & { project: string })[] {
-	const file = join(dataDir, "memory.jsonl");
+	return readNotes(join(dataDir, "memory.jsonl"))
+		.map((n) => ({ ...toNote(n, "personal"), project: n.project ?? "" }))
+		.sort(newestFirst);
+}
+
+/** The notes of a file, in the order they were saved. */
+function readNotes(file: string): StoredNote[] {
 	if (!existsSync(file)) return [];
 	return readFileSync(file, "utf8")
 		.split("\n")
 		.filter((line) => line.trim())
-		.map((line) => {
-			const n = JSON.parse(line) as StoredNote;
-			return {
-				id: n.id,
-				scope: "personal" as const,
-				text: n.text,
-				createdAt: n.createdAt,
-				project: n.project ?? "",
-			};
-		})
-		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		.map((line) => JSON.parse(line) as StoredNote);
 }
+
+const toNote = (
+	{ id, text, createdAt }: StoredNote,
+	scope: MemoryScope,
+): MemoryNote => ({ id, scope, text, createdAt });
+
+const newestFirst = (a: MemoryNote, b: MemoryNote) =>
+	b.createdAt.localeCompare(a.createdAt);
 
 export class Memory {
 	readonly #files: Record<MemoryScope, string>;
@@ -89,38 +93,26 @@ export class Memory {
 			createdAt: new Date().toISOString(),
 		};
 		if (scope === "personal") stored.project = this.#project;
-		this.#write(scope, [...this.#read(scope), stored]);
-		return {
-			id: stored.id,
-			scope,
-			text: stored.text,
-			createdAt: stored.createdAt,
-		};
+		this.#write(scope, [...readNotes(this.#files[scope]), stored]);
+		return toNote(stored, scope);
 	}
 
 	/** Notes of this project, newest first. Without a scope: both scopes. */
 	list(scope?: MemoryScope): MemoryNote[] {
 		const scopes: MemoryScope[] = scope ? [scope] : ["team", "personal"];
-		const notes = scopes.flatMap((s) =>
-			this.#read(s)
-				.filter((n) => s === "team" || n.project === this.#project)
-				.map((n) => ({
-					id: n.id,
-					scope: s,
-					text: n.text,
-					createdAt: n.createdAt,
-				})),
-		);
-		return notes.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		return scopes
+			.flatMap((s) =>
+				readNotes(this.#files[s])
+					.filter((n) => this.#isOurs(n, s))
+					.map((n) => toNote(n, s)),
+			)
+			.sort(newestFirst);
 	}
 
 	/** Deletes a note of this project. Returns false if it does not exist. */
 	delete(id: string, scope: MemoryScope): boolean {
-		const notes = this.#read(scope);
-		const kept = notes.filter(
-			(n) =>
-				!(n.id === id && (scope === "team" || n.project === this.#project)),
-		);
+		const notes = readNotes(this.#files[scope]);
+		const kept = notes.filter((n) => n.id !== id || !this.#isOurs(n, scope));
 		if (kept.length === notes.length) return false;
 		this.#write(scope, kept);
 		return true;
@@ -171,13 +163,9 @@ export class Memory {
 		].join("\n");
 	}
 
-	#read(scope: MemoryScope): StoredNote[] {
-		const file = this.#files[scope];
-		if (!existsSync(file)) return [];
-		return readFileSync(file, "utf8")
-			.split("\n")
-			.filter((line) => line.trim())
-			.map((line) => JSON.parse(line) as StoredNote);
+	/** The personal file holds every project's notes, the team file only this project's. */
+	#isOurs(note: StoredNote, scope: MemoryScope): boolean {
+		return scope === "team" || note.project === this.#project;
 	}
 
 	#write(scope: MemoryScope, notes: StoredNote[]): void {

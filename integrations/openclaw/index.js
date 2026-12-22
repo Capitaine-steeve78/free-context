@@ -52,36 +52,15 @@ export default definePluginEntry({
 		"Keeps large tool outputs out of the context, applies Protect rules and remembers the session.",
 	register(api) {
 		const options = { timeoutMs: TIMEOUT_MS };
-		api.on(
+		for (const hook of [
 			"before_tool_call",
-			(event, ctx) => askFreeContext("before_tool_call", event, ctx),
-			options,
-		);
-		api.on(
 			"after_tool_call",
-			(event, ctx) => askFreeContext("after_tool_call", event, ctx),
-			options,
-		);
-		api.on(
 			"message_received",
-			(event, ctx) => askFreeContext("message_received", event, ctx),
-			options,
-		);
-		api.on(
 			"before_compaction",
-			(event, ctx) => askFreeContext("before_compaction", event, ctx),
-			options,
-		);
-		api.on(
-			"session_start",
-			(event, ctx) => rememberContext("session_start", event, ctx),
-			options,
-		);
-		api.on(
-			"after_compaction",
-			(event, ctx) => rememberContext("after_compaction", event, ctx),
-			options,
-		);
+		])
+			api.on(hook, (event, ctx) => askFreeContext(hook, event, ctx), options);
+		for (const hook of ["session_start", "after_compaction"])
+			api.on(hook, (event, ctx) => rememberContext(hook, event, ctx), options);
 		api.on("before_prompt_build", (_event, ctx) => {
 			const text = pendingContext.get(sessionOf(ctx));
 			if (!text) return undefined;

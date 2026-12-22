@@ -1,8 +1,9 @@
 // `free-context install --connect <url> --token <t>`: makes this machine a thin client.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../core/config.js";
-import { CLIENT_FILE } from "./config.js";
+import { loadConfig, writeJson } from "../core/config.js";
+import { errorMessage } from "../core/errors.js";
+import { baseAddress, CLIENT_FILE } from "./config.js";
 
 /**
  * Turns this machine into a thin client of a shared server: saves the address and the token in
@@ -20,7 +21,7 @@ export async function connectToServer(
 	}
 	let server: string;
 	try {
-		server = new URL(url).href.replace(/\/+$/, "").replace(/\/mcp$/, "");
+		server = baseAddress(new URL(url).href);
 	} catch {
 		console.error(`Not a valid address: ${url}`);
 		process.exit(2);
@@ -44,16 +45,12 @@ export async function connectToServer(
 		console.log(`✓ Connected to ${server}`);
 	} catch (error) {
 		console.error(
-			`! ${server} cannot be reached now (${error instanceof Error ? error.message : error}). ` +
+			`! ${server} cannot be reached now (${errorMessage(error)}). ` +
 				"Saved anyway: until it answers, Free-Context works in local mode.",
 		);
 	}
 	const { dataDir } = loadConfig();
 	mkdirSync(dataDir, { recursive: true });
 	// The token is a secret: readable by this user only (ignored on Windows, where the profile is private).
-	writeFileSync(
-		join(dataDir, CLIENT_FILE),
-		`${JSON.stringify({ server, token }, null, "\t")}\n`,
-		{ mode: 0o600 },
-	);
+	writeJson(join(dataDir, CLIENT_FILE), { server, token }, { mode: 0o600 });
 }

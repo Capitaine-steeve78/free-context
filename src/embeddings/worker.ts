@@ -6,6 +6,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { isStandalone } from "../assets.js";
+import { errorMessage } from "../core/errors.js";
 import type { Embedder } from "../core/store.js";
 import { DEFAULT_LOCAL_MODEL, localEmbedder, modelId } from "./local.js";
 
@@ -142,7 +143,7 @@ export async function runEmbedWorker(
 		} catch (error) {
 			reply = {
 				id,
-				error: error instanceof Error ? error.message : `${error}`,
+				error: errorMessage(error),
 			};
 		}
 		process.stdout.write(`${JSON.stringify(reply)}\n`);

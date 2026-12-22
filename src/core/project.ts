@@ -10,6 +10,15 @@ export function projectRoot(): string {
 	return realpathSync(resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd()));
 }
 
+/** `path` with its links followed, or as it is when it does not exist. */
+export function realPath(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
 /** True when `child` is `parent` or inside it. Both must already be real paths. */
 export function isInside(child: string, parent: string): boolean {
 	const path = relative(parent, child);
@@ -21,10 +30,7 @@ export function isInside(child: string, parent: string): boolean {
  * parents. Some apps start their tools there; opening it would open every file of the user.
  */
 export function isTooBroad(dir: string): boolean {
-	let home = resolve(homedir());
-	try {
-		home = realpathSync(home);
-	} catch {}
+	const home = realPath(resolve(homedir()));
 	return dirname(dir) === dir || isInside(home, dir);
 }
 
