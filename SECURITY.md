@@ -79,3 +79,17 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
   search folders can open a network connection.
+
+## Release integrity
+
+What an update or an install script relies on today:
+
+- Binaries are built by the public release workflow of this repository, from the tag's source,
+  not on a developer's machine.
+- They are downloaded over HTTPS from the GitHub release, and checked against the SHA-256 digest
+  GitHub computes for each file (the `.sha256` file beside it when there is none). A binary that
+  does not match is not installed.
+- Release tags (`v*`) are protected: they cannot be moved or deleted.
+
+Releases are not signed with a separate key: trust rests on this GitHub repository and its
+release workflow. This choice will be looked at again if the project grows.

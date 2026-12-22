@@ -83,3 +83,17 @@ qui lance lui-même `git push --force` n'est pas vérifié.
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers gateway, dashboard, téléchargement
   web et recherche sémantique peut ouvrir une connexion réseau.
+
+## Intégrité des versions
+
+Ce sur quoi reposent aujourd'hui une mise à jour ou un script d'installation :
+
+- Les binaires sont compilés par le workflow de release public de ce dépôt, à partir des sources
+  du tag, pas sur la machine d'un développeur.
+- Ils sont téléchargés en HTTPS depuis la release GitHub, et vérifiés avec l'empreinte SHA-256 que
+  GitHub calcule pour chaque fichier (le fichier `.sha256` à côté quand elle manque). Un binaire
+  qui ne correspond pas n'est pas installé.
+- Les tags de version (`v*`) sont protégés : ils ne peuvent être ni déplacés ni supprimés.
+
+Les versions ne sont pas signées par une clé à part : la confiance repose sur ce dépôt GitHub et
+son workflow de release. Ce choix sera revu si le projet grandit.
