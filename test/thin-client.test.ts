@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { hookOutput } from "../src/client/hook.js";
 import { thinServerFactory } from "../src/client/thin.js";
+import { localDeps } from "../src/commands.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { UserStore } from "../src/gateway/team.js";
+import { createServer } from "../src/server.js";
 import { createSharedServer } from "../src/shared/http.js";
 import { call, connect } from "./helpers.js";
 
@@ -102,15 +104,55 @@ describe("thin client connected to a shared server", () => {
 		}
 	});
 
-	it("applies the project's team rules before running anything", async () => {
-		const client = await connect(thinServerFactory(remote)() as never);
-		const answer = await call(client, "ctx_execute", {
-			language: "shell",
-			code: "echo forbidden",
-			cwd: project,
-		});
-		expect(answer.isError).toBe(true);
-		expect(answer.text).toContain("no-forbidden");
+	it("applies the project's team rules before running anything, whatever the folder", async () => {
+		mkdirSync(join(project, "sub"), { recursive: true });
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		try {
+			const client = await connect(thinServerFactory(remote)() as never);
+			for (const cwd of [undefined, project, join(project, "sub")]) {
+				const answer = await call(client, "ctx_execute", {
+					language: "shell",
+					code: "echo forbidden",
+					...(cwd ? { cwd } : {}),
+				});
+				expect(answer.isError).toBe(true);
+				expect(answer.text).toContain("no-forbidden");
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("applies the personal rules of the server and of this machine to an indexed file", async () => {
+		const rule = (id: string, path: string) =>
+			JSON.stringify({
+				rules: [
+					{ id, kind: "read_file", path, action: "deny", message: "No." },
+				],
+			});
+		const files = [
+			[serverDir, "server-rule", "secret-a.txt"],
+			[process.env.FREE_CONTEXT_DATA_DIR as string, "own-rule", "secret-b.txt"],
+		] as const;
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		try {
+			for (const [dir, id, name] of files) {
+				writeFileSync(join(dir, "protect.json"), rule(id, `**/${name}`));
+				writeFileSync(join(project, name), "harmless");
+			}
+			const client = await connect(thinServerFactory(remote)() as never);
+			for (const [, id, name] of files) {
+				const answer = await call(client, "ctx_index", {
+					source: name,
+					path: name,
+				});
+				expect(answer.isError, name).toBe(true);
+				expect(answer.text).toContain(id);
+			}
+		} finally {
+			vi.unstubAllEnvs();
+			for (const [dir] of files) rmSync(join(dir, "protect.json"));
+		}
 	});
 
 	it("relays hooks with the file sizes measured here", async () => {
@@ -155,5 +197,33 @@ describe("thin client when the server is down", () => {
 			deadRemote,
 		);
 		expect(output).toContain("deny");
+	});
+
+	it("reads the team rules of the project, not of the folder it started in", async () => {
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		try {
+			const client = await connect(createServer(localDeps()));
+			const answer = await call(client, "ctx_execute", {
+				language: "shell",
+				code: "echo forbidden",
+			});
+			expect(answer.isError).toBe(true);
+			expect(answer.text).toContain("no-forbidden");
+			// The hooks too, once the agent has moved to a subfolder.
+			const hook = {
+				session_id: "s1",
+				cwd: join(project, "sub"),
+				hook_event_name: "PreToolUse",
+				tool_name: "Bash",
+				tool_input: { command: "echo forbidden" },
+				tool_use_id: "t1",
+			};
+			for (const server of [remote, deadRemote])
+				expect(await hookOutput("claude-code", hook, server)).toContain(
+					"no-forbidden",
+				);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });

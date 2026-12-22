@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../core/config.js";
+import { teamProtectFile } from "../core/project.js";
 
 export interface RemoteConfig {
 	/** Base address of the shared server, e.g. http://server:8789 */
@@ -36,12 +37,9 @@ export const baseAddress = (url: string): string =>
 	url.replace(/\/+$/, "").replace(/\/mcp$/, "");
 
 /** The project's team Protect rules as raw text, for the server to check. */
-export function readTeamProtect(projectDir: string): string | undefined {
+export function readTeamProtect(cwd?: string): string | undefined {
 	try {
-		return readFileSync(
-			join(projectDir, ".free-context", "protect.json"),
-			"utf8",
-		);
+		return readFileSync(teamProtectFile(cwd), "utf8");
 	} catch {
 		return undefined;
 	}

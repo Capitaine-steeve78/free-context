@@ -14,6 +14,7 @@ import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
 import { Memory } from "./core/memory.js";
+import { teamProtectFile } from "./core/project.js";
 import {
 	buildProtectConfig,
 	loadProtectFile,
@@ -540,7 +541,7 @@ export function localDeps(): Deps {
 		// Claude Code starts MCP servers in the project folder.
 		memory: new Memory(dataDir, process.cwd()),
 		protect: buildProtectConfig(
-			loadTeamProtectFile(join(process.cwd(), ".free-context", "protect.json")),
+			loadTeamProtectFile(teamProtectFile()),
 			loadProtectFile(join(dataDir, "protect.json")),
 		),
 		embedder: embedderFromEnv(process.env, dataDir),
