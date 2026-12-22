@@ -22,7 +22,13 @@ function englishTexts(): Set<string> {
 			read([...(m[1] as string).matchAll(literal)][0] as RegExpMatchArray),
 		);
 	// The values of the tables of titles, labels and help (their keys are not shown).
-	for (const name of ["CONFIGS", "LABELS", "HELP", "SERVER_TEXTS"]) {
+	for (const name of [
+		"CONFIGS",
+		"LABELS",
+		"HELP",
+		"SERVER_TEXTS",
+		"PRICE_COLUMNS",
+	]) {
 		const start = DASHBOARD_HTML.indexOf(`const ${name} = {`);
 		const block = DASHBOARD_HTML.slice(
 			start,

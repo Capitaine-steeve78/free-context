@@ -22,7 +22,7 @@ The dashboard checks at most once an hour.
 | Memory   | See and delete your personal notes, all projects.                                       |
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
-| Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (with the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
+| Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (a table grouped by provider, with search, changed prices marked and a way back to the shipped price, and the long-prompt prices one click away; the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 
 To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
 Every change also needs a write key that only the page served by the dashboard knows, so

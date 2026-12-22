@@ -20,6 +20,7 @@ import {
 	changedPrices,
 	loadPrices,
 	type PriceTable,
+	shippedPrices,
 } from "../gateway/activity.js";
 import {
 	ACCOUNT_NAME,
@@ -353,6 +354,8 @@ async function handle(
 				// What the page builds its form from: field types, choices, limits and defaults.
 				schema: z.toJSONSchema(schema, { io: "input" }),
 				...(config === "protect" ? { defaultRules: DEFAULT_RULES } : {}),
+				// Prices: the shipped ones, to mark the person's changes and go back to them.
+				...(config === "prices" ? { shipped: shippedPrices() } : {}),
 			});
 		}
 		if (method === "PUT") {

@@ -98,6 +98,23 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.item { display: flex; gap: 1rem; align-items: flex-start; border: 1px solid var(--line); padding: 1rem; }
 	.item > .fields { flex: 1; border-left: 0; padding-left: 0; }
 	.item .field { grid-template-columns: minmax(10rem, 14rem) 1fr; }
+	/* Model prices: a table with its head kept on top while scrolling. */
+	.prices-tools { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: center; margin: .6rem 0; }
+	.prices-tools label { display: flex; gap: .6rem; align-items: center; }
+	.prices-scroll { max-height: 34rem; overflow: auto; border: 1px solid var(--line); }
+	.prices table { margin: 0; }
+	.prices thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; border-bottom: 1px solid var(--line); padding: .5rem .6rem; }
+	.prices td { padding: .25rem .6rem; vertical-align: middle; }
+	.prices td input[type="number"] { width: 5rem; text-align: right; }
+	.prices thead th.num { white-space: normal; max-width: 6.5rem; }
+	.prices td.model { white-space: nowrap; color: var(--bright); }
+	.prices tr.group th { text-align: left; color: var(--accent); padding: .9rem .6rem .3rem; }
+	.prices tr.changed td.model::before { content: "● "; color: var(--warn); }
+	.prices tr.changed input { border-color: var(--warn); }
+	.prices .actions-cell { white-space: nowrap; }
+	.prices .actions-cell button + button { margin-left: .4rem; }
+	.long-fields { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
+	.long-fields label { display: flex; flex-direction: column; gap: .2rem; color: var(--dim); }
 	/* A name -> value table (prices, images): one line per entry, the column names once on top. */
 	.record-table { display: grid; gap: .4rem; }
 	.record-row { display: grid; grid-template-columns: 16rem 1fr auto; gap: 1rem; align-items: center; }
@@ -142,6 +159,15 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		.rows { grid-template-columns: minmax(0, 1fr) max-content; }
 		.rows .num { grid-column: 2; }
 		.rows .bar { grid-row: 2; grid-column: 1 / -1; }
+		/* Prices: one card per model, each price with its name. */
+		.prices-scroll { max-height: none; border: 0; }
+		.prices-tools label { flex-direction: column; align-items: flex-start; }
+		.prices thead { display: none; }
+		.prices table, .prices tbody, .prices tr, .prices td { display: block; }
+		.prices tr:not(.group):not(.long) { border: 1px solid var(--line); padding: .5rem; margin-bottom: .6rem; }
+		.prices td[data-label] { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+		.prices td[data-label]::before { content: attr(data-label); color: var(--dim); }
+		.prices td.model { padding-bottom: .4rem; }
 		.fields, .field, .item .field { grid-template-columns: minmax(0, 1fr); }
 		.record-table { overflow-x: auto; }
 		table { display: block; overflow-x: auto; }
@@ -614,6 +640,7 @@ function list(itemSchema, values, path) {
  * "$ saved" card is the first one: picked here, it is written first.
  */
 function record(valueSchema, values, path) {
+	if (path === "prices") return priceTable(values);
 	const box = el("div", { class: "list" });
 	const rows = el("div", { class: "record-table" });
 	// Values that are objects (prices): their field names once, as column titles.
@@ -660,6 +687,153 @@ function record(valueSchema, values, path) {
 	return box;
 }
 
+// --- Model prices: one row per model, one column per price, grouped by provider ---
+let shippedPrices = {};
+// Short column titles: the table must fit beside the menu, and on a phone.
+const PRICE_COLUMNS = {
+	input: "Input",
+	output: "Output",
+	cacheRead: "Cache read",
+	cacheWrite: "Cache write 5 min",
+	cacheWrite1h: "Cache write 1 h",
+};
+const PRICE_KEYS = Object.keys(PRICE_COLUMNS);
+const providerOf = (model) => /^claude/.test(model) ? "Anthropic" : /^(gpt|o\d|chatgpt)/.test(model) ? "OpenAI" : t("Other");
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function priceTable(values) {
+	const box = el("div", { class: "prices" });
+	const search = el("input", { type: "search", placeholder: t("Search a model"), "aria-label": t("Search a model") });
+	const reference = el("select", { "aria-label": t('Model of the "$ saved" card') });
+	const body = el("tbody");
+	const head = el("thead", {}, el("tr", {},
+		el("th", {}, t("Model")),
+		...PRICE_KEYS.map((key) => el("th", { class: "num" }, t(PRICE_COLUMNS[key]))),
+		el("th")));
+	const rows = []; // { model, tr, long, read }
+
+	const number = (value, label) => {
+		const input = el("input", { type: "number", min: "0", step: "any", "aria-label": label, inputmode: "decimal" });
+		if (value !== undefined) input.value = value;
+		return input;
+	};
+	const readNumbers = (inputs) => Object.fromEntries(Object.entries(inputs)
+		.filter(([, input]) => input.value !== "").map(([key, input]) => [key, Number(input.value)]));
+
+	const refreshReference = () => {
+		const current = reference.value || Object.keys(values)[0] || "";
+		reference.replaceChildren(...rows.map((r) => r.model()).filter(Boolean).map((m) => el("option", { value: m }, m)));
+		reference.value = current;
+	};
+	const filter = () => {
+		const words = search.value.trim().toLowerCase();
+		for (const r of rows) {
+			const hidden = words !== "" && !r.model().toLowerCase().includes(words);
+			r.tr.hidden = hidden;
+			if (hidden) r.long.hidden = true;
+		}
+		for (const group of body.querySelectorAll("tr.group"))
+			group.hidden = !rows.some((r) => r.group === group && !r.tr.hidden);
+	};
+
+	const add = (model, price, group) => {
+		const shipped = model !== undefined ? shippedPrices[model] : undefined;
+		const name = el("input", { "aria-label": t("Model"), placeholder: t("model name") });
+		name.value = model ?? "";
+		name.onchange = refreshReference;
+		const cells = Object.fromEntries(PRICE_KEYS.map((key) => [key, number(price?.[key], t(PRICE_COLUMNS[key]))]));
+		// The long-prompt tier, in a row of its own, opened on demand.
+		const longKeys = ["over", ...PRICE_KEYS];
+		const longCells = Object.fromEntries(longKeys.map((key) => [key, number(price?.longPrompt?.[key], t(key === "over" ? "Over (tokens)" : PRICE_COLUMNS[key]))]));
+		const long = el("tr", { class: "long" }, el("td", { colspan: String(PRICE_KEYS.length + 2) },
+			el("p", { class: "hint" }, t(HELP["prices.value.longPrompt"])),
+			el("div", { class: "long-fields" }, ...longKeys.map((key) => el("label", {},
+				el("span", {}, t(key === "over" ? "Over (tokens)" : PRICE_COLUMNS[key])), longCells[key])))));
+		long.hidden = true;
+		// Its own prices for long prompts: ● when it has some.
+		const longButton = el("button", { type: "button", "aria-expanded": "false", title: t("Long prompts"), "aria-label": t("Long prompts") },
+			price?.longPrompt ? "▸ ●" : "▸");
+		longButton.onclick = () => {
+			long.hidden = !long.hidden;
+			longButton.setAttribute("aria-expanded", String(!long.hidden));
+		};
+		const actions = el("td", { class: "actions-cell" }, longButton);
+		const row = {
+			model: () => name.value.trim(),
+			tr: el("tr", {}, el("td", { class: "model" }, model !== undefined && shipped ? el("span", {}, model) : name),
+				...PRICE_KEYS.map((key) => el("td", { "data-label": t(PRICE_COLUMNS[key]) }, cells[key])), actions),
+			long,
+			group,
+			read: () => {
+				const value = readNumbers(cells);
+				const tier = readNumbers(longCells);
+				if (Object.keys(tier).length) value.longPrompt = tier;
+				return value;
+			},
+		};
+		if (model !== undefined && shipped) name.value = model;
+		// A shipped model: changed prices are marked, with a way back. One of yours: it can go.
+		if (shipped) {
+			const back = el("button", { type: "button", title: t("Back to the shipped price"), "aria-label": t("Back to the shipped price") }, "↺");
+			const mark = () => {
+				const changed = !sameJson(row.read(), shipped);
+				row.tr.classList.toggle("changed", changed);
+				back.hidden = !changed;
+			};
+			back.onclick = () => {
+				for (const key of PRICE_KEYS) cells[key].value = shipped[key] ?? "";
+				for (const key of longKeys) longCells[key].value = shipped.longPrompt?.[key] ?? "";
+				mark();
+			};
+			for (const input of [...Object.values(cells), ...Object.values(longCells)]) input.oninput = mark;
+			actions.append(back);
+			mark();
+		} else {
+			const remove = el("button", { type: "button", class: "danger" }, t("Remove"));
+			remove.onclick = () => { row.tr.remove(); long.remove(); rows.splice(rows.indexOf(row), 1); refreshReference(); };
+			actions.append(remove);
+		}
+		rows.push(row);
+		return row;
+	};
+
+	// Grouped by provider, in the order of the file within each group.
+	const groups = new Map();
+	for (const [model, price] of Object.entries(values)) {
+		const provider = providerOf(model);
+		if (!groups.has(provider)) groups.set(provider, []);
+		groups.get(provider).push([model, price]);
+	}
+	for (const [provider, entries] of groups) {
+		const group = el("tr", { class: "group" }, el("th", { colspan: String(PRICE_KEYS.length + 2) }, provider));
+		body.append(group);
+		for (const [model, price] of entries) {
+			const row = add(model, price, group);
+			body.append(row.tr, row.long);
+		}
+	}
+	const more = el("button", { type: "button" }, t("+ Add a model"));
+	more.onclick = () => {
+		const row = add(undefined, undefined, null);
+		body.prepend(row.tr, row.long);
+		row.tr.querySelector("input").focus();
+	};
+	search.oninput = filter;
+	refreshReference();
+
+	box.append(
+		el("div", { class: "prices-tools" }, search,
+			el("label", {}, el("span", {}, t('Model of the "$ saved" card')), reference), more),
+		el("p", { class: "hint" }, t("All prices in dollars per million tokens. Changed prices are marked; ↺ puts back the shipped one, ▸ shows the prices for long prompts.")),
+		el("div", { class: "prices-scroll" }, el("table", {}, head, body)));
+	box.read = () => {
+		const entries = rows.filter((r) => r.model()).map((r) => [r.model(), r.read()]);
+		entries.sort((a, b) => (b[0] === reference.value) - (a[0] === reference.value));
+		return Object.fromEntries(entries);
+	};
+	return box;
+}
+
 /** A settings panel: title, what it is for, its fields, then its buttons. */
 const panel = (title, about, ...content) =>
 	el("section", { class: "panel" }, el("h3", {}, title), el("p", { class: "about" }, about), ...content);
@@ -701,6 +875,7 @@ async function loadSettings() {
 		let value;
 		try { value = data.content === null ? undefined : JSON.parse(data.content); }
 		catch { section.append(el("p", { class: "error" }, t('This file is not valid JSON: fix it under "Edit the file" below.'))); }
+		if (data.shipped) shippedPrices = data.shipped;
 		const editor = field(data.schema, value, name, true);
 		const save = el("button", { type: "button", class: "primary" }, t("Save"));
 		save.onclick = () => saveConfig(name, editor.read());

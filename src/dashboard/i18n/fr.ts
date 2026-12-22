@@ -142,6 +142,15 @@ export const FR: Record<string, string> = {
 	"Gateway cost per team member":
 		"Coût de la passerelle par membre de l'équipe",
 	"no account": "sans compte",
+	"Search a model": "Chercher un modèle",
+	"model name": "nom du modèle",
+	"Back to the shipped price": "Revenir au prix livré",
+	"+ Add a model": "+ Ajouter un modèle",
+	Other: "Autres",
+	"All prices in dollars per million tokens. Changed prices are marked; ↺ puts back the shipped one, ▸ shows the prices for long prompts.":
+		"Tous les prix sont en dollars par million de tokens. Les prix modifiés sont repérés ; ↺ remet le prix livré, ▸ montre les prix des longs prompts.",
+	"Cache write 5 min": "Cache écrit 5 min",
+	"Cache write 1 h": "Cache écrit 1 h",
 	"Installing the update…": "Installation de la mise à jour…",
 	"Version {latest} is available.": "La version {latest} est disponible.",
 	"Highest day: {value}": "Jour le plus haut : {value}",
