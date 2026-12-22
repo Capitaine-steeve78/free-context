@@ -45,6 +45,7 @@ await build({
 const require = createRequire(import.meta.url);
 const assets = {
 	"jetbrains-mono.woff2": "assets/jetbrains-mono.woff2",
+	"prices.json": "assets/prices.json",
 	"grammars/tree-sitter-typescript.wasm":
 		"assets/grammars/tree-sitter-typescript.wasm",
 	"grammars/tree-sitter-tsx.wasm": "assets/grammars/tree-sitter-tsx.wasm",

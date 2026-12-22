@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
+import { readAsset } from "../assets.js";
 import type { Usage } from "../providers/index.js";
 
 export interface ActivityEntry {
@@ -33,18 +35,44 @@ interface Prices {
  * for example: { "claude-sonnet-x": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
  * `longPrompt`: other prices for a request whose prompt (input, cache reads and writes together)
  * is over `over` tokens; as Anthropic and OpenAI bill it, the whole request then takes them.
- * Free-Context ships no default prices: they change too often to be hard-coded.
+ * Free-Context ships the official prices of the day of its version (assets/prices.json); the
+ * person's prices.json holds only the prices they changed or added, and wins.
  */
 export type PriceTable = Record<
 	string,
 	Prices & { longPrompt?: Prices & { over: number } }
 >;
 
+/** The prices shipped with this version. */
+export const shippedPrices = (): PriceTable =>
+	JSON.parse(readAsset("prices.json").toString("utf8"));
+
+/**
+ * The prices to use: the person's (prices.json in the data folder, first, so that its first
+ * model stays the reference of the "$ saved" card), then the shipped ones they did not change.
+ * A new version thus brings its new prices without touching the ones the person changed.
+ */
 export function loadPrices(file: string): PriceTable {
-	return existsSync(file)
-		? (JSON.parse(readFileSync(file, "utf8")) as PriceTable)
+	const own: PriceTable = existsSync(file)
+		? JSON.parse(readFileSync(file, "utf8"))
 		: {};
+	return { ...own, ...withoutKeys(shippedPrices(), own) };
 }
+
+/** What to save in prices.json: only the prices that differ from the shipped ones. */
+export function changedPrices(prices: PriceTable): PriceTable {
+	const shipped = shippedPrices();
+	return Object.fromEntries(
+		Object.entries(prices).filter(
+			([model, price]) => !isDeepStrictEqual(price, shipped[model]),
+		),
+	);
+}
+
+const withoutKeys = (table: PriceTable, remove: PriceTable) =>
+	Object.fromEntries(
+		Object.entries(table).filter(([model]) => !(model in remove)),
+	);
 
 /**
  * The price of a model, or of its name without a date at the end: APIs often answer with a dated

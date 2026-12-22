@@ -16,10 +16,13 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code passe par le gate
 | `/v1/messages`         | `https://api.anthropic.com` | `FREE_CONTEXT_ANTHROPIC_UPSTREAM` |
 | `/v1/chat/completions` | `https://api.openai.com`    | `FREE_CONTEXT_OPENAI_UPSTREAM`    |
 
-Le journal est dans `gateway.sqlite`. Pour avoir les coûts, crée `prices.json` dans le dossier de
-données (dollars par million de tokens), ou colle-le dans l'onglet Settings du dashboard. La carte
-« $ saved » du dashboard prend le prix d'entrée de son premier modèle. [prices.json](../../../docs/prices.json)
-contient les prix de l'API Claude du 22/12/2026, pris sur
+Le journal est dans `gateway.sqlite`. Les coûts utilisent les prix fournis avec la version
+(dollars par million de tokens). Pour en changer ou en ajouter un, modifie-le dans le dashboard
+(Réglages, Passerelle) ou dans `prices.json` du dossier de données : ce fichier ne garde que tes
+changements, donc une nouvelle version apporte quand même ses nouveaux prix, et les tiens gagnent.
+`free-context doctor` affiche combien de modèles ont un prix. La carte « $ économisés » du dashboard
+prend le prix d'entrée du premier modèle (les tiens d'abord). [Les prix fournis](../../../assets/prices.json)
+sont les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
 5 minutes, cacheWrite1h = celle d'une heure ; sans cacheWrite1h, les deux sont comptées à
 cacheWrite), et les prix de l'API OpenAI du

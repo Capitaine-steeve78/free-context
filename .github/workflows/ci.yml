@@ -103,7 +103,9 @@ jobs:
       - run: npm run build:binary -- --out build/${{ matrix.name }}
       # A quick try on its own system: starts, finds its data folder, and answers as an MCP server.
       - run: |
-          build/${{ matrix.name }} doctor
+          build/${{ matrix.name }} doctor | tee doctor.txt
+          # The shipped prices are inside the binary.
+          grep -Eq 'Prices : [1-9][0-9]* models' doctor.txt
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
             build/${{ matrix.name }} | grep -q '"serverInfo"'
         shell: bash

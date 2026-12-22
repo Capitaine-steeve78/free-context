@@ -17,6 +17,11 @@ import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
 import {
+	changedPrices,
+	loadPrices,
+	type PriceTable,
+} from "../gateway/activity.js";
+import {
 	ACCOUNT_NAME,
 	gatewayConfigSchema,
 	UserStore,
@@ -113,6 +118,15 @@ export const CONFIG_FILES = {
 			"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.",
 	},
 } as const;
+
+/** The prices in use, as text; the person's file as it is when it cannot be read. */
+function pricesText(file: string): string {
+	try {
+		return `${JSON.stringify(loadPrices(file), null, "\t")}\n`;
+	} catch {
+		return readFileSync(file, "utf8");
+	}
+}
 
 /** Either a new text (and optionally its state), or only a new state. */
 const skillBodySchema = z.object({
@@ -253,8 +267,14 @@ async function handle(
 		if (method === "GET") {
 			return send(res, 200, {
 				file: fullPath,
-				// The raw text, so a broken file can still be seen and fixed.
-				content: existsSync(fullPath) ? readFileSync(fullPath, "utf8") : null,
+				// The raw text, so a broken file can still be seen and fixed. Prices: the shipped ones
+				// with the person's on top.
+				content:
+					config === "prices"
+						? pricesText(fullPath)
+						: existsSync(fullPath)
+							? readFileSync(fullPath, "utf8")
+							: null,
 				appliesWhen,
 				// What the page builds its form from: field types, choices, limits and defaults.
 				schema: z.toJSONSchema(schema, { io: "input" }),
@@ -264,8 +284,14 @@ async function handle(
 		if (method === "PUT") {
 			const body = await readBody(req);
 			schema.parse(body); // throws a readable error if invalid: nothing is written
+			// Prices: only those that differ from the shipped ones, so a new version brings its own.
+			const saved =
+				config === "prices" ? changedPrices(body as PriceTable) : body;
 			// Written to a temporary file then renamed, so a reader never sees half a file.
-			writeFileSync(`${fullPath}.tmp`, `${JSON.stringify(body, null, "\t")}\n`);
+			writeFileSync(
+				`${fullPath}.tmp`,
+				`${JSON.stringify(saved, null, "\t")}\n`,
+			);
 			renameSync(`${fullPath}.tmp`, fullPath);
 			return send(res, 200, { saved: fullPath, appliesWhen });
 		}

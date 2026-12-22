@@ -367,10 +367,10 @@ describe("gateway with an OpenAI client", () => {
 			}),
 		);
 	});
-	// The prices shipped in docs/prices.json.
+	// The prices shipped in assets/prices.json (no prices.json of the person's).
 	const log = new ActivityLog(
 		":memory:",
-		loadPrices(join(import.meta.dirname, "..", "docs", "prices.json")),
+		loadPrices(join(import.meta.dirname, "no-such-prices.json")),
 	);
 	let url = "";
 	let server: Server;

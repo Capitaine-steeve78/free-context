@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -181,6 +181,32 @@ describe("dashboard management", () => {
 		expect(response).toBe(403);
 	});
 
+	it("shows the shipped prices and saves only the ones changed", async () => {
+		const { send } = await session();
+		const shipped = JSON.parse(readFileSync("assets/prices.json", "utf8"));
+		const shown = async () =>
+			JSON.parse(
+				(await (await send("GET", "/api/config/prices")).json()).content,
+			);
+		expect(await shown()).toEqual(shipped);
+		// One price changed, one model added, the rest sent back as shown.
+		const [first] = Object.keys(shipped) as [string];
+		const edited = {
+			...shipped,
+			[first]: { ...shipped[first], input: 99 },
+			"my-model": { input: 1, output: 2 },
+		};
+		expect((await send("PUT", "/api/config/prices", edited)).status).toBe(200);
+		const saved = JSON.parse(
+			readFileSync(join(dataDir, "prices.json"), "utf8"),
+		);
+		expect(Object.keys(saved).sort()).toEqual([first, "my-model"].sort());
+		expect(await shown()).toEqual({ ...edited });
+		// An empty table removes the changes, not the shipped prices.
+		expect((await send("PUT", "/api/config/prices", {})).status).toBe(200);
+		expect(await shown()).toEqual(shipped);
+	});
+
 	it("validates a settings file before saving it", async () => {
 		const { send } = await session();
 		const bad = await send("PUT", "/api/config/protect", {
@@ -272,7 +298,10 @@ describe("dashboard data", () => {
 
 	it("prices the tokens saved with the first model of prices.json", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-dash-prices-"));
-		expect(readOverview(dir).priceReference).toBeNull();
+		// No prices.json of the person's: the shipped prices, first model first.
+		expect(readOverview(dir).priceReference?.model).toBe(
+			Object.keys(JSON.parse(readFileSync("assets/prices.json", "utf8")))[0],
+		);
 		writeFileSync(
 			join(dir, "prices.json"),
 			JSON.stringify({

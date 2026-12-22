@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { adapters } from "./adapters/index.js";
 import { isolate, readSandboxSettings } from "./core/isolation.js";
 import { detectRuntimes, isolationTools, LANGUAGES } from "./core/sandbox.js";
+import { loadPrices, shippedPrices } from "./gateway/activity.js";
 
 export interface Check {
 	status: "ok" | "warn" | "fail";
@@ -15,6 +16,25 @@ export interface Check {
 
 const MIN_NODE_MAJOR = 24;
 
+/** The gateway's prices: the shipped ones, and the person's prices.json on top. */
+function checkPrices(dataDir: string): Check {
+	try {
+		const shipped = Object.keys(shippedPrices()).length;
+		const all = Object.keys(loadPrices(join(dataDir, "prices.json"))).length;
+		return {
+			status: shipped > 0 ? "ok" : "warn",
+			label: "Prices",
+			detail: `${all} models (${shipped} shipped with this version)`,
+		};
+	} catch (error) {
+		return {
+			status: "warn",
+			label: "Prices",
+			detail: `prices.json cannot be read: ${error instanceof Error ? error.message : error}`,
+		};
+	}
+}
+
 export async function runDoctor(dataDir: string): Promise<Check[]> {
 	const checks = [
 		checkNode(),
@@ -22,6 +42,7 @@ export async function runDoctor(dataDir: string): Promise<Check[]> {
 		checkDataDir(dataDir),
 		...checkRuntimes(),
 		checkIsolation(dataDir),
+		checkPrices(dataDir),
 	];
 	for (const adapter of adapters) {
 		const { installed, version } = await adapter.detect();
