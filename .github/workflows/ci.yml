@@ -9,7 +9,7 @@ name: CI
 # macOS only run what depends on the system, since their runners cost more and are slower.
 on:
   push:
-    branches: [main]
+    branches: [main, "dev/**"]
   # pull_request, not pull_request_target: a pull request's code runs without secrets or write rights.
   pull_request:
   workflow_dispatch:
