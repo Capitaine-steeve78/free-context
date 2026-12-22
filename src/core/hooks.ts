@@ -39,13 +39,21 @@ export interface HookOptions {
 	/** Above this size, a shell command's output goes to the index instead of the context. */
 	maxShellOutputBytes: number;
 	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
-	outputs?: { store: Store; stats: Stats; owner?: string | undefined };
 	/** Tokens the session holds now, when the agent tells. */
 	contextTokens?: number | undefined;
 	/** Above this many tokens, the person is advised to compact the session. 0: never. */
 	alertTokens: number;
 	/** The project has a code graph, and the agent the tools to ask it. */
 	codeGraph?: boolean;
+	outputs?: {
+		store: Store;
+		stats: Stats;
+		owner?: string | undefined;
+		/**
+		 * Indexes a very long output after the hook has answered (see INDEX_NOW_BYTES). Absent: at once.
+		 */
+		indexLater?: (source: string, text: string) => void;
+	};
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
 	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
@@ -140,6 +148,11 @@ export function handleEvent(
 
 /** Characters kept from the start and from the end of a long output. */
 const KEPT_CHARS = 1500;
+/**
+ * Above this, indexing takes seconds (about half a second per megabyte), and the agent waits
+ * for the hook at most 10: the agent gets its answer at once, and the output is indexed after.
+ */
+const INDEX_NOW_BYTES = 2_000_000;
 
 /**
  * A long shell output goes to the index; the agent sees its start, its end, the lines that look
@@ -149,7 +162,7 @@ function keepShellOutput(
 	action: ToolAction,
 	result: unknown,
 	maxBytes: number,
-	{ store, stats, owner }: NonNullable<HookOptions["outputs"]>,
+	{ store, stats, owner, indexLater }: NonNullable<HookOptions["outputs"]>,
 	onKept: (source: string, command: string) => void,
 ): Decision {
 	if (action.kind !== "shell" || !result || typeof result !== "object")
@@ -162,12 +175,15 @@ function keepShellOutput(
 	if (bytes <= maxBytes) return { type: "allow" };
 
 	const source = `shell-${new Date().toISOString()}`;
-	store.indexOutput(source, `$ ${action.command}\n${output}`, owner);
+	const full = `$ ${action.command}\n${output}`;
+	const later = indexLater && bytes > INDEX_NOW_BYTES;
+	if (later) indexLater(source, full);
+	else store.indexOutput(source, full, owner);
 	onKept(source, action.command);
 	const problems = problemLines(output);
 	const text = [
 		output.slice(0, KEPT_CHARS),
-		`\n[… Free-Context: this output is ${bytes} bytes. All of it is indexed as '${source}' for 24 hours: ` +
+		`\n[… Free-Context: this output is ${bytes} bytes. All of it is ${later ? "being indexed (a few seconds)" : "indexed"} as '${source}' for 24 hours: ` +
 			`search it with ctx_search (source: '${source}'). Its start and end are shown here …]\n`,
 		output.slice(-KEPT_CHARS),
 		problems.length

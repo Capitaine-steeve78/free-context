@@ -1,7 +1,8 @@
 // Helpers to keep a long command output out of the agent's context while showing what matters.
 
+// No \w* before the words: it found nothing more, and took seconds on long lines of letters.
 const PROBLEM =
-	/\w*(error|errors|exception|warning)\b|\b(fatal|panic|traceback|fail|failed|failure|failing|denied|refused|cannot|unable)\b|échec|erreur|✗|✘|\bE_[A-Z]+/iu;
+	/(error|errors|exception|warning)\b|\b(fatal|panic|traceback|fail|failed|failure|failing|denied|refused|cannot|unable)\b|échec|erreur|✗|✘|\bE_[A-Z]+/iu;
 const MAX_PROBLEM_LINES = 8;
 
 /** The first distinct lines of an output that look like errors, failures or warnings. */

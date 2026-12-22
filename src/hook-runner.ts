@@ -1,10 +1,20 @@
 // Runs one agent hook from its raw JSON input to the text the agent expects on stdout.
 // Used by `free-context hook` on the developer's machine, and by the shared server for thin clients.
-import { appendFileSync, renameSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import {
+	appendFileSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
+import { isStandalone } from "./assets.js";
 import { hasCodeGraph } from "./code/known.js";
 import { loadConfig, readSettings } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
@@ -38,6 +48,8 @@ export interface HookSources {
 	outputFiles?: { index: string; stats: string };
 	/** Team server: the member whose shell outputs these are, the only one to find them. */
 	owner?: string;
+	/** Indexes a very long output once the hook has answered. Default: at once, in the hook. */
+	indexLater?: (source: string, text: string) => void;
 }
 
 export function processHook(
@@ -80,6 +92,7 @@ export function processHook(
 					store: new Store(join(dataDir, files.index)),
 					stats: new Stats(join(dataDir, files.stats), sources.owner),
 					owner: sources.owner,
+					...(sources.indexLater ? { indexLater: sources.indexLater } : {}),
 				}))
 			: undefined;
 	try {
@@ -134,10 +147,40 @@ export async function runHookCommand(
 			dataDir,
 			contextTokens: contextTokens(input),
 			codeTools: true,
+			indexLater: (source, text) => indexInBackground(dataDir, source, text),
 		});
 		if (output !== undefined) process.stdout.write(output);
 	} catch (error) {
 		process.exit(hookFailed(error, input, agentId, dataDir));
+	}
+}
+
+/**
+ * The hook answers the agent at once; another process, detached, indexes the output: the text
+ * waits in pending/<source>.txt, which `free-context index-pending` reads, indexes and deletes.
+ */
+function indexInBackground(dataDir: string, source: string, text: string) {
+	const file = join(dataDir, "pending", `${source.replaceAll(":", "-")}.txt`);
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, `${source}\n${text}`);
+	const self = isStandalone() ? [] : [process.argv[1] ?? ""];
+	spawn(process.execPath, [...self, "index-pending", file], {
+		detached: true,
+		stdio: "ignore",
+		windowsHide: true,
+	}).unref();
+}
+
+/** `free-context index-pending <file>`: indexes an output a hook left, then deletes it. */
+export function indexPending(dataDir: string, file: string): void {
+	const content = readFileSync(file, "utf8");
+	const newline = content.indexOf("\n");
+	const store = new Store(join(dataDir, "index.sqlite"));
+	try {
+		store.indexOutput(content.slice(0, newline), content.slice(newline + 1));
+	} finally {
+		store.close();
+		rmSync(file);
 	}
 }
 

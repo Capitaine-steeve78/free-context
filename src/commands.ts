@@ -35,7 +35,7 @@ import {
 	teamMiddlewares,
 	UserStore,
 } from "./gateway/team.js";
-import { runHookCommand } from "./hook-runner.js";
+import { indexPending, runHookCommand } from "./hook-runner.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
@@ -171,6 +171,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			break;
 		case "hook":
 			await runHookCommand(values.agent);
+			break;
+		case "index-pending": // started by a hook for a very long output, not by a person
+			if (positionals[1]) indexPending(loadConfig().dataDir, positionals[1]);
 			break;
 		case "gateway":
 			try {
