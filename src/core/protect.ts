@@ -141,6 +141,27 @@ export function buildProtectConfig(
 	};
 }
 
+/**
+ * Why a tool that reads `path` for the agent (ctx_index) must not, or undefined. It cannot ask
+ * the user: a rule that asks for a confirmation refuses, and the agent uses its own read tool.
+ */
+export function readRefusal(
+	path: string,
+	cwd: string,
+	config: ProtectConfig,
+): string | undefined {
+	const match = findRule(
+		{ kind: "read_file", path, partial: false },
+		cwd,
+		config,
+	);
+	if (!match || match.rule.action === "allow" || match.audit) return undefined;
+	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
+	return match.rule.action === "ask"
+		? `${reason}\nThis file needs the user's confirmation: read it with your usual tool.`
+		: reason;
+}
+
 export interface ProtectMatch {
 	rule: ProtectRule;
 	level: ProtectLevel;

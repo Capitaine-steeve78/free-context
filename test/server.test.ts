@@ -1,5 +1,7 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
@@ -30,6 +32,26 @@ describe("ctx_index and ctx_search", () => {
 		expect(indexed.text).toMatch(/1 chunk/);
 		const found = await call(client, "ctx_search", { query: "fetchUsers" });
 		expect(found.text).toContain("TimeoutError");
+	});
+
+	it("does not read a .env file, which needs the user's confirmation", async () => {
+		const project = mkdtempSync(join(tmpdir(), "fc-env-"));
+		writeFileSync(join(project, ".env"), "API_KEY=very-secret");
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		try {
+			const client = await connect();
+			const result = await call(client, "ctx_index", {
+				source: "env",
+				path: join(project, ".env"),
+			});
+			expect(result.isError).toBe(true);
+			expect(result.text).toContain("read-env-file");
+			expect(
+				(await call(client, "ctx_search", { query: "secret" })).text,
+			).not.toContain("very-secret");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("rejects content and path together", async () => {

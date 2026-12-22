@@ -10,11 +10,12 @@ import {
 	type MemoryScope,
 } from "./core/memory.js";
 import { problemLines } from "./core/output.js";
-import { insideProject } from "./core/project.js";
+import { insideProject, projectRoot } from "./core/project.js";
 import {
 	buildProtectConfig,
 	findRule,
 	type ProtectConfig,
+	readRefusal,
 } from "./core/protect.js";
 import {
 	type ExecuteResult,
@@ -603,6 +604,14 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				return failure(
 					"This server cannot read files: give `content`, or use the Free-Context client, which reads the file on your machine.",
 				);
+			if (path !== undefined) {
+				const refusal = readRefusal(
+					path,
+					projectRoot(),
+					deps.protect ?? buildProtectConfig(undefined, undefined),
+				);
+				if (refusal) return failure(refusal);
+			}
 			let text: string;
 			try {
 				// Only files of the project: the agent's path, or a link in the project, must not

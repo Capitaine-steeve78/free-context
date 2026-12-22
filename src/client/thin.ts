@@ -7,6 +7,7 @@
 // If the server cannot be reached, it switches to the all-local mode for the rest of the session.
 
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	Client,
 	InMemoryTransport,
@@ -14,7 +15,12 @@ import {
 } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { insideProject } from "../core/project.js";
+import { insideProject, projectRoot } from "../core/project.js";
+import {
+	buildProtectConfig,
+	loadTeamProtectFile,
+	readRefusal,
+} from "../core/protect.js";
 import { execute, type Language } from "../core/sandbox.js";
 import type { Outcome } from "../server.js";
 import { VERSION } from "../version.js";
@@ -98,6 +104,22 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 			const { name, arguments: args = {} } = request.params;
 			if (name === "ctx_index" && typeof args.path === "string") {
 				const { path, ...rest } = args;
+				// The project's team rules and the default ones (a .env asks for confirmation).
+				const refusal = readRefusal(
+					path,
+					projectRoot(),
+					buildProtectConfig(
+						loadTeamProtectFile(
+							join(projectRoot(), ".free-context", "protect.json"),
+						),
+						undefined,
+					),
+				);
+				if (refusal)
+					return {
+						content: [{ type: "text", text: refusal }],
+						isError: true,
+					} as never;
 				let content: string;
 				try {
 					// Only files of the project, as the local server does.
