@@ -1,5 +1,7 @@
 // The dashboard page: one self-contained HTML file, no build step and no external resource
 // (it must work offline and load nothing from the internet).
+import { VERSION } from "../version.js";
+
 export const DASHBOARD_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -122,6 +124,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <body>
 <aside>
 <h1>Free-Context Insight</h1>
+<p class="subtitle">v${VERSION}</p>
 <p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
 <nav>
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
