@@ -4,6 +4,7 @@
 // size limits of a single fetch apply to each page.
 import type { FetchedPage } from "./fetch.js";
 import { robotsCrawlDelay } from "./fetch.js";
+import { walkHtml } from "./html.js";
 
 export interface CrawlOptions {
 	maxPages: number;
@@ -139,17 +140,26 @@ function normalize(url: string): string {
 export function links(page: FetchedPage): string[] {
 	if (!page.contentType.includes("html")) return [];
 	const found: string[] = [];
-	for (const match of page.body.matchAll(
-		/<a\s[^>]*?href\s*=\s*["']([^"']+)["']/gi,
-	)) {
-		try {
-			const url = new URL((match[1] ?? "").replaceAll("&amp;", "&"), page.url);
-			if (url.protocol === "http:" || url.protocol === "https:")
-				found.push(normalize(url.toString()));
-		} catch {
-			// not a URL: skipped
-		}
-	}
+	// Tag by tag (linear even on a hostile page), then the href inside one <a> tag.
+	walkHtml(
+		page.body,
+		() => {},
+		({ name, closing, raw }) => {
+			const href =
+				name === "a" && !closing
+					? /\shref\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1]
+					: undefined;
+			if (href)
+				try {
+					const url = new URL(href.replaceAll("&amp;", "&"), page.url);
+					if (url.protocol === "http:" || url.protocol === "https:")
+						found.push(normalize(url.toString()));
+				} catch {
+					// not a URL: skipped
+				}
+			return undefined;
+		},
+	);
 	return found;
 }
 

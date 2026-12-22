@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
+import { links } from "../src/web/crawl.js";
 import {
 	fetchPage,
 	getAt,
@@ -104,13 +105,36 @@ describe("HTML to text", () => {
 		const text = htmlToText(
 			"<p>ok</p><scr<script>x</script>ipt>evil()</script><<b>i>",
 		);
-		expect(text).not.toMatch(/<|script|evil/);
+		// Read as a browser would: "<scr<script>" is one tag, "evil()" plain text. No tag is left.
+		expect(text).not.toMatch(/<[a-z/!]/i);
 		expect(text).toContain("ok");
 	});
 
 	it("reads the title and decodes entities", () => {
 		expect(extractTitle(html)).toBe("API & Guide");
 	});
+});
+
+describe("hostile pages", () => {
+	// Thousands of tags that never close: four times the page must not take sixteen times as long.
+	const time = (convert: () => unknown) => {
+		const start = performance.now();
+		convert();
+		return performance.now() - start;
+	};
+	const convertAll = (body: string) => {
+		htmlToText(body);
+		extractTitle(body);
+		links({ url: "http://x/", contentType: "text/html", body });
+	};
+	it.each(["<script>", "<h1>", "<pre>", "<!--", "<main>", "<title>", "<a "])(
+		"converts a page full of %s in linear time",
+		(piece) => {
+			const small = time(() => convertAll(piece.repeat(20_000)));
+			const large = time(() => convertAll(piece.repeat(80_000)));
+			expect(large).toBeLessThan(Math.max(small, 5) * 8);
+		},
+	);
 });
 
 describe("ctx_fetch_and_index", () => {
