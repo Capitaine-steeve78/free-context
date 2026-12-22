@@ -7,7 +7,7 @@ place faire tourner Free-Context sur un serveur et ne garder qu'un client léger
 
 | Sur la machine de chaque développeur : le client léger | Sur le serveur : tout le reste |
 | ------------------------------------------------------ | ------------------------------ |
-| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
+| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données, sauf pendant que le serveur ne répond pas. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
 
 **Sur le serveur**, une seule commande lance le serveur partagé (port 8789), le gateway (8787) et
 le dashboard (8788) s'il est activé :
@@ -24,10 +24,10 @@ chemin.
 
 Au premier démarrage, la commande crée un compte `admin` et affiche son jeton (sans terminal, elle
 l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoute un
-compte par développeur avec `free-context team add <nom>` ou depuis le dashboard. Le gateway ne
-démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `gateway.json`. Chaque
-partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
-`free-context dashboard`.
+compte par développeur avec `free-context team add <nom>` (`--admin` pour un admin) ou depuis le
+dashboard. Le gateway ne démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans
+`gateway.json`. Chaque partie peut aussi tourner seule : `free-context serve --http`, `free-context
+gateway`, `free-context dashboard`.
 
 **En service systemd (Linux).** Quand systemd tourne, l'installation du serveur demande s'il faut
 le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
@@ -68,12 +68,17 @@ le serveur le vérifie à chaque requête :
 | membre | Sa propre activité, ses graphiques et ses coûts de passerelle, ses propres notes de mémoire (et peut les supprimer), et les skills de l'équipe, en lecture. |
 | admin  | Tout : l'activité de toute l'équipe, les comptes, les réglages du serveur et ses mises à jour, les skills. |
 
-Ce qui n'est pas donné à un membre est refusé par le serveur, quoi que montre la page. Le dashboard
-du serveur lui-même (port 8788) est désactivé par défaut ; `free-context remote dashboard on`
-l'active, au prochain démarrage. On s'y connecte avec son propre jeton d'équipe : il est gardé 12
-heures dans un cookie, jamais dans l'adresse, et cinq jetons faux d'affilée font attendre cette
-adresse 15 minutes. Depuis la 0.7.0, il n'y a plus de jeton unique pour le dashboard : `--token` et
-`FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à `free-context server`.
+La version et son bouton de mise à jour, l'onglet Contexte et l'onglet Code restent ceux de la
+machine du développeur : pour mettre à jour le serveur sans attendre, un admin demande `ctx_update`
+à son agent. Ce qui n'est pas donné à un membre est refusé par le serveur, quoi que montre la page.
+Le jeton d'un admin permet de gérer le serveur et ses comptes depuis n'importe quelle machine, même
+quand le dashboard du serveur est désactivé : travaille au quotidien avec un compte membre, et garde
+le compte admin pour la gestion. Le dashboard du serveur lui-même (port 8788) est désactivé par
+défaut ; `free-context remote dashboard on` l'active, au prochain démarrage. On s'y connecte avec
+son propre jeton d'équipe : il est gardé 12 heures dans un cookie, jamais dans l'adresse, et cinq
+jetons faux d'affilée font attendre cette adresse 15 minutes. Depuis la 0.7.0, il n'y a plus de
+jeton unique pour le dashboard : `--token` et `FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à
+`free-context server`.
 
 **Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 
@@ -118,15 +123,15 @@ lui : les recherches des autres ne les trouvent pas. Les pages web (`ctx_fetch_a
 `ctx_crawl`) sont communes à toute l'équipe. Un fichier donné à `ctx_index` est lu par le client,
 sur la machine du développeur.
 
-**Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec
-`"render": "browser"` dans `web.json` (Paramètres du dashboard, « Web pages »),
-`ctx_fetch_and_index` et `ctx_crawl` ouvrent les pages HTML dans le Chrome ou l'Edge installé sur
-le serveur : le texte construit par les scripts est indexé aussi. Rien n'est téléchargé : il faut
-`playwright-core` dans le dossier de données (`npm install playwright-core` dedans ; l'installation
-npm l'a déjà) et Chrome, Edge ou Chromium (ou `FREE_CONTEXT_BROWSER` qui pointe vers l'un d'eux).
-Sans eux, la page est indexée comme avant et le journal du serveur dit pourquoi. C'est plus lent
-et ça exécute le code du site : c'est pour ça que ça reste sur le serveur. Chaque requête de la
-page est vérifiée comme un fetch simple ; téléchargements et pop-ups refusés ; 20 s par page.
+**Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec `"render": "browser"`
+dans `web.json` (Réglages du dashboard, « Pages web »), `ctx_fetch_and_index` et `ctx_crawl` ouvrent
+les pages HTML dans le Chrome ou l'Edge installé sur le serveur : le texte construit par les scripts
+est indexé aussi. Rien n'est téléchargé : il faut `playwright-core` dans le dossier de données (`npm
+install playwright-core` dedans ; une installation construite depuis le code source l'a déjà) et
+Chrome, Edge ou Chromium (ou `FREE_CONTEXT_BROWSER` qui pointe vers l'un d'eux). Sans eux, la page
+est indexée comme avant et le journal du serveur dit pourquoi. C'est plus lent et ça exécute le code
+du site : c'est pour ça que ça reste sur le serveur. Chaque requête de la page est vérifiée comme un
+fetch simple ; téléchargements et pop-ups refusés ; 20 s par page.
 
 D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
 exécuter de code :

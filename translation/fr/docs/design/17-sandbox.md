@@ -37,13 +37,12 @@ sous-processus.
    bubblewrap sous Linux pour tester tous les langages.
 2. **Faite.** macOS : un profil `sandbox-exec` par exécution : pas de réseau, écriture seulement
    dans les deux dossiers, pas de lecture du contenu des fichiers de l'utilisateur ailleurs
-   (`/Users`, autres disques, dossiers temporaires). Pas encore essayé sur un Mac : la CI en a
-   maintenant un, qui lance les mêmes tests.
-3. **Faite.** Docker en option pour les serveurs : `"isolation": "docker"` lance chaque script
-   dans un conteneur jetable (`--network none`, les deux dossiers montés au même chemin, les
-   identifiants de l'utilisateur, `timeout` à l'intérieur pour qu'il s'arrête même si le client
-   est tué). Une image par langage, remplaçable avec `"images": { "python": "..." }`. Hôtes Linux
-   et macOS seulement. Testé par la CI Linux, pas sur ce PC (pas de Docker ici).
+   (`/Users`, autres disques, dossiers temporaires). Testé par la CI sur une machine macOS.
+3. **Faite.** Docker en option pour les serveurs : `"isolation": "docker"` lance chaque script dans
+   un conteneur jetable (`--network none`, les deux dossiers montés au même chemin, les identifiants
+   de l'utilisateur, `timeout` à l'intérieur pour qu'il s'arrête même si le client est tué). Une
+   image par langage, remplaçable avec `"images": { "python": "..." }`. Hôtes Linux et macOS
+   seulement. Testé par la CI Linux, pas sous Windows.
 4. **Faite.** Au délai dépassé, tout l'arbre de processus s'arrête (groupe de processus sous
    Unix, `taskkill /T` sous Windows), pas seulement le processus principal.
 

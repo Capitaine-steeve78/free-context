@@ -1,6 +1,8 @@
 🇫🇷 [Version française](../../translation/fr/docs/design/16-remote-connector.md)
 
-# Idea 16: remote connector and skills (design only, no code yet)
+# Idea 16: remote connector and skills
+
+This is the design. It is done; how to use it is in [the connector page](../claude-ai-connector.md).
 
 ## Goal
 Let the shared server be used as a remote MCP connector from Claude.ai and the mobile app,
@@ -16,7 +18,8 @@ The shared server already speaks MCP over Streamable HTTP on `/mcp`, with a team
 `Authorization: Bearer`.
 
 ## What is missing
-1. Public HTTPS URL: a reverse proxy or tunnel in front of the server (documented, not built in).
+1. Public HTTPS URL: a reverse proxy or tunnel in front of the server (documented; since then the
+   server also takes a certificate itself).
 2. Authentication: to verify against the current Claude docs before coding. Custom connectors
    may not send a fixed Bearer token. Options: a small OAuth flow using the dashboard admin
    account (preferred), or a secret URL without authentication (simpler, weaker).

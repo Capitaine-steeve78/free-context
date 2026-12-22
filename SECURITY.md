@@ -17,10 +17,11 @@ sees only its temporary folder and the project folder, and has no network, unles
 `sandbox.json` allows it:
 
 - Linux with bubblewrap (`bwrap`): every language, in its own namespaces.
-- macOS: every language, through `sandbox-exec` (not yet tried on a real Mac).
+- macOS: every language, through `sandbox-exec` (tested by the CI on a macOS runner).
 - Elsewhere, JavaScript and TypeScript only, through Node's permission model (Node 25 or newer
   for the network). Node itself warns that this model does not stop malicious code.
-- Python, shell and PowerShell on Windows: not isolated yet.
+- Python, shell and PowerShell on Windows: not isolated yet. The processes a script leaves behind
+  are stopped about a second after it ends.
 - On a server, `"isolation": "docker"` runs every script in a throwaway container instead
   (no capabilities, read-only system, at most 1,024 processes and 4 GB of memory).
 
@@ -54,10 +55,10 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
 
 **What is designed to resist attacks:**
 
-- `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and multicast addresses, checks
-  each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). The connection is made
-  to the address that was checked, so a DNS answer that changes in between (DNS rebinding) cannot
-  redirect it.
+- `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and
+  multicast addresses, check each redirect, honour `robots.txt`, and limit time (20 s) and size (5
+  MB). The connection is made to the address that was checked, so a DNS answer that changes in
+  between (DNS rebinding) cannot redirect it.
 - Browser rendering (team server, off by default) runs the site's scripts in a headless browser:
   every connection they make (redirects and WebSockets included) goes through a local proxy that
   applies the same address check and connects to the address it checked; service workers,
@@ -66,21 +67,23 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
   SHA-256 hashes and removed before the request is forwarded. API keys are never stored. A web
   page cannot use it: requests with an `Origin` or without a JSON body are refused, and on this
   machine the `Host` must be this machine (against DNS rebinding).
-- The dashboard only listens beyond this machine with a token, compared in constant time, and
-  sends a strict Content Security Policy. Without a token it only answers requests whose `Host`
-  is this machine (against DNS rebinding). Every change needs a write key generated at each start
-  and only embedded in its own page, and JSON bodies (against CSRF). Settings files are validated
-  before they are written.
-- The shared team server (`serve --http`) refuses every request without a valid team token and
-  never runs code: commands always run on the developer's machine. Personal notes are filed per
-  member. Light clients send it their command outputs and hook events, so it speaks plain HTTP
-  only on a trusted network: put it behind HTTPS otherwise. The client keeps its token in
-  `client.json` (readable by its user only on Linux and macOS).
+- The dashboard only listens beyond this machine with a token, compared in constant time, and sends
+  a strict Content Security Policy. Without a token it only answers requests whose `Host` is this
+  machine (against DNS rebinding). Every change needs a write key generated at each start and only
+  embedded in its own page, and JSON bodies (against CSRF). Settings files are validated before they
+  are written. A team server's own dashboard is off by default; when on, each member signs in with
+  their own token, and the server checks their role at every request.
+- The shared team server (`serve --http`) refuses every request without a valid team token and never
+  runs code: commands always run on the developer's machine. Personal notes are filed per member.
+  Light clients send it their command outputs and hook events, and what was indexed while it was
+  away, so it speaks plain HTTP only on a trusted network: put it behind HTTPS otherwise. The client
+  keeps its token in `client.json` (readable by its user only on Linux and macOS).
 - Memory notes that look like secrets are refused.
-- No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
-  search folders can open a network connection. The updater reads GitHub: every five minutes a public
-  file that says which version is the newest ([docs/install.md](docs/install.md#updates)), and the
-  releases. It sends nothing about you.
+- No telemetry: a test fails if code outside the folders that need it (gateway, dashboard, web
+  fetching, semantic search, team server, light client) and the updater can open a network
+  connection. Semantic search downloads its model once. The updater reads GitHub: every five minutes
+  a public file that says which version is the newest ([docs/install.md](docs/install.md#updates)),
+  and the releases. It sends nothing about you.
 
 ## Release integrity
 

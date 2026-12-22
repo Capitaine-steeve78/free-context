@@ -6,7 +6,7 @@ Free-Context se place à trois endroits autour d'un agent de code. Chacun foncti
 
 ```
             ┌──────────── hooks ────────────┐
- agent ─────┤                               ├──── outils MCP (ctx_*, memory_*)
+ agent ─────┤                               ├──── outils MCP (ctx_*, code_*, memory_*, skill_*)
             └── gateway (option) ── API du modèle
 ```
 
@@ -32,13 +32,17 @@ Les sorties indexées expirent après 24 heures ; les documents indexés restent
 Un agent appelle `free-context hook --agent <id>` avec un événement JSON sur l'entrée standard.
 L'adaptateur de cet agent (`src/adapters/`) le transforme en événement interne (`session_start`,
 `user_prompt`, `pre_tool_use`, `post_tool_use`, `pre_compact`, `stop`). Le cœur
-(`src/core/hooks.ts`) décide : `allow`, `deny`, `ask`, `rewrite` ou `inject`. L'adaptateur écrit
-cette décision dans le format de l'agent.
+(`src/core/hooks.ts`) décide : `allow`, `deny`, `ask`, `rewrite`, `inject`, `replace_output` ou
+`notify_user`. L'adaptateur écrit cette décision dans le format de l'agent.
 
 - Avant un outil : règles Protect (`src/core/protect.ts`), puis la garde sur les gros fichiers.
-- Après un outil, et à chaque demande : l'événement est noté (`src/core/session.ts`).
-- Au début d'une session : le résumé de la mémoire du projet est injecté, et après une
-  compaction, le Session Guide (dernières demandes, fichiers modifiés, dernières commandes).
+- Après un outil, et à chaque demande : l'événement est noté (`src/core/session.ts`). Une sortie de
+  commande de plus de 10 Ko va dans l'index, et l'agent en reçoit le début, la fin et les lignes qui
+  ressemblent à des problèmes (Claude Code seulement).
+- Avant une compaction : l'agent apprend ce que son résumé doit garder.
+- Au début d'une session : le résumé de la mémoire du projet est injecté, et après une compaction,
+  le Session Guide (première demande et dernières, longues sorties encore consultables, fichiers
+  modifiés, commandes lancées).
 
 Ajouter un agent, c'est écrire un adaptateur et ses fixtures ; le cœur ne change pas.
 `test/adapter-contract.ts` fait passer les mêmes vérifications à chaque adaptateur.
@@ -53,8 +57,16 @@ dashboard lit les mêmes fichiers SQLite, en lecture seule.
 
 ## Données
 
-Tout est dans un seul dossier de données (voir le README), en fichiers SQLite et en lignes JSON :
-`index.sqlite`, `stats.sqlite`, `sessions.sqlite`, `gateway.sqlite`, `memory.jsonl`,
-`protect-audit.jsonl`. Rien n'est envoyé nulle part, sauf par le gateway (vers l'API que tu as
-choisie), `ctx_fetch_and_index` et `ctx_crawl` (vers le site demandé par l'agent) et la recherche sémantique
-(vers ton Ollama). Un test échoue si un autre fichier source peut ouvrir une connexion réseau.
+Tout est dans un seul dossier de données ([où il est](docs/dashboard.md#où-sont-les-données)), en
+fichiers SQLite et en lignes JSON : `index.sqlite`, `stats.sqlite`, `sessions.sqlite`,
+`gateway.sqlite`, `memory.jsonl`, `protect-audit.jsonl`.
+
+Le réseau ne sert qu'à :
+
+- le gateway, vers l'API que tu as choisie ;
+- `ctx_fetch_and_index` et `ctx_crawl`, vers le site demandé par l'agent ;
+- la recherche sémantique, pour télécharger son modèle une fois (ou vers ton Ollama, si tu l'as choisi) ;
+- les mises à jour, pour lire la dernière version sur GitHub et la télécharger ;
+- un client léger, vers ton propre [serveur d'équipe](docs/team-server.md).
+
+Un test échoue si un autre fichier source peut ouvrir une connexion réseau.

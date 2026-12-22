@@ -12,7 +12,7 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | `src/gateway`   | Le proxy self-host, ses comptes et ses quotas.                |
 | `src/dashboard` | Le dashboard Insight local.                                   |
 | `src/web`       | Téléchargement de pages web (SSRF, robots.txt, HTML en texte). |
-| `src/embeddings`| Recherche sémantique optionnelle via Ollama.                  |
+| `src/embeddings`| Recherche par le sens : le modèle intégré, ou Ollama.         |
 | `src/shared`    | Le serveur d'équipe partagé (MCP en HTTP).                    |
 | `src/client`    | Le client léger d'un serveur partagé.                         |
 | `src/code`      | Le graphe de code (tree-sitter, en WebAssembly).              |

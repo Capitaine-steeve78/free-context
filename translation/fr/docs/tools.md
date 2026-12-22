@@ -4,7 +4,7 @@
 
 | Outil                 | Rôle                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------ |
-| `ctx_execute`         | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée.      |
+| `ctx_execute`         | Exécute un script (JS, TS, Python, shell, PowerShell). Une grosse sortie est indexée. Arrêté au bout de 30 s, ou du temps que demande l'agent (10 minutes au plus). |
 | `ctx_batch_execute`   | Lance jusqu'à 20 scripts (4 à la fois), indexe les sorties et répond à des requêtes dessus. |
 | `ctx_index`           | Range un texte ou un fichier dans la base de recherche locale.                             |
 | `ctx_fetch_and_index` | Télécharge une page web, la convertit en texte et l'indexe (cache, protection SSRF).       |

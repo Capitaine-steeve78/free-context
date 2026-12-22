@@ -1,6 +1,9 @@
 🇬🇧 [English version](../../../../docs/design/15-code-graph.md)
 
-# Idée 15 : graphe de code (conception seulement, pas encore de code)
+# Idée 15 : graphe de code
+
+Ceci est la conception. Toutes ses étapes sont faites ; ce qui existe aujourd'hui est dans
+[la page des outils](../tools.md).
 
 ## Problème
 Les agents lisent des fichiers entiers pour répondre à des questions de structure (« qui appelle

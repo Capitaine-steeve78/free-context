@@ -12,7 +12,7 @@ none of the hooks.
 | --- | --- | --- | --- | --- | --- |
 | Set up with one command (`free-context install`) | ✅ | ❌ connector added by hand | ❌ uses the connector added on Claude.ai | ❌ plugin copied by hand | ❌ MCP server added by hand |
 | Run code without filling the context (`ctx_execute`) | ✅ | ❌ nothing runs on your machine | ❌ same | ❌ no MCP yet | ✅ |
-| Isolated sandbox for that code | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Isolated sandbox for that code | ✅ on Windows, JavaScript and TypeScript only | ❌ | ❌ | ❌ | ✅ same |
 | Index and search (`ctx_index`, `ctx_search`, web pages and sites) | ✅ | ✅ the shared server's index | ✅ same | ❌ | ✅ |
 | Semantic search | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Code graph (`code_*`) | ✅ | ❌ needs the project's files | ❌ same | ❌ | ✅ |
@@ -20,8 +20,9 @@ none of the hooks.
 | Team skills | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Protect rules (block risky commands) | ✅ every command | ❌ no commands | ❌ same | ✅ every command | ✅ only `ctx_execute` scripts |
 | Large-file guard | ✅ | ❌ | ❌ | ✅ | ❌ no hooks |
+| Long outputs of its own shell sent to the index | ✅ | ❌ | ❌ | ❌ its hooks cannot replace an output | ❌ no hooks |
 | Session Guide after compaction | ✅ | ❌ | ❌ | ✅ with the next prompt | ❌ no hooks |
-| Gateway (token and cost count, compression) | ✅ `ANTHROPIC_BASE_URL` | ❌ | ❌ | ❌ | ✅ if the agent can change its API address (Anthropic or OpenAI format) |
+| Gateway (token and cost count, compression) | ✅ `ANTHROPIC_BASE_URL` | ❌ | ❌ | ❌ | ✅ if the agent can change its API address (Anthropic Messages or OpenAI Chat Completions format) |
 | Tested for real | ✅ | ❌ not yet | ❌ not yet | ❌ not yet | ❌ not yet |
 
 The [dashboard](dashboard.md) is a web page: it works whatever the app.

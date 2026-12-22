@@ -1,6 +1,8 @@
 🇫🇷 [Version française](../../translation/fr/docs/design/15-code-graph.md)
 
-# Idea 15: code graph (design only, no code yet)
+# Idea 15: code graph
+
+This is the design. All its steps are done; what exists today is in [the tools page](../tools.md).
 
 ## Problem
 Agents read whole files to answer structural questions ("who calls this?", "what breaks if I

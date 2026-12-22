@@ -12,7 +12,7 @@ The core knows no agent and no model provider.
 | `src/gateway`   | The self-hosted proxy, its accounts and quotas.             |
 | `src/dashboard` | The local Insight dashboard.                                |
 | `src/web`       | Web page fetching (SSRF protection, robots.txt, HTML to text). |
-| `src/embeddings`| Optional semantic search through Ollama.                    |
+| `src/embeddings`| Search by meaning: the built-in model, or Ollama.           |
 | `src/shared`    | The shared team server (MCP over HTTP).                     |
 | `src/client`    | The light client of a shared server.                        |
 | `src/code`      | The code graph (tree-sitter, in WebAssembly).               |
