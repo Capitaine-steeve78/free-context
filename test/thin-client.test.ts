@@ -65,6 +65,10 @@ describe("thin client connected to a shared server", () => {
 		const execute = tools.find((t) => t.name === "ctx_execute");
 		expect(execute).toBeDefined();
 		expect(JSON.stringify(execute?.inputSchema)).not.toContain("precomputed");
+		// Shown to the agent from the start, not only by name.
+		expect(execute?._meta).toEqual({ "anthropic/alwaysLoad": true });
+		expect(client.getInstructions()).toContain("ctx_execute");
+		expect(client.getInstructions()).not.toContain("code_context");
 	});
 
 	it("runs the command here and indexes its output on the server", async () => {

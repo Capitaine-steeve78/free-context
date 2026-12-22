@@ -38,13 +38,11 @@ export interface HookOptions {
 	fileSize?: (path: string, cwd: string) => number | undefined;
 	/** Above this size, a shell command's output goes to the index instead of the context. */
 	maxShellOutputBytes: number;
-	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
 	/** Tokens the session holds now, when the agent tells. */
 	contextTokens?: number | undefined;
 	/** Above this many tokens, the person is advised to compact the session. 0: never. */
 	alertTokens: number;
-	/** The project has a code graph, and the agent the tools to ask it. */
-	codeGraph?: boolean;
+	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
 	outputs?: {
 		store: Store;
 		stats: Stats;
@@ -72,12 +70,6 @@ export const DEFAULT_HOOK_OPTIONS: HookOptions = {
 	protect: buildProtectConfig(undefined, undefined),
 };
 
-/** Said once per session start: about 60 tokens, against thousands for a file read for one function. */
-const USE_CODE_GRAPH =
-	"This project has a Free-Context code graph. When you need one function or class, code_context or code_search " +
-	"gives its file and lines: read those lines (offset, limit) rather than the whole file. " +
-	"Read the whole file whenever you need it.";
-
 /** Shell commands that display a whole file: cat, type, more, less, Get-Content (gc), with a single file. */
 const DUMP_FILE_COMMAND =
 	/^\s*(?:cat|type|more|less|get-content|gc)\s+(?:"([^"]+)"|'([^']+)'|([^\s"'|;&<>]+))\s*$/i;
@@ -97,10 +89,7 @@ export function handleEvent(
 	switch (event.type) {
 		case "session_start": {
 			// Project memory on every start; the Session Guide only after a compaction.
-			const parts = [
-				options.memory?.summary(),
-				options.codeGraph ? USE_CODE_GRAPH : undefined,
-			];
+			const parts = [options.memory?.summary()];
 			if (event.source === "compact" && log)
 				parts.push(buildSessionGuide(log.entries(event.sessionId)));
 			const text = parts.filter((p) => p !== undefined).join("\n\n");

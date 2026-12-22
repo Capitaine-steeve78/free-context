@@ -25,9 +25,10 @@ or turn off this advice in the dashboard (Settings, "Heavy sessions") or in `ses
 `{ "alertTokens": 0 }`. Free-Context never compacts for you: to have Claude Code do it earlier by
 itself, see its own `autoCompactWindow` setting.
 
-When the project has a [code graph](tools.md), the agent is told once per session start (about 60
-tokens) that it can find a function's lines there instead of reading a whole file. It is a piece of
-advice: nothing is blocked. Light clients of a team server do not have the code graph.
+Agents, subagents included, get a short text that says when Free-Context's tools beat their usual
+ones, and `ctx_execute` and `code_context` are described from the start: Claude Code only shows the
+names of the other [tools](tools.md) until they are needed. This costs about 550 tokens per session.
+Nothing is blocked: the agent still chooses.
 
 If you installed an earlier version, run `free-context install` again to add the `PreCompact` hook.
 

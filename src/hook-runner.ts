@@ -15,7 +15,6 @@ import { text } from "node:stream/consumers";
 import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
-import { hasCodeGraph } from "./code/known.js";
 import { loadConfig, readSettings } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
@@ -42,8 +41,6 @@ export interface HookSources {
 	fileSize?: (path: string, cwd: string) => number | undefined;
 	/** Tokens the session holds, measured on the developer's machine (contextTokens). */
 	contextTokens?: number | undefined;
-	/** The agent has the code_* tools: advise them when the project has a code graph. */
-	codeTools?: boolean;
 	/** Index and stats files in dataDir where long shell outputs go. Default: the local server's. */
 	outputFiles?: { index: string; stats: string };
 	/** Team server: the member whose shell outputs these are, the only one to find them. */
@@ -104,10 +101,6 @@ export function processHook(
 			contextTokens: sources.contextTokens,
 			alertTokens: readSettings(dataDir, SESSION_FILE, sessionFileSchema)
 				.alertTokens,
-			codeGraph:
-				sources.codeTools === true &&
-				event.type === "session_start" &&
-				hasCodeGraph(join(dataDir, files.index), event.cwd),
 			// Team rules: versioned in the project. Personal rules: in the data directory.
 			protect: buildProtectConfig(
 				teamProtect,
@@ -146,7 +139,6 @@ export async function runHookCommand(
 		const output = processHook(agentId, input, {
 			dataDir,
 			contextTokens: contextTokens(input),
-			codeTools: true,
 			indexLater: (source, text) => indexInBackground(dataDir, source, text),
 		});
 		if (output !== undefined) process.stdout.write(output);

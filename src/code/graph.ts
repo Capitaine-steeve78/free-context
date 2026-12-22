@@ -9,6 +9,7 @@ import { extname, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase, transaction } from "../core/database.js";
 import { errorMessage } from "../core/errors.js";
+import { insideProject, realPath } from "../core/project.js";
 import { pythonProvider } from "./python.js";
 import {
 	type FileExtract,
@@ -388,11 +389,20 @@ export class CodeGraph {
 	}
 
 	/** Callers, callees and imports of a symbol (`name` or `Class.method`), as short text. */
-	context(root: string, query: string, limit = 20): string {
+	context(
+		root: string,
+		query: string,
+		/** May the code of this file be shown? (Protect rules) */
+		readable: (path: string) => boolean = () => true,
+		limit = 20,
+	): string {
 		const matches = this.#lookup(root, query);
 		if (typeof matches === "string") return matches;
 		const shown = matches.slice(0, 5);
 		const sections = shown.map((s) => this.#describe(s, root, limit));
+		const [only] = matches;
+		if (only && matches.length === 1 && readable(only.path))
+			sections.push(codeOf(only, root));
 		if (matches.length > shown.length)
 			sections.push(
 				`… ${matches.length - shown.length} more symbols named "${query}": give Class.method to narrow.`,
@@ -743,6 +753,20 @@ export class CodeGraph {
 		);
 		return lines.join("\n");
 	}
+}
+
+/** Longest code shown with a symbol: beyond, the agent reads the lines it needs. */
+const MAX_CODE_LINES = 150;
+
+/** The lines of a symbol, as they are in its file. */
+function codeOf(s: SymbolRow, root: string): string {
+	const all = readFileSync(insideProject(s.path, realPath(root)), "utf8")
+		.split("\n")
+		.slice(s.start_line - 1, s.end_line);
+	const shown = all.slice(0, MAX_CODE_LINES).join("\n");
+	return all.length > MAX_CODE_LINES
+		? `Code (first ${MAX_CODE_LINES} of ${all.length} lines):\n${shown}`
+		: `Code:\n${shown}`;
 }
 
 /** `Store.index`, or the bare name outside a class. */
