@@ -26,13 +26,14 @@ et le pourcentage téléchargé. Le dashboard vérifie au plus une fois par heur
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description), et les fichiers texte à côté : références, scripts, exemples (au plus 50 fichiers, 100 Ko chacun, 1 Mo en tout), ajoutés un par un ou en important un dossier de skill entier : un aperçu d'abord, une confirmation avant de remplacer un skill, et rien n'est enregistré si un fichier est refusé. Les agents suivent ce que dit un skill : relis chaque fichier d'un skill venu d'internet avant de l'enregistrer. |
 | Réglages | La langue du dashboard, puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ, en quatre groupes. **Général** : mises à jour (avec des boutons pour en chercher et en installer une), sessions trop lourdes, ressources (les cœurs du processeur pour la recherche par le sens, avec combien elle en utilise en ce moment). **Recherche et web** : recherche par le sens, pages web. **Sécurité** : sandbox, règles Protect, accès distant. **Passerelle** : la passerelle, prix des modèles (un tableau groupé par fournisseur, avec recherche, prix modifiés repérés et retour au prix livré, et les prix des longs prompts à un clic ). Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
 
-Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`) :
-la page le demande une fois et le garde 12 heures dans un cookie, jamais dans l'adresse. Sur un
-client léger d'un serveur d'équipe, le dashboard montre les données du serveur, comme ton compte
-peut les voir ; seuls la version, l'onglet Contexte et l'onglet Code restent ceux de ta machine :
-voir [le dashboard d'équipe](team-server.md). Chaque modification demande en plus une clé d'écriture
-que seule la page servie par le dashboard connaît : un autre site ouvert dans ton navigateur ne peut
-rien changer.
+Pour l'ouvrir au-delà de cette machine, donne un jeton d'au moins 16 caractères tirés au hasard
+(`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`) : la page le demande, puis un cookie te garde connecté
+12 heures. Après cinq jetons faux, il faut attendre 15 minutes. Sur un client léger d'un serveur
+d'équipe, le dashboard montre les données du serveur, comme ton compte peut les voir, et la commande
+l'ouvre dans ton navigateur, déjà connecté ; seuls la version, l'onglet Contexte et l'onglet Code
+restent ceux de ta machine : voir [le dashboard d'équipe](team-server.md). Chaque modification
+demande en plus une clé d'écriture que seule la page servie par le dashboard connaît : un autre site
+ouvert dans ton navigateur ne peut rien changer.
 
 ## Où sont les données
 

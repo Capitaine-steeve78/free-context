@@ -25,12 +25,13 @@ The dashboard checks at most once an hour.
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all), added one by one or by importing a whole skill folder: a preview first, a confirmation before replacing a skill, and nothing is saved if one file is refused. Agents follow what a skill says: read every file of one found on the internet before saving it. |
 | Settings | The dashboard's language, then one panel per settings file, each with what it is for and a help line under each field, in four groups. **General**: updates (with buttons to check for and install one), heavy sessions, resources (the processor cores of search by meaning, with how many it uses now). **Search and web**: search by meaning, web pages. **Security**: the sandbox, protect rules, remote access. **Gateway**: the gateway, model prices (a table grouped by provider, with search, changed prices marked and a way back to the shipped price, and the long-prompt prices one click away). The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 
-To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`): the page
-asks for it once and keeps it in a cookie for 12 hours, never in the address. On a light client of a
-team server, the dashboard shows the server's data, as your account may see it; only the version,
-the Context tab and the Code tab stay those of your machine: see [the team
-dashboard](team-server.md). Every change also needs a write key that only the page served by the
-dashboard knows, so another website open in your browser cannot change anything.
+To open it beyond this machine, give a token of at least 16 characters chosen at random (`--token`
+or `FREE_CONTEXT_DASHBOARD_TOKEN`): the page asks for it, then a cookie keeps you signed in for 12
+hours. After five wrong tokens, it waits 15 minutes. On a light client of a team server, the
+dashboard shows the server's data, as your account may see it, and the command opens it in your
+browser already signed in; only the version, the Context tab and the Code tab stay those of your
+machine: see [the team dashboard](team-server.md). Every change also needs a write key that only the
+page served by the dashboard knows, so another website open in your browser cannot change anything.
 
 ## Where the data is
 

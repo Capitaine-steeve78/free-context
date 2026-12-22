@@ -77,7 +77,8 @@ qui lance lui-même `git push --force` n'est pas vérifié.
   générée à chaque démarrage et présente seulement dans sa propre page, et un corps JSON (contre le
   CSRF). Les fichiers de réglages sont vérifiés avant d'être écrits. Le dashboard d'un serveur
   d'équipe est désactivé par défaut ; activé, chaque membre s'y connecte avec son propre jeton, et
-  le serveur vérifie son rôle à chaque requête.
+  le serveur vérifie son rôle à chaque requête. Sur un client léger, le dashboard demande aussi une
+  connexion : le lien qu'ouvre la commande ne marche qu'une fois.
 - Le serveur d'équipe partagé (`serve --http`) refuse toute requête sans jeton d'équipe valide et
   n'exécute jamais de code : les commandes tournent toujours sur la machine du développeur. Les
   notes personnelles sont rangées par membre. Les clients légers lui envoient leurs sorties de

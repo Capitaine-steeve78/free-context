@@ -60,8 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 **Le dashboard d'équipe.** Chaque développeur ouvre le dashboard sur sa propre machine, comme
 d'habitude (`free-context dashboard`) : sur un client léger, il montre les données du serveur
-d'équipe, lues avec le jeton que le client garde déjà. Ce que chacun voit dépend de son compte, et
-le serveur le vérifie à chaque requête :
+d'équipe, lues avec le jeton que le client garde déjà. La commande l'ouvre dans ton navigateur, déjà
+connecté, avec un lien qui ne marche qu'une fois ; dans un autre navigateur, connecte-toi avec ton
+jeton d'équipe. Ce que chacun voit dépend de son compte, et le serveur le vérifie à chaque requête :
 
 | Compte | Voit et peut changer |
 | ------ | -------------------- |
@@ -75,10 +76,9 @@ Le jeton d'un admin permet de gérer le serveur et ses comptes depuis n'importe 
 quand le dashboard du serveur est désactivé : travaille au quotidien avec un compte membre, et garde
 le compte admin pour la gestion. Le dashboard du serveur lui-même (port 8788) est désactivé par
 défaut ; `free-context remote dashboard on` l'active, au prochain démarrage. On s'y connecte avec
-son propre jeton d'équipe : il est gardé 12 heures dans un cookie, jamais dans l'adresse, et cinq
-jetons faux d'affilée font attendre cette adresse 15 minutes. Depuis la 0.7.0, il n'y a plus de
-jeton unique pour le dashboard : `--token` et `FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à
-`free-context server`.
+son propre jeton d'équipe : la connexion dure 12 heures, dans un cookie, et s'arrête tout de suite
+si le compte est supprimé. Depuis la 0.7.0, il n'y a plus de jeton unique pour le dashboard :
+`--token` et `FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à `free-context server`.
 
 **Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 

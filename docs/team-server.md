@@ -55,9 +55,10 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 ```
 
 **The team dashboard.** Each developer opens the dashboard on their own machine, as usual
-(`free-context dashboard`): on a light client it shows the team server's data, read with the
-token the client already keeps. What each one sees depends on their account, and the server checks
-it at every request:
+(`free-context dashboard`): on a light client it shows the team server's data, read with the token
+the client already keeps. The command opens it in your browser, already signed in, with a link that
+works once; in another browser, sign in with your team token. What each one sees depends on their
+account, and the server checks it at every request:
 
 | Account | Sees and may change |
 | ------- | ------------------- |
@@ -70,10 +71,9 @@ Anything a member is not given is refused by the server, whatever the page shows
 can manage the server and its accounts from any machine, even when the server's own dashboard is
 off: work with a member account day to day, and keep the admin one for managing. The server's own
 dashboard (port 8788) is off by default; `free-context remote dashboard on` turns it on, from the
-next start. There, everyone signs in with their own team token: it is kept in a cookie for 12 hours,
-never in the address, and five wrong tokens in a row make that address wait 15 minutes. Since 0.7.0
-there is no single dashboard token any more: `--token` and `FREE_CONTEXT_DASHBOARD_TOKEN` are not
-used by `free-context server`.
+next start. There, everyone signs in with their own team token: the sign-in lasts 12 hours, in a
+cookie, and ends at once if the account is removed. Since 0.7.0 there is no single dashboard token
+any more: `--token` and `FREE_CONTEXT_DASHBOARD_TOKEN` are not used by `free-context server`.
 
 **On each developer's machine**, install as usual and give the server and your token:
 

@@ -72,7 +72,8 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
   machine (against DNS rebinding). Every change needs a write key generated at each start and only
   embedded in its own page, and JSON bodies (against CSRF). Settings files are validated before they
   are written. A team server's own dashboard is off by default; when on, each member signs in with
-  their own token, and the server checks their role at every request.
+  their own token, and the server checks their role at every request. On a light client, the
+  dashboard needs a sign-in too: the link the command opens works once.
 - The shared team server (`serve --http`) refuses every request without a valid team token and never
   runs code: commands always run on the developer's machine. Personal notes are filed per member.
   Light clients send it their command outputs and hook events, and what was indexed while it was
