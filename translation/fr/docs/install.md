@@ -35,9 +35,8 @@ Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus
 dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
 Node.js sur la machine.
 
-Le numéro de version est écrit par le workflow de release après la publication : le code d'un tag
-porte encore le numéro précédent (le tag `v0.5.1` indique 0.5.0), alors que les binaires de la
-release ont le bon. Pour compiler un tag avec son propre numéro, écris-le avant de compiler :
+À partir de la v0.7.0, le code d'un tag porte son propre numéro de version. Les tags plus anciens
+portent le précédent (le tag `v0.5.1` indique 0.5.0) : écris-le avant de compiler.
 
 ```
 git checkout v0.5.1

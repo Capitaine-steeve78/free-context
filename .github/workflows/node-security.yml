@@ -1,0 +1,32 @@
+name: Node.js security releases
+
+# Each binary holds the Node.js of the day it was built. Once a month: has a security release of
+# that Node.js come out since our newest release was built? If so, an issue asks for a new one.
+on:
+  schedule:
+    - cron: "0 6 2 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          released=$(gh api "repos/$GH_REPO/releases?per_page=30" \
+            --jq '[.[] | select(.draft | not) | select(.tag_name | test("^v[0-9]")) | .created_at[:10]] | max // ""')
+          fix=$(curl -fsS https://nodejs.org/dist/index.json | jq -r --arg since "$released" --arg major "v$NODE_MAJOR." \
+            '[.[] | select((.version | startswith($major)) and .security and .date >= $since)][0].version // ""')
+          [ -n "$released" ] && [ -n "$fix" ] || { echo "Nothing to do (last release: $released)."; exit 0; }
+          title="Publish a release with Node.js $fix"
+          known=$(gh api "repos/$GH_REPO/issues?state=all&per_page=100" --jq '.[].title')
+          if printf '%s\n' "$known" | grep -Fxq "$title"; then echo "Already reported: $title"; exit 0; fi
+          gh api "repos/$GH_REPO/issues" -f title="$title" \
+            -f body="Node.js $fix is a security release, newer than the one in our binaries (built on $released). A new release picks it up by itself." --jq .html_url
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NODE_MAJOR: 26 # the one of the binary job in ci.yml

@@ -1,5 +1,5 @@
 // Writes a version number everywhere the project keeps it: package.json, package-lock.json,
-// src/version.ts, server.json and the Claude Code plugin. The release workflow runs it with the release's tag.
+// src/version.ts, server.json and the Claude Code plugin. The release workflow runs it with the release's number.
 // Usage: node scripts/set-version.mjs v0.6.0   (the leading "v" is optional)
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

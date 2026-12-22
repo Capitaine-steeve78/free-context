@@ -14,10 +14,15 @@ the dashboard (8788) if it is turned on:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
-free-context server --host 0.0.0.0
+free-context server
 ```
 
-On its first start it creates an `admin` account and prints its token; add one account per
+It then only answers this machine, for a reverse proxy with HTTPS for example. To open it to the
+network, give it a certificate: `free-context server --host 0.0.0.0 --tls-cert <file> --tls-key
+<file>`. Without one, tokens and command outputs can be read on the way.
+
+On its first start it creates an `admin` account and prints its token (with no terminal, it writes
+it in `first-admin-token.txt` in the data folder instead of the logs); add one account per
 developer with `free-context team add <name>` or from the dashboard. The gateway only starts beyond
 this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
 `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
@@ -29,11 +34,21 @@ server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
   `/var/lib/free-context` (so it can update itself);
 - starts at boot and restarts after a crash;
 - restarts when its binary changes, so an update (its daily one, `ctx_update` by an admin, or a
-  new install) is used at once.
+  new install) is used at once;
+- keeps who may reach it in `/etc/free-context/server.env`, readable by root only.
 
-The first `admin` token is in `sudo journalctl -u free-context`. Accounts are added with
+**Who may reach the service.** The install asks: this machine only (default), the network over
+HTTPS (it asks for the certificate and its key, which the `free-context` user must be able to
+read), or the network over plain HTTP. `FREE_CONTEXT_HOST` (`127.0.0.1` or `0.0.0.0`),
+`FREE_CONTEXT_TLS_CERT` and `FREE_CONTEXT_TLS_KEY` answer ahead. A later install keeps the answer,
+and a service installed before v0.7.0 stays open to the network as it was. To change it, edit these
+same names in `/etc/free-context/server.env`, then `sudo systemctl restart free-context`.
+
+The first `admin` token is in `/var/lib/free-context/.local/share/free-context/first-admin-token.txt`:
+read it with `sudo cat`, then delete the file. Accounts are added with
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <name>`, or from the
-dashboard. To remove the service (its data stays in `/var/lib/free-context`):
+dashboard. To remove the service (its data stays in `/var/lib/free-context`, its settings in
+`/etc/free-context`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
@@ -68,7 +83,8 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 (Already installed: `free-context install --connect http://<server>:8789 --token fc_...`.) The
 address and token are saved in `client.json` in the data folder; `free-context uninstall`
-removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file.
+removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file. With
+`FREE_CONTEXT_TOKEN` set, `install --connect` needs no `--token`.
 
 **If the server does not answer** (at start within 5 seconds, or during a session), the client
 switches to the all-local mode for the rest of the session: same tools, with this machine's
