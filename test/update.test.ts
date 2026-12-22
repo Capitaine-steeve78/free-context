@@ -127,12 +127,17 @@ describe.skipIf(assetName() === undefined)("update", () => {
 
 	it("keeps the channel and the daily check in update.json", () => {
 		const { dir } = setup();
-		expect(readUpdateSettings(dir)).toEqual({ channel: "stable", auto: true });
+		expect(readUpdateSettings(dir)).toEqual({
+			channel: "stable",
+			auto: true,
+			agent: true,
+		});
 		saveUpdateSettings(dir, { channel: "prerelease" });
 		saveUpdateSettings(dir, { auto: false });
 		expect(readUpdateSettings(dir)).toEqual({
 			channel: "prerelease",
 			auto: false,
+			agent: true,
 		});
 	});
 });
