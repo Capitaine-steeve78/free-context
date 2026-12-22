@@ -5,8 +5,9 @@ name: Release
 #      into the project in a "Version X" commit, on its own branch release/vX. That commit goes
 #      through the CI checks, its binaries are built and tried (ci.yml), then put in a draft release.
 #   2. Someone reads the draft, writes its notes and publishes it. GitHub then creates the tag on
-#      that same commit, and the number is written on main. The release itself is not touched any
-#      more, so it can be immutable.
+#      that same commit, and the number is written on main with docs/updates.json, which tells every
+#      Free-Context running that there is a new version. The release itself is not touched any more,
+#      so it can be immutable.
 # A draft given up is deleted: main never heard of its number, which can be used again.
 on:
   workflow_dispatch:
@@ -15,14 +16,20 @@ on:
         description: Version number, for example v0.7.0
         type: string
         required: true
+      critical:
+        description: Critical security update (installed everywhere within 15 minutes)
+        type: boolean
+        default: false
+  # Withdrawn, made a full release, or its notes changed: docs/updates.json follows.
   release:
-    types: [published]
+    types: [published, released, edited, unpublished, deleted]
 
 # Read-only by default: the jobs that install npm packages never hold a token that can write.
 permissions:
   contents: read
 
-concurrency: release-${{ inputs.version || github.event.release.tag_name }}
+# One at a time after a publication: each run writes on main.
+concurrency: release-${{ inputs.version || 'published' }}
 
 jobs:
   # The commit of this version. No npm package is installed here.
@@ -102,16 +109,22 @@ jobs:
           path: build
           merge-multiple: true
       - run: |
-          gh release create "$TAG" build/* --draft --prerelease --target "$SHA" \
-            --title "$TAG" --notes-file .github/RELEASE_TEMPLATE.md
+          # The line that updates.jq looks for.
+          if [ "$CRITICAL" = true ]; then
+            printf '**Critical security update.** It installs itself within 15 minutes.\n\n' >notes.md
+          fi
+          cat .github/RELEASE_TEMPLATE.md >>notes.md
+          gh release create "$TAG" build/* --draft --prerelease --target "$SHA" --title "$TAG" --notes-file notes.md
         env:
+          CRITICAL: ${{ inputs.critical }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
           SHA: ${{ needs.prepare.outputs.sha }}
 
-  # Published: the same version number on main. The release's branch is of no use any more (the tag
+  # Published or changed: main follows. Everything is worked out again from the list of releases, so
+  # a run that is skipped or late does no harm. The release's branch is of no use any more (the tag
   # keeps its commit).
-  version-on-main:
+  main:
     # Only version tags (v1.2.3): other releases hold files Free-Context downloads, such as its
     # embedding model, and must not change the version number.
     if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
@@ -124,11 +137,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - run: node scripts/set-version.mjs "$TAG"
       - run: |
-          git diff --quiet && { echo "main already has this version."; exit 0; }
+          gh api "repos/$GH_REPO/releases?per_page=100" >"$RUNNER_TEMP/releases.json"
+          jq --tab -f scripts/updates.jq "$RUNNER_TEMP/releases.json" >"$RUNNER_TEMP/updates.json"
+          mv "$RUNNER_TEMP/updates.json" docs/updates.json
+          # A withdrawn version keeps its number on main: only a release writes a new one.
+          case "$ACTION" in
+            unpublished | deleted) ;;
+            *) node scripts/set-version.mjs "$(jq -r .prerelease.version docs/updates.json)" ;;
+          esac
+        env:
+          ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - run: |
+          git diff --quiet && { echo "main is already up to date."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Version ${TAG#v}"
+          git commit -am "Version $(jq -r .prerelease.version docs/updates.json)"
           git push origin main
-      - run: git push origin --delete "release/$TAG" || echo "No branch release/$TAG to delete."
+      - if: github.event.action == 'published'
+        run: git push origin --delete "release/$TAG" || echo "No branch release/$TAG to delete."

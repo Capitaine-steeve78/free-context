@@ -10,7 +10,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { join } from "node:path";
 import { z } from "zod";
-import { readAsset } from "../assets.js";
+import { builtFrom, isStandalone, readAsset } from "../assets.js";
 import type { RemoteConfig } from "../client/config.js";
 import { CodeGraph } from "../code/graph.js";
 import { writeJson } from "../core/config.js";
@@ -42,13 +42,13 @@ import {
 } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
-	compareVersions,
 	readUpdateSettings,
 	UPDATE_FILE,
 	type UpdateResult,
 	update,
 	updateFileSchema,
 } from "../update.js";
+import { updateAlert } from "../update-watch.js";
 import { VERSION } from "../version.js";
 import { WEB_FILE, webFileSchema } from "../web/browser.js";
 import { readOverview } from "./data.js";
@@ -151,7 +151,7 @@ export const CONFIG_FILES = {
 	update: {
 		file: UPDATE_FILE,
 		schema: updateFileSchema,
-		appliesWhen: "At the next daily check (when the MCP server starts).",
+		appliesWhen: "At the next look for updates (every five minutes).",
 	},
 	web: {
 		file: WEB_FILE,
@@ -219,8 +219,12 @@ function codeGraph(dataDir: string): CodeGraph {
  */
 interface UpdateJob {
 	version: string;
-	/** A newer version can be installed from here. */
+	/** There is a newer version. */
 	available: boolean;
+	/** Built from source: it cannot install a version from here. */
+	fromSource: boolean;
+	/** A critical update to install, or to start using. */
+	alert?: string | undefined;
 	running: boolean;
 	/** 0 to 100 while the binary downloads; null when its size is unknown. */
 	percent: number | null;
@@ -236,10 +240,7 @@ async function checkUpdate(dataDir: string, job: UpdateJob): Promise<void> {
 	try {
 		job.result = await update(dataDir, { checkOnly: true });
 		job.error = undefined;
-		job.available =
-			job.result.latest !== undefined &&
-			compareVersions(job.result.latest, VERSION) > 0 &&
-			job.result.message.includes("is available");
+		job.available = job.result.available === true;
 	} catch (error) {
 		job.error = errorMessage(error);
 	}
@@ -562,13 +563,18 @@ async function api(
 
 	// --- Updates: the version, a check, and the install of a newer one (Settings tab) ---
 	if (method === "GET" && path === "/api/version")
-		return send(res, 200, { version: VERSION, ...readUpdateSettings(dataDir) });
+		return send(res, 200, {
+			version: VERSION,
+			builtFrom: builtFrom(),
+			...readUpdateSettings(dataDir),
+		});
 	if (path === "/api/update") {
 		let job = updates.get(dataDir);
 		if (!job) {
 			job = {
 				version: VERSION,
 				available: false,
+				fromSource: !isStandalone(),
 				running: false,
 				percent: null,
 			};
@@ -587,7 +593,7 @@ async function api(
 			Date.now() - (job.checkedAt ?? 0) > CHECK_EVERY_MS
 		)
 			await checkUpdate(dataDir, job);
-		return send(res, 200, job);
+		return send(res, 200, { ...job, alert: updateAlert() });
 	}
 
 	// --- Code graph (read only: indexing happens when the agent uses the code_* tools) ---

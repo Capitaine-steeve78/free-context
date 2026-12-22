@@ -31,19 +31,20 @@ irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/insta
 Le script télécharge le binaire de la dernière release pour ton système, dans `~/.local/bin`
 (Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à ton PATH), puis
 branche Free-Context sur les agents qu'il trouve. Redémarre ensuite ton agent. Sans binaire pour
-ton système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul : une
-fois par jour, quand ton agent le lance, il installe la dernière version du canal choisi, après
-avoir vérifié son empreinte SHA-256 (`free-context update auto off` pour arrêter ;
-`free-context update` pour mettre à jour tout de suite).
+ton système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul
+pendant qu'il tourne, vers la dernière version du canal choisi : environ une heure après sa sortie,
+ou en 15 minutes pour une mise à jour de sécurité critique. La nouvelle version sert une fois ton
+agent redémarré. [Comment marchent les mises à jour](docs/install.md#mises-à-jour).
 
 Le script pose deux questions. D'abord, comment tu vas l'utiliser : tout sur cette machine,
 branché sur tes agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans
 réglage d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du
 serveur et ton jeton. Ensuite, quoi installer : la dernière release (par défaut), la dernière
-pre-release, ou la branche main (construite depuis le code source, il faut Node.js 24+). Sans
+pre-release, ou, construite depuis le code source avec Node.js 24+, la branche main ou une version
+de ton choix. Sans
 terminal, les choix par défaut s'appliquent. Des variables répondent sans demander :
 `FREE_CONTEXT_MODE=all|server|client` (avec `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN` pour
-un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
+un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main|v0.7.0`.
 [Ce que l'installation change](docs/install.md).
 
 ## Commandes de base

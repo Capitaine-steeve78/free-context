@@ -26,4 +26,4 @@ Détails dans [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context
 
 ## Mise à jour
 
-Free-Context se met à jour tout seul en moins d'un jour. Pour le faire maintenant, lancer `free-context update`.
+Free-Context se met à jour tout seul en une heure environ. Pour le faire maintenant, lancer `free-context update`.

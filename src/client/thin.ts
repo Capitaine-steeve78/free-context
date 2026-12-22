@@ -13,7 +13,7 @@ import {
 	InMemoryTransport,
 	StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { Server } from "@modelcontextprotocol/server";
+import { type CallToolResult, Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { mapWithConcurrency, withTimeout } from "../core/concurrency.js";
 import { loadConfig } from "../core/config.js";
@@ -36,6 +36,7 @@ import {
 	type Outcome,
 	runCommand,
 } from "../core/sandbox.js";
+import { alertForAgent, watchUpdates } from "../update-watch.js";
 import { VERSION } from "../version.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
@@ -59,6 +60,7 @@ interface Backend {
 
 export function serve(remote: RemoteConfig): void {
 	serveStdio(thinServerFactory(remote));
+	watchUpdates(loadConfig().dataDir, true);
 }
 
 /**
@@ -107,8 +109,10 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 			}
 			return { tools };
 		});
-		server.setRequestHandler("tools/call", async (request) => {
-			const { name, arguments: args = {} } = request.params;
+		const callTool = async (
+			name: string,
+			args: Record<string, unknown>,
+		): Promise<CallToolResult> => {
 			if (name === "ctx_index" && typeof args.path === "string") {
 				const { path, ...rest } = args;
 				let content: string;
@@ -154,6 +158,14 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 			return withFallback((b) =>
 				b.client.callTool({ name, arguments: { ...args, precomputed } }),
 			) as never;
+		};
+		server.setRequestHandler("tools/call", async ({ params }) => {
+			const result = await callTool(params.name, params.arguments ?? {});
+			// A critical update to announce goes with the first result that follows.
+			const text = alertForAgent();
+			return text
+				? { ...result, content: [...result.content, { type: "text", text }] }
+				: result;
 		});
 		return server;
 	};

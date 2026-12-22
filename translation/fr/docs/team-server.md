@@ -35,7 +35,7 @@ le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
 - tourne sous son propre utilisateur `free-context`, sans droits root, avec son binaire et ses
   données dans `/var/lib/free-context` (il peut ainsi se mettre à jour lui-même) ;
 - démarre au boot et redémarre après un plantage ;
-- redémarre quand son binaire change, donc une mise à jour (la quotidienne, `ctx_update` par un
+- redémarre quand son binaire change, donc une mise à jour (l'automatique, `ctx_update` par un
   admin, ou une nouvelle installation) sert tout de suite ;
 - garde qui peut le joindre dans `/etc/free-context/server.env`, lisible par root seulement.
 

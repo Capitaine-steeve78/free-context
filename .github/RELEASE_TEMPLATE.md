@@ -25,4 +25,4 @@ Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/bl
 
 ## Upgrading
 
-Free-Context updates itself within a day. To update now, run `free-context update`.
+Free-Context updates itself in about an hour. To update now, run `free-context update`.

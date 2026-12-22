@@ -50,6 +50,13 @@ page: it would have no binaries. Instead:
    so a tag's source carries its own number; the workflow then writes the number on `main` and
    deletes the branch.
 
+Once published, the workflow also writes `docs/updates.json` on `main`: every Free-Context running
+reads it and installs the version about an hour later. To withdraw a bad version, delete its release
+within that hour. For a flaw that must be fixed everywhere at once, tick
+**Critical security update** when running the workflow: it adds a line to the notes, which makes the
+version install itself within 15 minutes (keep that line as it is). Once there are full releases,
+publish such a fix as a full release: the `stable` channel does not get pre-releases.
+
 To give up a draft, delete it: `main` has not changed, and the same number can be used again. To
 try the build without publishing anything, run the workflow with a number such as `v0.0.1-test`,
 then delete the draft and its `release/` branch. Do not delete the branch of a draft you still want

@@ -33,7 +33,7 @@ server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
 - runs as its own `free-context` user, without root rights, with its binary and data in
   `/var/lib/free-context` (so it can update itself);
 - starts at boot and restarts after a crash;
-- restarts when its binary changes, so an update (its daily one, `ctx_update` by an admin, or a
+- restarts when its binary changes, so an update (its automatic one, `ctx_update` by an admin, or a
   new install) is used at once;
 - keeps who may reach it in `/etc/free-context/server.env`, readable by root only.
 

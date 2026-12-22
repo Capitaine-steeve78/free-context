@@ -50,6 +50,14 @@ GitHub : elle n'aurait pas de binaires. À la place :
    code d'un tag porte donc son propre numéro. Le workflow écrit ensuite le numéro sur `main` et
    supprime la branche.
 
+Une fois la release publiée, le workflow écrit aussi `docs/updates.json` sur `main` : chaque
+Free-Context qui tourne le lit et installe la version environ une heure plus tard. Pour retirer une
+mauvaise version, supprime sa release dans cette heure. Pour une faille à corriger partout tout de
+suite, coche **Critical security update** en lançant le workflow : cela ajoute une ligne aux notes,
+et la version s'installe alors en 15 minutes (garde cette ligne telle quelle). Quand il y aura des
+releases finales, publie une telle correction en release finale : le canal `stable` ne reçoit pas les
+pre-releases.
+
 Pour abandonner un brouillon, supprime-le : `main` n'a pas changé, et le même numéro peut resservir.
 Pour essayer la compilation sans rien publier, lance le workflow avec un numéro comme
 `v0.0.1-test`, puis supprime le brouillon et sa branche `release/`. Ne supprime pas la branche d'un

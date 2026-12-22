@@ -47,12 +47,8 @@ import {
 	setRemoteAccess,
 	setServerDashboard,
 } from "./shared/remote.js";
-import {
-	saveUpdateSettings,
-	update,
-	updateDaily,
-	updateFileSchema,
-} from "./update.js";
+import { saveUpdateSettings, update, updateFileSchema } from "./update.js";
+import { watchUpdates } from "./update-watch.js";
 import { VERSION } from "./version.js";
 
 const USAGE = `Usage :
@@ -70,7 +66,8 @@ const USAGE = `Usage :
   free-context embeddings [multilingual|all-languages|light|off]
                                        chooses the semantic search model (asks without a choice)
   free-context update [--check] | update channel stable|prerelease|main | update auto on|off
-                                       installs the newest version of the channel (checked daily)
+                                       installs the newest version of the channel (done by itself
+                                       while Free-Context runs, unless auto is off)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
   free-context server [--host 127.0.0.1] [--tls-cert <file> --tls-key <file>]
@@ -134,11 +131,12 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "serve": {
 			if (values.http) {
 				runSharedServer(values.host, Number(values.port ?? 8789), tls);
+				watchUpdates(loadConfig().dataDir);
 				break;
 			}
 			const deps = localDeps();
 			serveStdio(() => createServer(deps));
-			updateDaily(deps.dataDir);
+			watchUpdates(deps.dataDir, true);
 			break;
 		}
 		case "doctor": {
@@ -176,6 +174,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "gateway":
 			try {
 				runGateway(values.host, Number(values.port ?? 8787), tls);
+				watchUpdates(loadConfig().dataDir);
 			} catch (error) {
 				console.error(errorMessage(error));
 				process.exit(2);
@@ -352,7 +351,7 @@ async function runUpdate(
 		}
 		const settings = saveUpdateSettings(dataDir, parsed.data);
 		console.log(
-			`Updates: ${settings.channel} channel, daily check ${settings.auto ? "on" : "off"}.`,
+			`Updates: ${settings.channel} channel, automatic updates ${settings.auto ? "on" : "off"}.`,
 		);
 		return;
 	}
@@ -383,6 +382,7 @@ function runDashboard(
 	const { dataDir } = loadConfig();
 	// A light client shows its team server's data, read with its own token.
 	const remote = readClientConfig();
+	watchUpdates(dataDir);
 	startDashboard(host, port, {
 		dataDir,
 		...(token ? { token } : {}),
@@ -556,10 +556,8 @@ function runAll(
 	users.close();
 
 	runSharedServer(host, 8789, tls);
-	// A server runs for weeks: the daily update is looked at every hour (it waits a day itself).
-	// The new binary is used from the next start: the systemd service of install.sh restarts it.
-	updateDaily(dataDir);
-	setInterval(() => updateDaily(dataDir), 60 * 60 * 1000).unref();
+	// A new binary is used from the next start: the systemd service of install.sh restarts it.
+	watchUpdates(dataDir);
 	try {
 		runGateway(host, 8787, tls);
 	} catch (error) {

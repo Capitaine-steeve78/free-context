@@ -313,6 +313,10 @@ const SERVER_TEXTS = {
 	upToDate: "Free-Context {version} is up to date ({channel} channel).",
 	available: "Free-Context {latest} is available (you have {version}): run free-context update.",
 	updated: "Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.",
+	sourceAvailable: "Free-Context {latest} is available (you have {version}, built from source): run the install script again.",
+	source: "Built from source: run the install script again to update.",
+	restart: "Critical security update installed (you still run {version}): restart your agent (and the dashboard) to use it.",
+	flaw: "Free-Context {version} has a critical security flaw, fixed in {latest}: run free-context update, or the install script again if it was built from source.",
 	noBinary: "No binary is published for this system.",
 	notYet: "{latest} has no binary for this system yet: try again later.",
 	noChecksum: "{latest} has no checksum for this system yet: try again later.",
@@ -395,6 +399,11 @@ async function start() {
 	loadTab("activity");
 	// The update box: this machine's binary, or on the server the server's, for its admins.
 	if (!(isMember() && who.place === "server")) api("api/update").then(showUpdate, () => {});
+	// An admin on a light client also sees the critical updates of the team server.
+	if (who.place === "client" && !isMember())
+		api("api/server/update").then((job) => {
+			if (job.alert) status(t("Team server:") + " " + serverText(job.alert), false);
+		}, () => {});
 }
 
 function status(message, ok) {
@@ -541,7 +550,7 @@ const LABELS = {
 const HELP = {
 	"prices.value.longPrompt": "Other prices for a request whose prompt, input and cache together, is over this many tokens: the whole request takes them. Empty: one price for every request.",
 	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
-	"update.auto": "Once a day, when the MCP server starts, a newer version is installed.",
+	"update.auto": "While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.",
 	"update.agent": "The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.",
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
 	"embeddings.url": "Only for ollama.",
@@ -885,7 +894,8 @@ async function loadSettings() {
 		const data = await api("api/config/" + name);
 		const section = panel(t(title), t(about));
 		if (name === "update")
-			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " ",
+			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " " +
+				(info.builtFrom ? t("Built from {source}.", { source: info.builtFrom }) + " " : ""),
 				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "check" }, t("Check for updates")), " ",
 				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "install" }, t("Update now"))));
 		let value;
@@ -1033,10 +1043,12 @@ async function showUpdate(job) {
 			'<div class="progress"><div style="width:' + (job.percent ?? 0) + '%"></div></div>';
 	else if (job.error) html = '<span class="error">' + escape(job.error) + "</span>";
 	else if (job.result?.updated) html = escape(serverText(job.result.message));
+	else if (job.available && job.fromSource) html = escape(serverText(job.result.message));
 	else if (job.available)
 		html = escape(t("Version {latest} is available.", { latest: job.result.latest })) +
 			"<br>" + button(t("Update now"), 'data-update="install"');
 	else if (job.shown && job.result) html = escape(serverText(job.result.message));
+	if (job.alert) html = '<p class="error">' + escape(serverText(job.alert)) + "</p>" + html;
 	box.innerHTML = html;
 	box.hidden = html === "";
 	// While it downloads, ask how far it is every half second.

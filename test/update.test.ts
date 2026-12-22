@@ -148,7 +148,43 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(check.message).toMatch(/v99\.0\.0 is available/);
 		expect(readFileSync(executable, "utf8")).toBe("old binary");
 		saveUpdateSettings(dir, { channel: "main" });
-		expect((await update(dir, { executable })).message).toMatch(/main branch/);
+		expect((await update(dir, { executable })).message).toMatch(/from source/);
+	});
+
+	it("goes straight to the newest version, however many were skipped", async () => {
+		const { dir, executable } = setup();
+		const name = assetName() as string;
+		const downloads: string[] = [];
+		const github = (async (url: string | URL | Request) => {
+			const u = String(url);
+			if (!u.endsWith("?per_page=30")) {
+				downloads.push(u);
+				return new Response(`binary of ${u}`);
+			}
+			return Response.json(
+				["v97.0.0", "v99.1.0", "v98.0.0", "v99.0.0"].map((tag) => ({
+					tag_name: tag,
+					published_at: new Date().toISOString(),
+					assets: [
+						{
+							name,
+							browser_download_url: tag,
+							digest: `sha256:${createHash("sha256").update(`binary of ${tag}`).digest("hex")}`,
+						},
+					],
+				})),
+			);
+		}) as typeof fetch;
+		// By itself: not in the hour after its release.
+		const early = await update(dir, {
+			executable,
+			fetchFn: github,
+			minAgeMs: 60_000,
+		});
+		expect(early).toMatchObject({ updated: false, latest: "v99.1.0" });
+		await update(dir, { executable, fetchFn: github });
+		expect(downloads).toEqual(["v99.1.0"]);
+		expect(readFileSync(executable, "utf8")).toBe("binary of v99.1.0");
 	});
 
 	it("does not update by itself while update.json is broken", () => {
