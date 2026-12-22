@@ -16,7 +16,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	:root {
 		color-scheme: dark;
 		--bg: #000000; --text: #d6d6d6; --bright: #ffffff; --dim: #7c7c7c; --line: #222222;
-		--accent: #e3b341; --ok: #7bc47f; --error: #f0706a;
+		/* The accent, turquoise; amber is kept for what needs attention (--warn). */
+		--accent: #2dd4bf; --warn: #e3b341; --ok: #7bc47f; --error: #f0706a;
 		font: 16px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
 	}
 	/* The tabs in a band on the left, the content over the rest of the screen. */
@@ -105,7 +106,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.status.ok { color: var(--ok); }
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
-	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
+	code.secret { user-select: all; color: var(--warn); border: 1px dashed var(--warn); padding: .1rem .4rem; }
 	/* Phone: the band goes on top, the tabs in one row that scrolls sideways. */
 	@media (max-width: 760px) {
 		body { display: block; }
