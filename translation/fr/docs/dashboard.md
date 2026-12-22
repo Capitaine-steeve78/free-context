@@ -15,6 +15,7 @@ menu affiche l'onglet en cours et ouvre les autres.
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
 | Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
+| Charts   | Tokens (et dollars) économisés par jour sur 30 jours, économies par outil, coût de la passerelle par modèle et par membre de l'équipe. Dessinés par la page elle-même, rien n'est chargé. Rafraîchis toutes les 15 s. |
 | Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description), et les fichiers texte à côté : références, scripts, exemples (au plus 50 fichiers, 100 Ko chacun, 1 Mo en tout). |

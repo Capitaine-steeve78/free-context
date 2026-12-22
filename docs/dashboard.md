@@ -15,6 +15,7 @@ opens the others.
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |
 | Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of the prices (see [gateway](gateway.md)); per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
+| Charts   | Tokens (and dollars) saved per day over 30 days, saved per tool, gateway cost per model and per team member. Drawn by the page itself, nothing is loaded. Refreshed every 15 s. |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
 | Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all). |

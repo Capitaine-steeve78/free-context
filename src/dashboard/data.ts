@@ -45,6 +45,17 @@ export interface Overview {
 		outputTokens: number;
 		costUsd: number | null;
 	}[];
+	/** Gateway costs over all time, per model and per team member (null: without an account). */
+	costByModel: {
+		model: string | null;
+		requests: number;
+		costUsd: number | null;
+	}[];
+	costByMember: {
+		user: string | null;
+		requests: number;
+		costUsd: number | null;
+	}[];
 	indexedSources: {
 		label: string;
 		chunks: number;
@@ -85,6 +96,18 @@ export function readOverview(dataDir: string): Overview {
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, model, COUNT(*) AS requests,
 				SUM(input_tokens) AS inputTokens, SUM(output_tokens) AS outputTokens, SUM(cost_usd) AS costUsd
 			FROM gateway_requests GROUP BY day, model ORDER BY day DESC, requests DESC LIMIT 100`,
+			errors,
+		),
+		costByModel: query(
+			join(dataDir, "gateway.sqlite"),
+			`SELECT model, COUNT(*) AS requests, SUM(cost_usd) AS costUsd
+			FROM gateway_requests GROUP BY model ORDER BY costUsd DESC, requests DESC LIMIT 30`,
+			errors,
+		),
+		costByMember: query(
+			join(dataDir, "gateway.sqlite"),
+			`SELECT user, COUNT(*) AS requests, SUM(cost_usd) AS costUsd
+			FROM gateway_requests GROUP BY user ORDER BY costUsd DESC, requests DESC LIMIT 50`,
 			errors,
 		),
 		indexedSources: query(

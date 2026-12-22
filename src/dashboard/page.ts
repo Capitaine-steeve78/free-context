@@ -66,6 +66,16 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	/* Settings: one panel per file, a label column with its help, then the input. */
 	.subtabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 0; }
 	.subtabs button[aria-selected="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
+	/* Charts: bars drawn with CSS, nothing loaded. */
+	.columns { display: flex; align-items: flex-end; gap: 3px; height: 12rem; border-bottom: 1px solid var(--line); margin-top: .6rem; }
+	.columns div { flex: 1; background: var(--accent); min-height: 1px; }
+	.columns div:hover { background: var(--bright); }
+	.axis { display: flex; justify-content: space-between; color: var(--dim); font-size: .85rem; margin-top: .3rem; }
+	.rows { display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr) max-content; gap: .45rem 1rem; align-items: center; margin-top: .6rem; }
+	.rows .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: .3rem 1rem; }
+	.rows .row > span:first-child { overflow-wrap: anywhere; }
+	.rows .bar { margin-top: 0; grid-row: 1; grid-column: 2; }
+	.rows .num { text-align: right; color: var(--bright); grid-row: 1; grid-column: 3; }
 	.panel { border: 1px solid var(--line); padding: 1.4rem 1.6rem 1.2rem; margin: 1.6rem 0; }
 	.panel h3 { font-size: 1.1rem; font-weight: 600; color: var(--bright); margin: 0 0 .3rem; }
 	.panel h3::before { content: "> "; color: var(--accent); }
@@ -119,6 +129,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		nav button { min-height: 3rem; }
 		main { padding: 1.2rem 1rem 3rem; }
 		.card + .card { border-left: 0; padding-left: 0; }
+		/* Charts: the name and the value on one line, the bar under them. */
+		.rows { grid-template-columns: minmax(0, 1fr) max-content; }
+		.rows .num { grid-column: 2; }
+		.rows .bar { grid-row: 2; grid-column: 1 / -1; }
 		.fields, .field, .item .field { grid-template-columns: minmax(0, 1fr); }
 		.record-table { overflow-x: auto; }
 		table { display: block; overflow-x: auto; }
@@ -133,6 +147,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <button type="button" id="menu" aria-expanded="false" aria-controls="tabs"></button>
 <nav id="tabs">
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
+	<button data-tab="charts" data-i18n>Charts</button>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
 	<button data-tab="code" data-i18n>Code</button>
@@ -150,6 +165,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Gateway: requests per day and model</h2><div id="gateway"></div>
 	<h2 data-i18n>Indexed sources</h2><div id="sources"></div>
 	<h2 data-i18n>Recent sessions</h2><div id="sessions"></div>
+</section>
+
+<section id="tab-charts" hidden>
+	<h2 data-i18n>Tokens saved per day</h2><div id="chart-days"></div>
+	<h2 data-i18n>Saved per tool</h2><div id="chart-tools"></div>
+	<h2 data-i18n>Gateway cost per model</h2><div id="chart-models"></div>
+	<h2 data-i18n>Gateway cost per team member</h2><div id="chart-members"></div>
 </section>
 
 <section id="tab-team" hidden>
@@ -743,7 +765,7 @@ const skillFileUrl = (skill, path) => "api/skills/" + encodeURIComponent(skill) 
 
 // The numbers change while agents work: refresh them while the Activity tab is shown.
 setInterval(() => {
-	if (currentTab === "activity" && !document.hidden) loadActivity().catch((error) => status(error.message, false));
+	if ((currentTab === "activity" || currentTab === "charts") && !document.hidden) LOADERS[currentTab]().catch((error) => status(error.message, false));
 }, 15000);
 
 // Phone: the tabs open from the menu button, and close on a choice, a touch elsewhere or Escape.
@@ -758,7 +780,42 @@ document.addEventListener("keydown", (event) => {
 	if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") { showMenu(false); menu.focus(); }
 });
 
-const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
+// --- Charts ---
+const tokens = (bytes) => Math.round(bytes / 4); // the estimate of the Activity cards
+const money = (usd) => "$" + usd.toFixed(usd < 10 ? 2 : 0);
+
+/** Vertical bars, oldest on the left; the highest value and the first and last labels around. */
+function columns(id, points, format) {
+	const target = document.getElementById(id);
+	if (points.length === 0) { target.innerHTML = '<p class="empty">' + t("No data yet.") + "</p>"; return; }
+	const max = Math.max(1, ...points.map((p) => p.value));
+	target.innerHTML = '<div class="axis"><span>' + escape(t("Highest day: {value}", { value: format(max) })) + "</span></div>" +
+		'<div class="columns" role="img" aria-label="' + escape(points.map((p) => p.label + ": " + format(p.value)).join(", ")) + '">' +
+		points.map((p) => '<div title="' + escape(p.label + ": " + format(p.value)) + '" style="height:' + (100 * p.value / max) + '%"></div>').join("") + "</div>" +
+		'<div class="axis"><span>' + escape(points[0].label) + "</span><span>" + escape(points[points.length - 1].label) + "</span></div>";
+}
+
+/** Horizontal bars, one per row, largest first. */
+function rows(id, items, format) {
+	const target = document.getElementById(id);
+	if (items.length === 0) { target.innerHTML = '<p class="empty">' + t("No data yet.") + "</p>"; return; }
+	const max = Math.max(1e-9, ...items.map((i) => i.value));
+	target.innerHTML = '<div class="rows">' + items.map((i) =>
+		'<div class="row"><span>' + escape(i.label) + '</span><span class="num">' + escape(format(i.value)) + '</span><div class="bar" style="width:' + (100 * i.value / max) + '%"></div></div>').join("") + "</div>";
+}
+
+async function loadCharts() {
+	const data = await api("api/overview");
+	const price = data.priceReference?.inputPerMillion;
+	const saved = (bytes) => tokens(bytes).toLocaleString(language) + " tokens" + (price ? " · " + money(tokens(bytes) * price / 1e6) : "");
+	columns("chart-days", [...data.savingsByDay].reverse().map((d) => ({ label: d.day, value: d.rawBytes - d.returnedBytes })), saved);
+	rows("chart-tools", data.savingsByTool.map((r) => ({ label: r.tool, value: r.rawBytes - r.returnedBytes })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value), saved);
+	const cost = (r) => ({ value: r.costUsd ?? 0, requests: r.requests });
+	rows("chart-models", data.costByModel.map((r) => ({ label: r.model ?? "?", ...cost(r) })), money);
+	rows("chart-members", data.costByMember.map((r) => ({ label: r.user ?? t("no account"), ...cost(r) })), money);
+}
+
+const LOADERS = { activity: loadActivity, charts: loadCharts, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {

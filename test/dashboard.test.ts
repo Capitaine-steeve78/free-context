@@ -11,6 +11,7 @@ import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { readOverview } from "../src/dashboard/data.js";
 import { createDashboard, WRITE_KEY_HEADER } from "../src/dashboard/server.js";
+import { ActivityLog } from "../src/gateway/activity.js";
 import { UserStore } from "../src/gateway/team.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "free-context-dashboard-"));
@@ -299,6 +300,41 @@ describe("dashboard management", () => {
 });
 
 describe("dashboard data", () => {
+	it("sums the gateway costs per model and per team member, for the charts", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-dash-costs-"));
+		const log = new ActivityLog(join(dir, "gateway.sqlite"), {
+			m1: { input: 1_000_000, output: 0 },
+		});
+		const request = (model: string, user: string | null) =>
+			log.record({
+				provider: "anthropic",
+				model,
+				status: 200,
+				durationMs: 1,
+				agent: null,
+				user,
+				usage: {
+					model,
+					inputTokens: 1,
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+				},
+			});
+		request("m1", "alice");
+		request("m1", "alice");
+		request("m2", null);
+		const overview = readOverview(dir);
+		expect(overview.costByModel).toEqual([
+			{ model: "m1", requests: 2, costUsd: 2 },
+			{ model: "m2", requests: 1, costUsd: null },
+		]);
+		expect(overview.costByMember).toEqual([
+			{ user: "alice", requests: 2, costUsd: 2 },
+			{ user: null, requests: 1, costUsd: null },
+		]);
+	});
+
 	it("says which database it could not read instead of showing nothing", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-dash-broken-"));
 		writeFileSync(join(dir, "stats.sqlite"), "this is not a database");

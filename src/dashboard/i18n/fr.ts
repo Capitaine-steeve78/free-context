@@ -135,6 +135,14 @@ export const FR: Record<string, string> = {
 	Size: "Taille",
 	"Delete the file {name}?": "Supprimer le fichier {name} ?",
 	"File deleted.": "Fichier supprimé.",
+	Charts: "Graphiques",
+	"Tokens saved per day": "Tokens économisés par jour",
+	"Saved per tool": "Économies par outil",
+	"Gateway cost per model": "Coût de la passerelle par modèle",
+	"Gateway cost per team member":
+		"Coût de la passerelle par membre de l'équipe",
+	"no account": "sans compte",
+	"Highest day: {value}": "Jour le plus haut : {value}",
 	"{n} bytes": "{n} octets",
 	"File {name} saved.": "Fichier {name} enregistré.",
 
