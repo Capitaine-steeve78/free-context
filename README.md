@@ -29,17 +29,18 @@ irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/insta
 The script downloads the binary of the latest release for your system, into `~/.local/bin`
 (Linux, macOS) or `%LOCALAPPDATA%\Programs\free-context` (Windows, added to your PATH), then plugs
 Free-Context into the agents it finds. Restart your agent afterwards. Without a binary for your
-system, it needs Node.js 24 or newer. The binary then updates itself: once a day, when your agent
-starts it, it installs the newest version of the channel you chose, after checking its SHA-256
-(`free-context update auto off` to stop; `free-context update` to update now).
+system, it needs Node.js 24 or newer. The binary then updates itself while it runs, to the newest version of
+the channel you chose: about an hour after its release, or within 15 minutes for a critical security
+update. The new version is used once your agent restarts.
+[How updates work](docs/install.md#updates).
 
 The script asks two questions. First, how you will use it: everything on this machine, plugged
 into your agents (default); a [team server](docs/team-server.md) only, with no agent setup; or a
 light client of a team server, which then asks for the server's address and your token. Then,
-what to install: the latest release (default), the latest pre-release, or the main branch (built
-from source, needs Node.js 24+). Without a terminal the defaults apply. Variables answer without
+what to install: the latest release (default), the latest pre-release, or, built from source with
+Node.js 24+, the main branch or a version of your choice. Without a terminal the defaults apply. Variables answer without
 asking: `FREE_CONTEXT_MODE=all|server|client` (with `FREE_CONTEXT_SERVER` and
-`FREE_CONTEXT_TOKEN` for a client) and `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
+`FREE_CONTEXT_TOKEN` for a client) and `FREE_CONTEXT_CHANNEL=stable|prerelease|main|v0.7.0`.
 [What the install changes](docs/install.md).
 
 ## Basic commands

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { builtFrom } from "./assets.js";
 import type { CodeGraph } from "./code/graph.js";
 import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
 import { errorMessage } from "./core/errors.js";
@@ -36,6 +37,7 @@ import {
 	type UpdateResult,
 	update,
 } from "./update.js";
+import { alertForAgent } from "./update-watch.js";
 import { VERSION } from "./version.js";
 import { crawlSite } from "./web/crawl.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
@@ -116,7 +118,9 @@ function indexPage(
 }
 
 function reply(text: string) {
-	return { content: [{ type: "text" as const, text }] };
+	// A critical update to announce goes with the first result that follows.
+	const texts = [text, alertForAgent()].filter((t) => t !== undefined);
+	return { content: texts.map((t) => ({ type: "text" as const, text: t })) };
 }
 
 function failure(text: string) {
@@ -209,10 +213,11 @@ function registerUpdateTool(server: McpServer, deps: Deps): void {
 			const installed = result.updated
 				? (result.latest?.replace(/^v/, "") ?? installedVersion())
 				: installedVersion();
+			const source = builtFrom();
 			const lines = [
 				...(shared ? ["The team server (not this machine):"] : []),
 				`Running: ${VERSION}`,
-				`Installed: ${installed}`,
+				`Installed: ${installed}${source ? ` (built from ${source})` : ""}`,
 				`Channel: ${settings.channel}, newest: ${result.latest ?? "unknown"}`,
 				result.message,
 			];

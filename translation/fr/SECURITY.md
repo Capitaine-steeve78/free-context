@@ -82,7 +82,9 @@ qui lance lui-même `git push --force` n'est pas vérifié.
   par son seul utilisateur sous Linux et macOS).
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers gateway, dashboard, téléchargement
-  web et recherche sémantique peut ouvrir une connexion réseau.
+  web et recherche sémantique peut ouvrir une connexion réseau. La mise à jour lit GitHub : toutes les
+  cinq minutes, un fichier public qui dit quelle version est la plus récente
+  ([docs/install.md](docs/install.md#mises-à-jour)), et les releases. Elle n'envoie rien sur toi.
 
 ## Intégrité des versions
 

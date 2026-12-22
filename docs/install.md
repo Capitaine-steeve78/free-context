@@ -28,7 +28,38 @@ running `free-context install`:
 Use one of the two, not both, or every hook runs twice. `free-context doctor` only checks what
 `free-context install` writes, not the plugin.
 
+## Updates
+
+While it runs, the standalone binary reads every five minutes one small public file of the repository,
+[`docs/updates.json`](updates.json): the newest version of each channel, and the oldest one without a
+known critical flaw. Nothing about you or your machine is sent. Then:
+
+- a **critical security update** is installed at once, so within 15 minutes of its release;
+- **another version** is installed about an hour after its release: a bad one can be withdrawn
+  before that.
+
+A machine that was off or offline catches up when it is back. What is installed is always the official
+release of your channel, checked by its SHA-256. The running program keeps the old version until your
+agent restarts; for a critical update, the agent and the dashboard say so.
+
+`free-context update` updates now, `--check` only looks. `free-context update auto off` stops the
+automatic installs: a critical update is then only announced.
+
 ## Build from source
+
+The install script builds the main branch, or a version of your choice, with Node.js 24 or newer:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.6.1 sh
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.6.1
+```
+
+It replaces the standalone binary, and never updates itself: the dashboard shows the tag or commit it
+was built from and says when there is a newer version. Run the script again to change version, or to
+go back to the binary.
 
 To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
 Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.

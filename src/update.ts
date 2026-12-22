@@ -1,5 +1,5 @@
 // Updates the standalone binary from GitHub Releases: `free-context update`, the dashboard's
-// Update button, and a check at most once a day when the MCP server starts.
+// Update button, and by itself while Free-Context runs (update-watch.ts).
 // The new binary must match the SHA-256 published next to it by the release workflow.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,29 +14,25 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
-import { isStandalone } from "./assets.js";
+import { builtFrom, isStandalone } from "./assets.js";
 import { writeJson } from "./core/config.js";
-import { errorMessage } from "./core/errors.js";
 import { VERSION } from "./version.js";
 
 const REPO = "Capitaine-steeve78/free-context";
 const API = `https://api.github.com/repos/${REPO}/releases`;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** update.json in the data folder (written by the install scripts, editable in the dashboard). */
 export const updateFileSchema = z.object({
 	/** stable: full releases (the newest pre-release when there is none); prerelease: the newest
 	 *  release of all; main: built from source, so not updated from here. */
 	channel: z.enum(["stable", "prerelease", "main"]).default("stable"),
-	/** Check, and install, once a day. */
+	/** Install the new versions by itself (update-watch.ts). */
 	auto: z.boolean().default(true),
 	/** The agent may install the update itself (ctx_update). */
 	agent: z.boolean().default(true),
 });
 export type UpdateSettings = z.infer<typeof updateFileSchema>;
 export const UPDATE_FILE = "update.json";
-/** When the last daily check ran, kept apart from the settings the user edits. */
-const LAST_CHECK_FILE = "update-last-check.txt";
 
 export function readUpdateSettings(dataDir: string): UpdateSettings {
 	const file = join(dataDir, UPDATE_FILE);
@@ -129,6 +125,7 @@ interface Release {
 	tag_name: string;
 	/** Not published yet: only listed to a GITHUB_TOKEN that can write to the repository. */
 	draft?: boolean;
+	published_at?: string | null;
 	prerelease?: boolean;
 	assets: {
 		name: string;
@@ -179,6 +176,8 @@ export interface UpdateResult {
 	message: string;
 	updated: boolean;
 	latest?: string | undefined;
+	/** `latest` is newer than the version installed. */
+	available?: boolean;
 }
 
 /**
@@ -191,39 +190,55 @@ export async function update(
 		checkOnly?: boolean;
 		fetchFn?: Fetch;
 		executable?: string;
+		/** Leaves a version published less than this ago: it may still be withdrawn. */
+		minAgeMs?: number;
 		/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
 		onProgress?: (received: number, total: number) => void;
 	} = {},
 ): Promise<UpdateResult> {
 	const fetchFn = options.fetchFn ?? fetch;
-	const unchanged = (message: string, latest?: string) => ({
+	const unchanged = (message: string, latest?: string, available = false) => ({
 		updated: false,
 		latest,
+		available,
 		message,
 	});
 	const { channel } = readUpdateSettings(dataDir);
-	if (channel === "main")
-		return unchanged(
-			"Installed from the main branch: run the install script again to update.",
-		);
 	const executable = options.executable ?? process.execPath;
-	if (!options.executable && !isStandalone())
+	const fromSource =
+		channel === "main" || (!options.executable && !isStandalone());
+	if (fromSource && !options.checkOnly)
 		return unchanged(
-			"Installed with npm: run the install script again, or npm install -g, to update.",
+			"Built from source: run the install script again to update.",
 		);
 	const name = assetName();
-	if (!name) return unchanged("No binary is published for this system.");
+	if (!name && !fromSource)
+		return unchanged("No binary is published for this system.");
+	// This process may be older than the binary on disk: another one may have updated it.
+	const current = options.executable ? VERSION : installedVersion();
 
 	const release = await findRelease(channel, fetchFn);
-	if (!release || compareVersions(release.tag_name, VERSION) <= 0)
+	if (!release || compareVersions(release.tag_name, current) <= 0)
 		return unchanged(
-			`Free-Context ${VERSION} is up to date (${channel} channel).`,
+			`Free-Context ${current} is up to date (${channel} channel).`,
 			release?.tag_name,
 		);
 	if (options.checkOnly)
 		return unchanged(
-			`Free-Context ${release.tag_name} is available (you have ${VERSION}): run free-context update.`,
+			fromSource
+				? `Free-Context ${release.tag_name} is available (you have ${builtFrom() ?? VERSION}, built from source): run the install script again.`
+				: `Free-Context ${release.tag_name} is available (you have ${current}): run free-context update.`,
 			release.tag_name,
+			true,
+		);
+	if (
+		options.minAgeMs &&
+		Date.now() - Date.parse(release.published_at ?? "") < options.minAgeMs
+	)
+		return unchanged(
+			`${release.tag_name} has just been released: it will be installed a little later.`,
+			release.tag_name,
+			true,
 		);
 
 	const asset = release.assets.find((a) => a.name === name);
@@ -273,7 +288,7 @@ export async function update(
 	return {
 		updated: true,
 		latest: release.tag_name,
-		message: `Free-Context updated from ${VERSION} to ${release.tag_name}: restart your agent (and the dashboard) to use it.`,
+		message: `Free-Context updated from ${current} to ${release.tag_name}: restart your agent (and the dashboard) to use it.`,
 	};
 }
 
@@ -311,25 +326,4 @@ function replaceExecutable(executable: string, binary: Buffer): void {
 		rmSync(fresh, { force: true });
 		throw error;
 	}
-}
-
-/**
- * The daily check, started in the background by the MCP server. Never throws, never waits:
- * a failed check (no network...) just tries again the next day.
- */
-export function updateDaily(dataDir: string): void {
-	const settings = readUpdateSettings(dataDir);
-	// No network in CI, and only the standalone binary updates itself.
-	if (!settings.auto || process.env.CI || !isStandalone()) return;
-	const stamp = join(dataDir, LAST_CHECK_FILE);
-	const last = existsSync(stamp) ? Number(readFileSync(stamp, "utf8")) : 0;
-	if (Date.now() - last < DAY_MS) return;
-	writeFileSync(stamp, String(Date.now()));
-	update(dataDir)
-		.then((result) => {
-			if (result.updated) console.error(`free-context: ${result.message}`);
-		})
-		.catch((error) =>
-			console.error(`free-context: update failed: ${errorMessage(error)}`),
-		);
 }

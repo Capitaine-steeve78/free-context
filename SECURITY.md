@@ -78,7 +78,9 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
   `client.json` (readable by its user only on Linux and macOS).
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the gateway, dashboard, web fetching and semantic
-  search folders can open a network connection.
+  search folders can open a network connection. The updater reads GitHub: every five minutes a public
+  file that says which version is the newest ([docs/install.md](docs/install.md#updates)), and the
+  releases. It sends nothing about you.
 
 ## Release integrity
 

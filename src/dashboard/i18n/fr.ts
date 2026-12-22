@@ -86,6 +86,16 @@ export const FR: Record<string, string> = {
 		"Free-Context {latest} est disponible (vous avez {version}) : lancez free-context update.",
 	"Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.":
 		"Free-Context mis à jour de {version} vers {latest} : redémarrez votre agent (et le dashboard) pour l'utiliser.",
+	"Free-Context {latest} is available (you have {version}, built from source): run the install script again.":
+		"Free-Context {latest} est disponible (vous avez {version}, compilé depuis les sources) : relancez le script d'installation.",
+	"Built from source: run the install script again to update.":
+		"Compilé depuis les sources : relancez le script d'installation pour mettre à jour.",
+	"Critical security update installed (you still run {version}): restart your agent (and the dashboard) to use it.":
+		"Mise à jour de sécurité critique installée (la version {version} tourne encore) : redémarrez votre agent (et le dashboard) pour l'utiliser.",
+	"Free-Context {version} has a critical security flaw, fixed in {latest}: run free-context update, or the install script again if it was built from source.":
+		"Free-Context {version} a une faille de sécurité critique, corrigée dans la {latest} : lancez free-context update, ou relancez le script d'installation si vous l'avez compilé.",
+	"Team server:": "Serveur d'équipe :",
+	"Built from {source}.": "Compilé depuis {source}.",
 	"No binary is published for this system.":
 		"Aucun binaire n'est publié pour ce système.",
 	"{latest} has no binary for this system yet: try again later.":
@@ -276,7 +286,7 @@ export const FR: Record<string, string> = {
 	// Settings: help
 	"stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).":
 		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mets-le à jour avec le script d'installation).",
-	"Once a day, when the MCP server starts, a newer version is installed.":
+	"While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.":
 		"Une fois par jour, au démarrage du serveur MCP, une version plus récente est installée.",
 	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
 		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
@@ -328,7 +338,7 @@ export const FR: Record<string, string> = {
 	"At the next gateway start.": "Au prochain démarrage de la passerelle.",
 	"At the next ctx_execute.": "Au prochain ctx_execute.",
 	"At once, on the shared server.": "Tout de suite, sur le serveur partagé.",
-	"At the next daily check (when the MCP server starts).":
+	"At the next look for updates (every five minutes).":
 		"À la prochaine vérification quotidienne (au démarrage du serveur MCP).",
 	"At once, on the shared team server (not on this machine's MCP server).":
 		"Tout de suite, sur le serveur d'équipe (pas sur le serveur MCP de cette machine).",

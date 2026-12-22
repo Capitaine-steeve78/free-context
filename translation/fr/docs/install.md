@@ -29,7 +29,41 @@ lancer `free-context install` :
 Utilise l'un ou l'autre, pas les deux, sinon chaque hook s'exécute deux fois.
 `free-context doctor` vérifie seulement ce qu'écrit `free-context install`, pas le plugin.
 
+## Mises à jour
+
+Pendant qu'il tourne, le binaire autonome lit toutes les cinq minutes un petit fichier public du
+dépôt, [`docs/updates.json`](../../../docs/updates.json) : la dernière version de chaque canal, et la
+plus ancienne sans faille critique connue. Rien sur toi ou ta machine n'est envoyé. Ensuite :
+
+- une **mise à jour de sécurité critique** est installée tout de suite, donc en 15 minutes après sa
+  sortie ;
+- **une autre version** est installée environ une heure après sa sortie : une mauvaise version peut
+  être retirée avant.
+
+Une machine éteinte ou hors ligne se rattrape à son retour. Ce qui est installé est toujours la
+release officielle de ton canal, vérifiée par son SHA-256. Le programme lancé garde l'ancienne version
+jusqu'au redémarrage de ton agent ; pour une mise à jour critique, l'agent et le dashboard le disent.
+
+`free-context update` met à jour tout de suite, `--check` regarde seulement.
+`free-context update auto off` arrête les installations automatiques : une mise à jour critique est
+alors seulement annoncée.
+
 ## Construire depuis le code source
+
+Le script d'installation construit la branche main, ou une version de ton choix, avec Node.js 24 ou
+plus récent :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.6.1 sh
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.6.1
+```
+
+Cette version remplace le binaire autonome et ne se met jamais à jour toute seule : le dashboard
+affiche le tag ou le commit dont elle vient, et dit quand il y a plus récent. Relance le script pour
+changer de version, ou pour revenir au binaire.
 
 Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus récent) l'écrit
 dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
