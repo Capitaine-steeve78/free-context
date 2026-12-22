@@ -36,6 +36,7 @@ import {
 	type Outcome,
 	runCommand,
 } from "../core/sandbox.js";
+import { whenToUse } from "../shared/when-to-use.js";
 import { alertForAgent, watchUpdates } from "../update-watch.js";
 import { VERSION } from "../version.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
@@ -93,7 +94,10 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 	return () => {
 		const server = new Server(
 			{ name: "free-context", version: VERSION },
-			{ capabilities: { tools: {} } },
+			{
+				capabilities: { tools: {} },
+				instructions: whenToUse({ runs: true, code: false }),
+			},
 		);
 		server.setRequestHandler("tools/list", async () => {
 			const { tools } = await withFallback((b) => b.client.listTools());

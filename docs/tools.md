@@ -14,7 +14,7 @@
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `ctx_update`          | The version running, the one installed and the newest of the user's channel; with `install: true`, installs that official release (SHA-256 checked). No address or version to choose. Off with `"agent": false` in `update.json`. On a team server it is the server's version and update, for admin accounts only (checked at each call from the token). After an install, it tells the agent to ask the user before restarting its application, or that the team server must be restarted. |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
-| `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
+| `code_context`        | The code of a function, class or method (150 lines at most, when only one has this name), where it is, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
 | `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
 | `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand, with the list of its files; `skill_read` with `file` reads one of them, only when needed. |

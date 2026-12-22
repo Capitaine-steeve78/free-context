@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CodeGraph, parseDiff } from "../src/code/graph.js";
 import { resolveModule } from "../src/code/typescript.js";
+import { buildProtectConfig } from "../src/core/protect.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
@@ -315,10 +316,44 @@ describe("code graph", () => {
 		});
 		expect(answer.text).toContain("indexed 3 changed files of 3");
 		expect(answer.text).toContain("User.render — src/user.ts:8");
+		// One match: its code comes with it, so the agent need not read the file.
+		expect(answer.text).toContain(
+			"Code:\nexport const twice = (x: number) => x * 2;",
+		);
+		const guarded = await connect(
+			createServer({
+				...deps,
+				protect: buildProtectConfig(
+					{
+						mode: "enforce",
+						rules: [
+							{
+								id: "util",
+								kind: "read_file",
+								path: "**/util.ts",
+								action: "deny",
+								message: "no",
+							},
+						],
+					},
+					undefined,
+				),
+			}),
+		);
+		const hidden = await call(guarded, "code_context", {
+			symbol: "twice",
+			cwd: root,
+		});
+		expect(hidden.text).toContain("src/util.ts:7");
+		expect(hidden.text).not.toContain("x * 2");
 
 		const shared = await connect(createServer({ ...deps, shared: true }));
 		const names = (await shared.listTools()).tools.map((t) => t.name);
 		expect(names.filter((n) => n.startsWith("code_"))).toEqual([]);
+		// The instructions only name tools that are offered.
+		expect(local.getInstructions()).toContain("code_context");
+		expect(shared.getInstructions()).not.toMatch(/code_|ctx_execute/);
+		expect(shared.getInstructions()).toContain("ctx_search");
 		const localNames = (await local.listTools()).tools.map((t) => t.name);
 		expect(localNames).toEqual(
 			expect.arrayContaining(["code_context", "code_impact", "code_search"]),

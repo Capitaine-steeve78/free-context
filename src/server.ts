@@ -31,6 +31,7 @@ import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { whenToUse } from "./shared/when-to-use.js";
 import {
 	installedVersion,
 	readUpdateSettings,
@@ -129,6 +130,12 @@ function failure(text: string) {
 	return { ...reply(text), isError: true };
 }
 
+/**
+ * Claude Code only shows the names of most MCP tools, and agents then keep to Bash and Read. These
+ * two come with their description from the start (about 400 tokens); they lead to the others.
+ */
+const ALWAYS_LOADED = { "anthropic/alwaysLoad": true };
+
 /** Builds the MCP server with all the Free-Context tools. */
 export function createServer(
 	deps: Deps = {
@@ -140,17 +147,25 @@ export function createServer(
 	const problems = deps.problems ?? [];
 	const server = new McpServer(
 		{ name: "free-context", version: VERSION },
-		problems.length > 0
-			? {
-					instructions: `Free-Context started with a problem; tell the user:\n${problems.map((p) => `- ${p}`).join("\n")}`,
-				}
-			: {},
+		{
+			instructions: [
+				...(problems.length > 0
+					? ["Free-Context started with a problem; tell the user:"]
+					: []),
+				...problems.map((p) => `- ${p}`),
+				whenToUse({
+					runs: !deps.shared || deps.thinClient === true,
+					code: deps.code !== undefined && !deps.shared,
+				}),
+			].join("\n"),
+		},
 	);
 	if (deps.embedder) deps.store.embedInBackground(deps.embedder);
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
-	if (deps.code && !deps.shared) registerCodeTools(server, deps.code);
+	if (deps.code && !deps.shared)
+		registerCodeTools(server, deps.code, deps.protect);
 	registerSkillTools(server, new Skills(deps.dataDir));
 	if (deps.memory)
 		registerMemoryTools(
@@ -285,9 +300,11 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_execute",
 		{
+			_meta: ALWAYS_LOADED,
 			title: "Run code",
 			description:
-				"Runs a script in a separate subprocess that sees only its temporary folder and the project, " +
+				"Runs a script on files or data and returns only what matters of its output: for logs, long files, counts and filters, " +
+				"instead of a shell command that prints a lot. It runs in a separate subprocess that sees only its temporary folder and the project, " +
 				"without network unless the user allowed it. A small output is returned as-is; " +
 				"a large output is indexed and only a preview is returned, along with the passages related to `intent` if you give it.",
 			inputSchema: z.object({
@@ -303,7 +320,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					.string()
 					.optional()
 					.describe(
-						"Working directory, inside the project. Default: an empty temporary directory.",
+						"Working directory, inside the project. Give the project's folder to read its files by relative path: the default is an empty temporary directory.",
 					),
 				timeout_seconds: z.number().positive().max(600).default(30),
 				...precomputed(outcomeSchema),
@@ -536,7 +553,11 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	);
 }
 
-function registerCodeTools(server: McpServer, code: CodeGraph): void {
+function registerCodeTools(
+	server: McpServer,
+	code: CodeGraph,
+	protect = buildProtectConfig(undefined, undefined),
+): void {
 	const cwd = z
 		.string()
 		.optional()
@@ -551,18 +572,26 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 	server.registerTool(
 		"code_context",
 		{
-			title: "Callers and callees of a symbol",
+			_meta: ALWAYS_LOADED,
+			title: "Code, callers and callees of a symbol",
 			description:
-				"Answers structural questions without reading whole files: where a function, class or method " +
-				"is defined, who uses it, what it uses, and what its file imports. Give a name or Class.method. " +
-				"Indexes the project first (only changed files after the first time). TypeScript and JavaScript.",
+				"The code of a function, class or method, where it is, who uses it, what it uses and what its file imports: " +
+				"one call instead of grep then reading files. Give a name or Class.method. TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
 				symbol,
 				cwd,
 			}),
 		},
 		async ({ symbol, cwd }) =>
-			reply(await indexed(cwd, (root) => code.context(root, symbol))),
+			reply(
+				await indexed(cwd, (root) =>
+					code.context(
+						root,
+						symbol,
+						(path) => readRefusal(path, root, protect) === undefined,
+					),
+				),
+			),
 	);
 
 	server.registerTool(
@@ -572,7 +601,7 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 			description:
 				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
 				"with the files involved. Only certain links are followed; uses that could not be linked are counted. " +
-				"Give a name or Class.method. TypeScript and JavaScript.",
+				"Give a name or Class.method. TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
 				symbol,
 				depth: depth.default(3).describe("How many levels of users to follow."),

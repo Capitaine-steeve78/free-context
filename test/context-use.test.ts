@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { contextTokens } from "../src/adapters/claude-code-transcript.js";
-import { hasCodeGraph } from "../src/code/known.js";
-import { openDatabase } from "../src/core/database.js";
 import { readContextUse } from "../src/dashboard/context-use.js";
 import { processHook } from "../src/hook-runner.js";
 
@@ -99,7 +97,7 @@ it("gives the size of a session to the hook, and nothing right after a compactio
 	expect(hook(join(dir, "missing.jsonl"))).toBeUndefined();
 });
 
-it("speaks to the person for a heavy session, and to the agent for a code graph", () => {
+it("speaks to the person for a heavy session, and guides the summary", () => {
 	const dataDir = mkdtempSync(join(tmpdir(), "fc-heavy-"));
 	const run = (input: object, more: object) =>
 		processHook(
@@ -111,17 +109,6 @@ it("speaks to the person for a heavy session, and to the agent for a code graph"
 	const heavy = JSON.parse(run(prompt, { contextTokens: 130_000 }) ?? "");
 	expect(Object.keys(heavy)).toEqual(["systemMessage"]);
 	expect(heavy.systemMessage).toContain("130,000 tokens");
-
-	const start = { hook_event_name: "SessionStart", source: "startup" };
-	expect(run(start, { codeTools: true })).toBeUndefined();
-	const db = openDatabase(join(dataDir, "index.sqlite"));
-	db.exec("CREATE TABLE code_roots (root TEXT)");
-	db.prepare("INSERT INTO code_roots VALUES (?)").run(dir);
-	db.close();
-	expect(hasCodeGraph(join(dataDir, "index.sqlite"), claudeDir)).toBe(true);
-	expect(run(start, { codeTools: true })).toContain("code_context");
-	// A light client has no code_* tools.
-	expect(run(start, {})).toBeUndefined();
 
 	// Plain text: Claude Code adds it to its instructions for the summary.
 	expect(run({ hook_event_name: "PreCompact", trigger: "auto" }, {})).toMatch(

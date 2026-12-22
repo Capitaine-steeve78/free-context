@@ -28,9 +28,10 @@ dashboard (Réglages, « Sessions trop lourdes ») ou dans `session.json` : `{ "
 Free-Context ne compacte jamais à ta place : pour que Claude Code le fasse plus tôt tout seul, voir son
 propre réglage `autoCompactWindow`.
 
-Quand le projet a un [graphe de code](tools.md), l'agent apprend une fois par début de session (environ
-60 tokens) qu'il peut y trouver les lignes d'une fonction au lieu de lire tout un fichier. C'est un
-conseil : rien n'est bloqué. Les clients légers d'un serveur d'équipe n'ont pas le graphe de code.
+Les agents, sous-agents compris, reçoivent un court texte qui dit quand les outils de Free-Context
+valent mieux que leurs outils habituels, et `ctx_execute` et `code_context` sont décrits dès le début :
+Claude Code ne montre que le nom des autres [outils](tools.md) tant qu'ils ne servent pas. Cela coûte
+environ 550 tokens par session. Rien n'est bloqué : l'agent garde le choix.
 
 Si tu as installé une version précédente, relance `free-context install` pour ajouter le hook
 `PreCompact`.
