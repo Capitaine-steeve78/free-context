@@ -40,7 +40,8 @@ describe("sandbox", () => {
 		});
 		for (const dir of [".git", ".claude", ".free-context"])
 			expect(existsSync(join(project, dir)), dir).toBe(false);
-		expect(result.stderr).toContain("removed");
+		// macOS's sandbox already refuses to create them (EPERM); elsewhere they are removed after.
+		expect(result.stderr).toMatch(/removed|EPERM/);
 	});
 
 	it("runs TypeScript", async () => {
