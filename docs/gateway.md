@@ -19,9 +19,9 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code goes through the 
 The log is in `gateway.sqlite`. To get costs, create `prices.json` in the data folder (dollars per
 million tokens), or paste it in the dashboard's Settings tab. The dashboard's "$ saved" card uses
 the input price of its first model. [prices.json](prices.json) holds the Claude API prices of
-2026-12-21, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
+2026-12-22, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
 5-minute cache write; Haiku 5.5 at its price for prompts up to 100,000 tokens), and the OpenAI
-API prices of the same day, from <https://developers.openai.com/api/docs/pricing> (Standard tier,
+API prices of 2026-12-21, from <https://developers.openai.com/api/docs/pricing> (Standard tier,
 prompts up to 272,000 tokens; cacheRead is the cached input, and no cacheWrite: OpenAI's usage
 does not report cache writes). Prices change: check those pages before relying on them. A model
 name with a date after it (`gpt-5.4-2026-03-05`) takes the price of its name without the date.
