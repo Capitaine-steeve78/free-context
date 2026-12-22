@@ -45,6 +45,12 @@ The project's team rules (`.free-context/protect.json`) still apply: the client 
 each check. The server's own `protect.json` (editable in the dashboard) is the personal level.
 Command outputs travel to the server: use HTTPS when it leaves your local network, with
 `--tls-cert` and `--tls-key` or a reverse proxy (see [the Claude.ai connector](claude-ai-connector.md)).
+With `free-context server`, the same certificate serves the shared server, the gateway and the
+dashboard; a port open beyond the machine without it is reported at start.
+
+Each member's command outputs and the texts they index with `ctx_index` are theirs alone: the
+others' searches do not find them. Web pages (`ctx_fetch_and_index`, `ctx_crawl`) are shared by
+the whole team. A file given to `ctx_index` is read by the client, on the developer's machine.
 
 **Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in
 `web.json` (dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML

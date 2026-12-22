@@ -13,6 +13,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { findExecutable } from "../src/core/sandbox.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
+import { createDashboard } from "../src/dashboard/server.js";
+import { ActivityLog } from "../src/gateway/activity.js";
+import { createGateway } from "../src/gateway/server.js";
 import { UserStore } from "../src/gateway/team.js";
 import {
 	createSharedServer,
@@ -218,6 +221,33 @@ describe.skipIf(openssl === undefined)("HTTPS", () => {
 			req.on("error", fail);
 			req.end();
 		});
+
+	it("gives the gateway and the dashboard the same HTTPS", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-tls-"));
+		const ca = makeCert(dir, "team");
+		const tls = { cert: join(dir, "cert.pem"), key: join(dir, "key.pem") };
+		const servers = [
+			createGateway({ activity: new ActivityLog(":memory:", {}), tls }),
+			createDashboard({ dataDir, token: "t", tls }),
+		];
+		try {
+			for (const server of servers) {
+				await new Promise<void>((resolve) =>
+					server.listen(0, "127.0.0.1", resolve),
+				);
+				const port = (server.address() as AddressInfo).port;
+				expect(await served(port, ca)).toBe("team");
+				// Plain HTTP gets no answer from an HTTPS port.
+				await expect(
+					fetch(`http://127.0.0.1:${port}/`, {
+						signal: AbortSignal.timeout(3000),
+					}),
+				).rejects.toThrow();
+			}
+		} finally {
+			for (const server of servers) server.close();
+		}
+	}, 20_000);
 
 	it("serves HTTPS and picks up a renewed certificate without a restart", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-tls-"));

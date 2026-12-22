@@ -2,18 +2,20 @@
 // The agent points to it (ANTHROPIC_BASE_URL, OPENAI_BASE_URL...). Each request goes through the
 // middlewares, leaves for the original API with the developer's key (never stored), and the response
 // comes back as-is, streaming included. A log line is written at the end.
-import {
-	createServer,
-	type IncomingHttpHeaders,
-	type IncomingMessage,
-	type Server,
-	type ServerResponse,
+
+import type {
+	IncomingHttpHeaders,
+	IncomingMessage,
+	Server,
+	ServerResponse,
 } from "node:http";
+import type { Server as HttpsServer } from "node:https";
 import {
 	providers as defaultProviders,
 	type ProviderCodec,
 	type Usage,
 } from "../providers/index.js";
+import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import type { ActivityLog } from "./activity.js";
 import {
 	GatewayRefusal,
@@ -28,6 +30,8 @@ export interface GatewayOptions {
 	middlewares?: readonly Middleware[];
 	/** Address of the original API per provider, replacing the default one. */
 	upstreams?: Record<string, string>;
+	/** Certificate files: HTTPS instead of HTTP. */
+	tls?: TlsFiles | undefined;
 }
 
 /** Maximum size of an agent request (a conversation with images can be large). */
@@ -49,8 +53,8 @@ const CONNECTION_HEADERS = new Set([
 	"content-encoding",
 ]);
 
-export function createGateway(options: GatewayOptions): Server {
-	return createServer((req, res) => {
+export function createGateway(options: GatewayOptions): Server | HttpsServer {
+	return serveHttp((req, res) => {
 		handle(req, res, options).catch((error: unknown) => {
 			// Error after the response started (client gone, API cut off): close cleanly.
 			if (res.headersSent) res.end();
@@ -60,7 +64,7 @@ export function createGateway(options: GatewayOptions): Server {
 				sendError(res, 500, "Internal gateway error.");
 			}
 		});
-	});
+	}, options.tls);
 }
 
 async function handle(

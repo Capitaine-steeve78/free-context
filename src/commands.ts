@@ -65,9 +65,9 @@ const USAGE = `Usage :
                                        undoes the installation
   free-context server [--host 127.0.0.1] [--token <secret>] [--tls-cert <file> --tls-key <file>]
                                        runs the shared server, gateway and dashboard together
-  free-context gateway [--host 127.0.0.1] [--port 8787]
+  free-context gateway [--host 127.0.0.1] [--port 8787] [--tls-cert <file> --tls-key <file>]
                                        runs the gateway (proxy between agents and model APIs)
-  free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>]
+  free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>] [--tls-cert <file> --tls-key <file>]
                                        opens the local dashboard to see and manage Free-Context
   free-context team add <name> [--admin] | team list | team remove <name>
                                        manages the gateway's developer accounts
@@ -138,7 +138,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			break;
 		case "gateway":
 			try {
-				runGateway(values.host, Number(values.port ?? 8787));
+				runGateway(values.host, Number(values.port ?? 8787), tls);
 			} catch (error) {
 				console.error(error instanceof Error ? error.message : error);
 				process.exit(2);
@@ -162,6 +162,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 				values.host,
 				Number(values.port ?? 8788),
 				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+				tls,
 			);
 			break;
 		default:
@@ -227,7 +228,15 @@ async function runInstall(
 		console.log("Restart your agent, then check with: free-context doctor");
 }
 
-function runGateway(host: string, port: number): void {
+/** A port open beyond this machine without HTTPS: tokens and API keys would cross the network in clear. */
+function warnIfClear(host: string, tls: TlsFiles | undefined, what: string) {
+	if (!tls && !isLoopback(host))
+		console.error(
+			`Warning: the ${what} is open on ${host} without HTTPS. Tokens and API keys cross the network in clear: add --tls-cert and --tls-key.`,
+		);
+}
+
+function runGateway(host: string, port: number, tls?: TlsFiles): void {
 	const { dataDir } = loadConfig();
 	const pricesFile = join(dataDir, "prices.json");
 	const activity = new ActivityLog(
@@ -263,18 +272,23 @@ function runGateway(host: string, port: number): void {
 	purge();
 	setInterval(purge, 24 * 3_600_000).unref();
 
-	createGateway({ activity, upstreams, middlewares }).listen(port, host, () => {
-		const base = `http://${host}:${port}`;
-		console.log(`Free-Context gateway listening on ${base}`);
-		for (const provider of providers)
+	warnIfClear(host, tls, "gateway");
+	createGateway({ activity, upstreams, middlewares, tls }).listen(
+		port,
+		host,
+		() => {
+			const base = `${tls ? "https" : "http"}://${host}:${port}`;
+			console.log(`Free-Context gateway listening on ${base}`);
+			for (const provider of providers)
+				console.log(
+					`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
+				);
+			console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
 			console.log(
-				`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
+				`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
 			);
-		console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
-		console.log(
-			`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
-		);
-	});
+		},
+	);
 }
 
 async function runUpdate(
@@ -322,6 +336,7 @@ function runDashboard(
 	host: string,
 	port: number,
 	token: string | undefined,
+	tls?: TlsFiles,
 ): void {
 	if (!isLoopback(host) && !token) {
 		console.error(
@@ -330,7 +345,8 @@ function runDashboard(
 		process.exit(2);
 	}
 	const { dataDir } = loadConfig();
-	createDashboard({ dataDir, ...(token ? { token } : {}) })
+	warnIfClear(host, tls, "dashboard");
+	createDashboard({ dataDir, ...(token ? { token } : {}), tls })
 		.on("error", (error: NodeJS.ErrnoException) => {
 			console.error(
 				error.code === "EADDRINUSE"
@@ -341,7 +357,9 @@ function runDashboard(
 		})
 		.listen(port, host, () => {
 			const query = token ? "?token=<your token>" : "";
-			console.log(`Free-Context Insight: http://${host}:${port}/${query}`);
+			console.log(
+				`Free-Context Insight: ${tls ? "https" : "http"}://${host}:${port}/${query}`,
+			);
 			console.log(`Data folder: ${dataDir}`);
 		});
 }
@@ -421,6 +439,7 @@ function tlsFiles(
 function runSharedServer(host: string, port: number, tls?: TlsFiles): void {
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
+	warnIfClear(host, tls, "shared server");
 	const server = createSharedServer(
 		{
 			stats: new Stats(join(dataDir, "shared-stats.sqlite")),
@@ -466,7 +485,7 @@ function runAll(
 
 	runSharedServer(host, 8789, tls);
 	try {
-		runGateway(host, 8787);
+		runGateway(host, 8787, tls);
 	} catch (error) {
 		console.error(
 			`Gateway not started: ${error instanceof Error ? error.message : error}`,
@@ -478,7 +497,7 @@ function runAll(
 		dashboardToken = randomBytes(18).toString("base64url");
 		console.log(`Dashboard token for this run: ${dashboardToken}`);
 	}
-	runDashboard(host, 8788, dashboardToken);
+	runDashboard(host, 8788, dashboardToken, tls);
 }
 
 /** Everything the all-local MCP server needs (also the thin client's fallback). */

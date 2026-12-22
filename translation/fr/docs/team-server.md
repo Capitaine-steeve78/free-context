@@ -48,7 +48,14 @@ Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent touj
 les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
 de niveau personnel. Les sorties des commandes partent vers le serveur : utilise HTTPS
 dès qu'il sort de ton réseau local, avec `--tls-cert` et `--tls-key` ou un reverse proxy (voir
-[le connecteur Claude.ai](claude-ai-connector.md)).
+[le connecteur Claude.ai](claude-ai-connector.md)). Avec `free-context server`, le même certificat
+sert au serveur partagé, au gateway et au dashboard ; un port ouvert au-delà de la machine sans
+certificat est signalé au démarrage.
+
+Les sorties de commandes de chaque membre et les textes qu'il indexe avec `ctx_index` ne sont qu'à
+lui : les recherches des autres ne les trouvent pas. Les pages web (`ctx_fetch_and_index`,
+`ctx_crawl`) sont communes à toute l'équipe. Un fichier donné à `ctx_index` est lu par le client,
+sur la machine du développeur.
 
 **Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec
 `"render": "browser"` dans `web.json` (Paramètres du dashboard, « Web pages »),

@@ -4,12 +4,8 @@
 // in the same browser cannot change anything (CSRF).
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import {
-	createServer,
-	type IncomingMessage,
-	type Server,
-	type ServerResponse,
-} from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { Server as HttpsServer } from "node:https";
 import { join } from "node:path";
 import { z } from "zod";
 import { readAsset } from "../assets.js";
@@ -22,6 +18,7 @@ import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
 import { gatewayConfigSchema, UserStore } from "../gateway/team.js";
 import { remoteFileSchema } from "../shared/remote.js";
+import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
 	readUpdateSettings,
 	UPDATE_FILE,
@@ -38,6 +35,8 @@ export interface DashboardOptions {
 	dataDir: string;
 	/** If set, every request must carry it (?token=… or Authorization: Bearer …). */
 	token?: string;
+	/** Certificate files: HTTPS instead of HTTP. */
+	tls?: TlsFiles | undefined;
 }
 
 /** Header that carries the write key embedded in the page. */
@@ -138,7 +137,9 @@ export function isLoopback(host: string): boolean {
 	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
-export function createDashboard(options: DashboardOptions): Server {
+export function createDashboard(
+	options: DashboardOptions,
+): Server | HttpsServer {
 	// New at each start: only the page served by this process knows it.
 	const writeKey = randomBytes(24).toString("base64url");
 	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey)
@@ -149,7 +150,7 @@ export function createDashboard(options: DashboardOptions): Server {
 			JSON.stringify({ fr: FR }).replaceAll("<", "\\u003c"),
 		);
 
-	return createServer((req, res) => {
+	return serveHttp((req, res) => {
 		handle(req, res, options, writeKey, page).catch((error: unknown) => {
 			const status = error instanceof HttpError ? error.status : 500;
 			const message =
@@ -162,7 +163,7 @@ export function createDashboard(options: DashboardOptions): Server {
 				error: message,
 			});
 		});
-	});
+	}, options.tls);
 }
 
 async function handle(
