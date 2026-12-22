@@ -56,6 +56,16 @@ export const embeddingsFileSchema = z.object({
 	makeHere: z.boolean().optional(),
 });
 
+/** embeddings.json, or undefined when nothing was chosen yet. Throws when it is not valid. */
+export function readEmbeddingsFile(
+	dataDir: string,
+): z.infer<typeof embeddingsFileSchema> | undefined {
+	const file = join(dataDir, "embeddings.json");
+	return existsSync(file)
+		? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
+		: undefined;
+}
+
 /**
  * Reads the semantic search settings: environment variables first, then embeddings.json in
  * `dataDir`. By default the built-in model, kept in `dataDir`/models; without a data folder there
@@ -65,11 +75,7 @@ export function embedderFromEnv(
 	env: NodeJS.ProcessEnv = process.env,
 	dataDir?: string,
 ): Embedder | undefined {
-	const file = dataDir && join(dataDir, "embeddings.json");
-	const saved =
-		file && existsSync(file)
-			? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
-			: undefined;
+	const saved = dataDir ? readEmbeddingsFile(dataDir) : undefined;
 	const kind = (
 		env.FREE_CONTEXT_EMBEDDINGS ||
 		saved?.provider ||

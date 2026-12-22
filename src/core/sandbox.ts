@@ -15,6 +15,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { loadConfig } from "./config.js";
+import { errorMessage } from "./errors.js";
 import {
 	detectIsolationTools,
 	type IsolationTools,
@@ -166,8 +167,11 @@ function cleanEnv(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Commands of ctx_batch_execute running at the same time (keeps the machine responsive). */
+export const BATCH_CONCURRENCY = 4;
+
 /** Large enough for real logs and builds: the output goes to the index, not to the context. */
-export const DEFAULT_MAX_OUTPUT_BYTES = 20_000_000;
+const DEFAULT_MAX_OUTPUT_BYTES = 20_000_000;
 
 /**
  * Keeps the first and last `limit / 2` bytes of a stream, in bounded memory.
@@ -286,6 +290,30 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	}
 }
 
+/** What running one command gave: its output, a Protect refusal, or a failure to start it. */
+export type Outcome =
+	{ result: ExecuteResult } | { refused: string } | { error: string };
+
+/** Runs one command of ctx_execute or ctx_batch_execute; a failure to start it is an outcome too. */
+export async function runCommand(
+	{ language, code }: { language: Language; code: string },
+	cwd: string | undefined,
+	timeoutSeconds: number,
+): Promise<Outcome> {
+	try {
+		return {
+			result: await execute({
+				language,
+				code,
+				timeoutMs: timeoutSeconds * 1000,
+				...(cwd === undefined ? {} : { cwd }),
+			}),
+		};
+	} catch (error) {
+		return { error: errorMessage(error) };
+	}
+}
+
 /** Stops a process and every process it started. */
 function killTree(pid: number | undefined): void {
 	if (pid === undefined) return;
@@ -356,10 +384,10 @@ function run(
 	return new Promise((resolve, reject) => {
 		const started = Date.now();
 		// A mark in the environment of every process of this run, to find those that left the group.
-		const mark = `FREE_CONTEXT_RUN=${randomUUID()}`;
+		const runId = randomUUID();
 		const child = spawn(command, args, {
 			cwd,
-			env: { ...cleanEnv(), FREE_CONTEXT_RUN: mark.split("=")[1] },
+			env: { ...cleanEnv(), FREE_CONTEXT_RUN: runId },
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 			// Its own process group on Unix, so a timeout can stop the processes it started too.
@@ -375,7 +403,7 @@ function run(
 
 		const stopAll = () => {
 			killTree(child.pid);
-			killMarked(mark);
+			killMarked(`FREE_CONTEXT_RUN=${runId}`);
 		};
 		const timer = setTimeout(() => {
 			timedOut = true;

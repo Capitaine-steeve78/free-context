@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { dirname, extname, join, posix, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { errorMessage } from "../core/errors.js";
 import { pythonProvider } from "./python.js";
 import {
 	type FileExtract,
@@ -449,7 +450,7 @@ export class CodeGraph {
 				.split("\n")
 				.filter((p) => p && providerFor(p));
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
+			const message = errorMessage(error);
 			return `Cannot read the changes with git (${message.split("\n")[0]}). Is ${root} a git repository, and does "${base}" exist?`;
 		}
 		const changed: Map<string, [number, number][] | "all"> = parseDiff(diff);

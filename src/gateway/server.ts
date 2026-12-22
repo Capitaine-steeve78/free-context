@@ -10,12 +10,13 @@ import type {
 	ServerResponse,
 } from "node:http";
 import type { Server as HttpsServer } from "node:https";
-import { hostname, isLoopback } from "../dashboard/server.js";
 import {
 	providers as defaultProviders,
 	type ProviderCodec,
 	type Usage,
 } from "../providers/index.js";
+import { readLimited } from "../shared/body.js";
+import { hostname, isLoopback } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import type { ActivityLog } from "./activity.js";
 import {
@@ -150,7 +151,13 @@ async function handle(
 
 	let request: GatewayRequest;
 	try {
-		const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+		const body = JSON.parse(
+			await readLimited(
+				req,
+				MAX_REQUEST_BYTES,
+				() => new GatewayRefusal(413, "Request too large for the gateway."),
+			),
+		) as Record<string, unknown>;
 		request = await runPipeline(
 			{ provider: codec.id, headers: forwardable(req.headers), body },
 			options.middlewares ?? [],
@@ -238,18 +245,6 @@ function forwardable(headers: IncomingHttpHeaders): Record<string, string> {
 		result[name] = Array.isArray(value) ? value.join(", ") : value;
 	}
 	return result;
-}
-
-async function readBody(req: IncomingMessage): Promise<string> {
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of req as AsyncIterable<Buffer>) {
-		size += chunk.length;
-		if (size > MAX_REQUEST_BYTES)
-			throw new GatewayRefusal(413, "Request too large for the gateway.");
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks).toString("utf8");
 }
 
 function sendError(res: ServerResponse, status: number, message: string): void {

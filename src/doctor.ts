@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { adapters } from "./adapters/index.js";
+import { errorMessage } from "./core/errors.js";
 import { isolate, readSandboxSettings } from "./core/isolation.js";
 import { detectRuntimes, isolationTools, LANGUAGES } from "./core/sandbox.js";
 import { loadPrices, shippedPrices } from "./gateway/activity.js";
@@ -30,7 +31,7 @@ function checkPrices(dataDir: string): Check {
 		return {
 			status: "warn",
 			label: "Prices",
-			detail: `prices.json cannot be read: ${error instanceof Error ? error.message : error}`,
+			detail: `prices.json cannot be read: ${errorMessage(error)}`,
 		};
 	}
 }
@@ -83,7 +84,7 @@ function checkIsolation(dataDir: string): Check {
 		return {
 			status: "fail",
 			label: "Sandbox",
-			detail: error instanceof Error ? error.message : String(error),
+			detail: errorMessage(error),
 		};
 	}
 	const network = settings.network ? "allowed (sandbox.json)" : "blocked";

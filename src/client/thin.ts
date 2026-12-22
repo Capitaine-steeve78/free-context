@@ -15,33 +15,30 @@ import {
 } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { mapWithConcurrency, withTimeout } from "../core/concurrency.js";
+import { errorMessage } from "../core/errors.js";
 import { insideProject, projectRoot } from "../core/project.js";
 import {
 	buildProtectConfig,
 	loadTeamProtectFile,
 	readRefusal,
+	scriptRefusal,
 } from "../core/protect.js";
-import { execute, type Language } from "../core/sandbox.js";
-import type { Outcome } from "../server.js";
+import {
+	BATCH_CONCURRENCY,
+	type Language,
+	type Outcome,
+	runCommand,
+} from "../core/sandbox.js";
 import { VERSION } from "../version.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** Tools whose commands must run on this machine. */
 const EXECUTION_TOOLS = new Set(["ctx_execute", "ctx_batch_execute"]);
-/** Same values as the server's tools. */
+/** Same value as the server's tools. */
 const DEFAULT_TIMEOUT_SECONDS = 30;
-const BATCH_CONCURRENCY = 4;
 /** Past this, an unreachable server must not delay the agent: go local. */
 const CONNECT_TIMEOUT_MS = 5_000;
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	return Promise.race([
-		promise,
-		new Promise<never>((_, reject) =>
-			setTimeout(() => reject(new Error("timeout")), ms).unref(),
-		),
-	]);
-}
 
 type Command = { language: Language; code: string };
 
@@ -63,9 +60,11 @@ export function serve(remote: RemoteConfig): void {
 export function thinServerFactory(remote: RemoteConfig): () => Server {
 	let backend: Promise<Backend> | undefined;
 	const current = () => {
-		backend ??= withTimeout(connectRemote(remote), CONNECT_TIMEOUT_MS).catch(
-			(error) => connectLocal(error),
-		);
+		backend ??= withTimeout(
+			connectRemote(remote),
+			CONNECT_TIMEOUT_MS,
+			"timeout",
+		).catch((error) => connectLocal(error));
 		return backend;
 	};
 	/** Runs `work` on the server; if the server fails, switches to local mode and runs it there. */
@@ -115,25 +114,13 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 						undefined,
 					),
 				);
-				if (refusal)
-					return {
-						content: [{ type: "text", text: refusal }],
-						isError: true,
-					} as never;
+				if (refusal) return failure(refusal) as never;
 				let content: string;
 				try {
 					// Only files of the project, as the local server does.
 					content = await readFile(insideProject(path), "utf8");
 				} catch (error) {
-					return {
-						content: [
-							{
-								type: "text",
-								text: `Read failed: ${error instanceof Error ? error.message : error}`,
-							},
-						],
-						isError: true,
-					} as never;
+					return failure(`Read failed: ${errorMessage(error)}`) as never;
 				}
 				return withFallback((b) =>
 					b.client.callTool({ name, arguments: { ...rest, content } }),
@@ -155,8 +142,13 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 				b.check(commands, cwd ?? process.cwd()),
 			);
 			const timeout = Number(args.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS);
-			const outcomes = await mapLimited(commands, (command, i) =>
-				runHere(command, refusals[i] ?? null, cwd, timeout),
+			const outcomes = await mapWithConcurrency<Command, Outcome>(
+				commands,
+				BATCH_CONCURRENCY,
+				async (command, i) => {
+					const refused = refusals[i];
+					return refused ? { refused } : runCommand(command, cwd, timeout);
+				},
 			);
 			const precomputed = name === "ctx_execute" ? outcomes[0] : outcomes;
 			return withFallback((b) =>
@@ -167,25 +159,8 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 	};
 }
 
-async function runHere(
-	command: Command,
-	refusal: string | null,
-	cwd: string | undefined,
-	timeoutSeconds: number,
-): Promise<Outcome> {
-	if (refusal) return { refused: refusal };
-	try {
-		return {
-			result: await execute({
-				language: command.language,
-				code: command.code,
-				timeoutMs: timeoutSeconds * 1000,
-				...(cwd === undefined ? {} : { cwd }),
-			}),
-		};
-	} catch (error) {
-		return { error: error instanceof Error ? error.message : String(error) };
-	}
+function failure(text: string) {
+	return { content: [{ type: "text", text }], isError: true };
 }
 
 async function connectRemote(remote: RemoteConfig): Promise<Backend> {
@@ -224,9 +199,9 @@ async function connectRemote(remote: RemoteConfig): Promise<Backend> {
 async function connectLocal(reason: unknown): Promise<Backend> {
 	// stderr: shown in the agent's MCP logs, never mixed with the protocol on stdout.
 	console.error(
-		`free-context: shared server unavailable (${reason instanceof Error ? reason.message : reason}), switching to local mode.`,
+		`free-context: shared server unavailable (${errorMessage(reason)}), switching to local mode.`,
 	);
-	const [{ localDeps }, { createServer, protectRefusal }] = await Promise.all([
+	const [{ localDeps }, { createServer }] = await Promise.all([
 		import("../commands.js"),
 		import("../server.js"),
 	]);
@@ -242,28 +217,7 @@ async function connectLocal(reason: unknown): Promise<Backend> {
 		async check(commands, cwd) {
 			if (!deps.protect) return commands.map(() => null);
 			const protect = deps.protect;
-			return commands.map((c) =>
-				c.language === "shell" || c.language === "powershell"
-					? (protectRefusal(c.code, cwd, protect) ?? null)
-					: null,
-			);
+			return commands.map((c) => scriptRefusal(c, cwd, protect) ?? null);
 		},
 	};
-}
-
-/** Like Promise.all over items.map(work), with at most BATCH_CONCURRENCY at once. Keeps the order. */
-async function mapLimited<T, R>(
-	items: T[],
-	work: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-	const results: R[] = new Array(items.length);
-	let next = 0;
-	const worker = async () => {
-		while (next < items.length) {
-			const i = next++;
-			results[i] = await work(items[i] as T, i);
-		}
-	};
-	await Promise.all(Array.from({ length: BATCH_CONCURRENCY }, worker));
-	return results;
 }

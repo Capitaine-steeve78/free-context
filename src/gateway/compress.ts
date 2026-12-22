@@ -7,11 +7,8 @@
 // conversation's beginning stays identical from one turn to the next and the API's prompt cache
 // keeps working.
 import { createHash } from "node:crypto";
-import { OUTPUT_MEANING_PASSAGES, type Store } from "../core/store.js";
+import type { Store } from "../core/store.js";
 import type { Middleware } from "./pipeline.js";
-
-/** Indexed outputs are kept one day, like ctx_execute's. */
-const INDEX_TTL_MS = 24 * 3_600_000;
 
 /**
  * Shortens `text` when it is larger than `maxBytes`: keeps its first and last parts (errors and
@@ -25,11 +22,7 @@ export function shortenOutput(
 	const size = Buffer.byteLength(text);
 	if (size <= maxBytes) return text;
 	const source = `tool-output-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
-	if (store && !store.hasSource(source))
-		store.index(source, text, {
-			ttlMs: INDEX_TTL_MS,
-			meaningPassages: OUTPUT_MEANING_PASSAGES,
-		});
+	if (store && !store.hasSource(source)) store.indexOutput(source, text);
 	// Characters, not bytes: never cut a character in two. Close enough for the budget.
 	const keep = Math.floor(maxBytes / 2);
 	const where = store

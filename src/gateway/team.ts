@@ -1,10 +1,10 @@
 // Team features of the gateway (idea 9 quater): developer accounts, quotas, rate limiting and
 // log retention. Everything is optional and configured in gateway.json (data folder).
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { openDatabase } from "../core/database.js";
 import type { ActivityLog } from "./activity.js";
 import { GatewayRefusal, type Middleware } from "./pipeline.js";
 
@@ -54,8 +54,7 @@ export class UserStore {
 	readonly #db: DatabaseSync;
 
 	constructor(path: string) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		this.#db.exec(`
 			PRAGMA journal_mode = WAL;
 			CREATE TABLE IF NOT EXISTS gateway_users (
@@ -86,12 +85,10 @@ export class UserStore {
 	}
 
 	remove(name: string): boolean {
-		return (
-			Number(
-				this.#db.prepare("DELETE FROM gateway_users WHERE name = ?").run(name)
-					.changes,
-			) > 0
-		);
+		const { changes } = this.#db
+			.prepare("DELETE FROM gateway_users WHERE name = ?")
+			.run(name);
+		return changes > 0;
 	}
 
 	list(): { name: string; role: Role; createdAt: number }[] {
@@ -122,10 +119,10 @@ function hashToken(token: string): string {
 	return createHash("sha256").update(token).digest("hex");
 }
 
-/** Identifies the developer from their token, and removes the token before the request leaves. */
 /** Account names: also used as folder names. */
 export const ACCOUNT_NAME = /^[A-Za-z0-9]([\w.-]{0,62}[A-Za-z0-9])?$/;
 
+/** Identifies the developer from their token, and removes the token before the request leaves. */
 export function authMiddleware(users: UserStore): Middleware {
 	return (request) => {
 		const { [TOKEN_HEADER]: token, ...headers } = request.headers;
@@ -185,15 +182,14 @@ export function rateLimitMiddleware(
 			bucket.tokens + elapsedMinutes * perMinute,
 		);
 		bucket.updatedAt = now();
+		buckets.set(key, bucket);
 		if (bucket.tokens < 1) {
-			buckets.set(key, bucket);
 			throw new GatewayRefusal(
 				429,
 				`Too many requests: limit is ${perMinute} per minute.`,
 			);
 		}
 		bucket.tokens -= 1;
-		buckets.set(key, bucket);
 		return request;
 	};
 }

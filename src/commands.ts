@@ -1,9 +1,8 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -13,6 +12,7 @@ import { CLIENT_FILE } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
+import { errorMessage } from "./core/errors.js";
 import { Memory } from "./core/memory.js";
 import {
 	buildProtectConfig,
@@ -21,10 +21,10 @@ import {
 } from "./core/protect.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
-import { createDashboard, isLoopback } from "./dashboard/server.js";
+import { createDashboard } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { askToMakeHere, chooseEmbeddings } from "./embeddings/choice.js";
-import { embedderFromEnv, embeddingsFileSchema } from "./embeddings/ollama.js";
+import { embedderFromEnv, readEmbeddingsFile } from "./embeddings/ollama.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { compressionMiddleware } from "./gateway/compress.js";
 import { createGateway } from "./gateway/server.js";
@@ -39,6 +39,7 @@ import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
 import {
+	isLoopback,
 	REMOTE_FILE,
 	remoteAccessEnabled,
 	remoteByDefault,
@@ -120,6 +121,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		values["tls-key"] ?? process.env.FREE_CONTEXT_TLS_KEY,
 	);
 
+	const dashboardToken =
+		values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN;
+
 	switch (command) {
 		case "serve": {
 			if (values.http) {
@@ -164,16 +168,12 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			try {
 				runGateway(values.host, Number(values.port ?? 8787), tls);
 			} catch (error) {
-				console.error(error instanceof Error ? error.message : error);
+				console.error(errorMessage(error));
 				process.exit(2);
 			}
 			break;
 		case "server":
-			runAll(
-				values.host,
-				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
-				tls,
-			);
+			runAll(values.host, dashboardToken, tls);
 			break;
 		case "team":
 			runTeam(positionals[1], positionals[2], values.admin);
@@ -185,7 +185,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			runDashboard(
 				values.host,
 				Number(values.port ?? 8788),
-				values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN,
+				dashboardToken,
 				tls,
 			);
 			break;
@@ -193,8 +193,6 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			console.error(`Unknown command: ${command}\n${USAGE}`);
 			process.exit(2);
 	}
-
-	/** Reads the agent's event from stdin, has the core process it, writes the response to stdout. */
 }
 
 async function runInstall(
@@ -356,9 +354,7 @@ async function runUpdate(
 	try {
 		console.log((await update(dataDir, { checkOnly })).message);
 	} catch (error) {
-		console.error(
-			`Update failed: ${error instanceof Error ? error.message : error}`,
-		);
+		console.error(`Update failed: ${errorMessage(error)}`);
 		process.exitCode = 1;
 	}
 }
@@ -453,7 +449,6 @@ function runRemote(choice: string | undefined): void {
 	);
 }
 
-/** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
 /** Both files or neither: one alone is a mistake worth stopping for. */
 function tlsFiles(
 	cert: string | undefined,
@@ -467,6 +462,7 @@ function tlsFiles(
 	return { cert, key };
 }
 
+/** Shared team server: index, search, web pages and team memory over HTTP, for team tokens only. */
 function runSharedServer(host: string, port: number, tls?: TlsFiles): void {
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
@@ -522,9 +518,7 @@ function runAll(
 	try {
 		runGateway(host, 8787, tls);
 	} catch (error) {
-		console.error(
-			`Gateway not started: ${error instanceof Error ? error.message : error}`,
-		);
+		console.error(`Gateway not started: ${errorMessage(error)}`);
 	}
 	let dashboardToken = token;
 	if (!isLoopback(host) && !dashboardToken) {
@@ -567,10 +561,7 @@ async function prepareEmbeddingModel(dataDir: string): Promise<void> {
 		"",
 	);
 	if (!name || !(name in LOCAL_MODELS)) return;
-	const file = join(dataDir, "embeddings.json");
-	const saved = existsSync(file)
-		? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
-		: undefined;
+	const saved = readEmbeddingsFile(dataDir);
 	const get = (allowMaking: boolean) =>
 		downloadModel(join(dataDir, "models"), name, {
 			allowMaking,

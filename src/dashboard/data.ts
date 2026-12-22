@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { errorMessage } from "../core/errors.js";
 import { loadPrices } from "../gateway/activity.js";
 
 /**
@@ -15,7 +16,7 @@ function query<T>(file: string, sql: string, errors: string[]): T[] {
 		db = new DatabaseSync(file, { readOnly: true });
 		return db.prepare(sql).all() as T[];
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = errorMessage(error);
 		if (!/no such table/i.test(message))
 			errors.push(`${basename(file)}: ${message}`);
 		return [];
@@ -136,9 +137,7 @@ function firstPrice(
 		const [entry] = Object.entries(loadPrices(file));
 		return entry ? { model: entry[0], inputPerMillion: entry[1].input } : null;
 	} catch (error) {
-		errors.push(
-			`prices.json: ${error instanceof Error ? error.message : error}`,
-		);
+		errors.push(`prices.json: ${errorMessage(error)}`);
 		return null;
 	}
 }

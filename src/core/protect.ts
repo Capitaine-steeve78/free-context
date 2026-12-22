@@ -7,9 +7,11 @@
 // with the repository, so whoever wrote it is not trusted further: it never lifts a personal
 // "deny", and its audit mode only covers its own rules.
 import { readFileSync } from "node:fs";
-import { isAbsolute, posix, relative, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { z } from "zod";
+import { errorMessage } from "./errors.js";
 import type { ToolAction } from "./events.js";
+import { isInside } from "./project.js";
 import { testWithTimeout } from "./regex-guard.js";
 
 const ruleSchema = z.object({
@@ -113,7 +115,7 @@ export function loadTeamProtectFile(file: string): ProtectFile | undefined {
 		return loadProtectFile(file);
 	} catch (error) {
 		console.error(
-			`free-context: team Protect rules ignored: ${error instanceof Error ? error.message : error}`,
+			`free-context: team Protect rules ignored: ${errorMessage(error)}`,
 		);
 		return undefined;
 	}
@@ -141,25 +143,60 @@ export function buildProtectConfig(
 	};
 }
 
+/** What the agent or the user is told when this rule applies. */
+export function ruleMessage({ rule, level }: ProtectMatch): string {
+	return `[Free-Context Protect · ${rule.id} (${level})] ${rule.message}`;
+}
+
 /**
- * Why a tool that reads `path` for the agent (ctx_index) must not, or undefined. It cannot ask
- * the user: a rule that asks for a confirmation refuses, and the agent uses its own read tool.
+ * Why a Free-Context tool must not do `action`, or undefined. It cannot ask the user: a rule
+ * that asks for a confirmation refuses too, with `askInstead`, so that the confirmation goes
+ * through the agent's own tool.
  */
+function refusal(
+	action: ToolAction,
+	cwd: string,
+	config: ProtectConfig,
+	askInstead: string,
+): string | undefined {
+	const match = findRule(action, cwd, config);
+	if (!match || match.rule.action === "allow" || match.audit) return undefined;
+	return match.rule.action === "ask"
+		? `${ruleMessage(match)}\n${askInstead}`
+		: ruleMessage(match);
+}
+
+/** Why ctx_index must not read `path` for the agent, or undefined. */
 export function readRefusal(
 	path: string,
 	cwd: string,
 	config: ProtectConfig,
 ): string | undefined {
-	const match = findRule(
+	return refusal(
 		{ kind: "read_file", path, partial: false },
 		cwd,
 		config,
+		"This file needs the user's confirmation: read it with your usual tool.",
 	);
-	if (!match || match.rule.action === "allow" || match.audit) return undefined;
-	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
-	return match.rule.action === "ask"
-		? `${reason}\nThis file needs the user's confirmation: read it with your usual tool.`
-		: reason;
+}
+
+/**
+ * Why ctx_execute must not run this script, or undefined. Only shell scripts are checked:
+ * ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
+ */
+export function scriptRefusal(
+	script: { language: string; code: string },
+	cwd: string,
+	config: ProtectConfig,
+): string | undefined {
+	if (script.language !== "shell" && script.language !== "powershell")
+		return undefined;
+	return refusal(
+		{ kind: "shell", command: script.code },
+		cwd,
+		config,
+		"This action requires confirmation: run it with your usual shell tool.",
+	);
 }
 
 export interface ProtectMatch {
@@ -208,15 +245,10 @@ function matches(
 
 	if (rule.command !== undefined) return false; // criterion reserved for shell
 	const absolute = resolve(cwd, action.path);
-	if (rule.outsideProject && !isOutside(absolute, cwd)) return false;
+	if (rule.outsideProject && isInside(absolute, cwd)) return false;
 	// Globs are written with "/", even on Windows.
 	return (
 		rule.path === undefined ||
 		posix.matchesGlob(absolute.replaceAll("\\", "/"), rule.path)
 	);
-}
-
-function isOutside(path: string, projectDir: string): boolean {
-	const fromProject = relative(projectDir, path);
-	return fromProject.startsWith("..") || isAbsolute(fromProject);
 }

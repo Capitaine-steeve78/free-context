@@ -1,10 +1,10 @@
 // Gateway activity log: one line per request to a model.
 // API keys and conversation content are never written here.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { readAsset } from "../assets.js";
+import { columnsOf, openDatabase } from "../core/database.js";
 import type { Usage } from "../providers/index.js";
 
 export interface ActivityEntry {
@@ -133,15 +133,11 @@ export class ActivityLog {
 	readonly #prices: PriceTable;
 
 	constructor(path: string, prices: PriceTable = {}) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
 		this.#db.exec(SCHEMA);
 		// Databases created before idea 9 quater have no "user" column: add it.
-		const columns = this.#db
-			.prepare("PRAGMA table_info(gateway_requests)")
-			.all() as { name: string }[];
-		if (!columns.some((c) => c.name === "user"))
+		if (!columnsOf(this.#db, "gateway_requests").includes("user"))
 			this.#db.exec("ALTER TABLE gateway_requests ADD COLUMN user TEXT");
 		this.#prices = prices;
 	}

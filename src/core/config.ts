@@ -1,6 +1,7 @@
-import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { z } from "zod";
 
 export interface Config {
 	/** Folder where the SQLite databases are stored. */
@@ -65,4 +66,27 @@ function moveFromAppData(oldDir: string, newDir: string): void {
 	} catch {
 		// Not worth stopping for: the next start tries again.
 	}
+}
+
+/** A settings file of the data folder. Missing or broken: the schema's defaults. */
+export function readSettings<T extends z.ZodType>(
+	dataDir: string,
+	file: string,
+	schema: T,
+): z.output<T> {
+	try {
+		return schema.parse(JSON.parse(readFileSync(join(dataDir, file), "utf8")));
+	} catch {
+		// A broken file is shown in the dashboard.
+		return schema.parse({});
+	}
+}
+
+/** Writes a file a person may read and edit: indented JSON. */
+export function writeJson(
+	file: string,
+	value: unknown,
+	options: { mode?: number } = {},
+): void {
+	writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`, options);
 }

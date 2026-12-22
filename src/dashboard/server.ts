@@ -3,13 +3,15 @@
 // Every change (POST, PUT, DELETE) also needs the page's write key, so another website open
 // in the same browser cannot change anything (CSRF).
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { join } from "node:path";
 import { z } from "zod";
 import { readAsset } from "../assets.js";
 import { CodeGraph } from "../code/graph.js";
+import { writeJson } from "../core/config.js";
+import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
@@ -27,7 +29,13 @@ import {
 	gatewayConfigSchema,
 	UserStore,
 } from "../gateway/team.js";
-import { remoteFileSchema } from "../shared/remote.js";
+import { readLimited } from "../shared/body.js";
+import {
+	hostname,
+	isLoopback,
+	REMOTE_FILE,
+	remoteFileSchema,
+} from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
 	compareVersions,
@@ -56,6 +64,16 @@ export const WRITE_KEY_HEADER = "x-free-context-write-key";
 /** Largest request body accepted (a settings file is a few KB). */
 const MAX_BODY_BYTES = 1_000_000;
 
+const price = z.number().nonnegative();
+/** A model's prices, for every request and again for its long prompts. */
+const priceFields = {
+	input: price,
+	output: price,
+	cacheRead: price.optional(),
+	cacheWrite: price.optional(),
+	cacheWrite1h: price.optional(),
+};
+
 /** Settings files editable from the dashboard, each with the check it must pass before being saved. */
 export const CONFIG_FILES = {
 	protect: {
@@ -74,20 +92,9 @@ export const CONFIG_FILES = {
 		schema: z.record(
 			z.string(),
 			z.object({
-				input: z.number().nonnegative(),
-				output: z.number().nonnegative(),
-				cacheRead: z.number().nonnegative().optional(),
-				cacheWrite: z.number().nonnegative().optional(),
-				cacheWrite1h: z.number().nonnegative().optional(),
+				...priceFields,
 				longPrompt: z
-					.object({
-						over: z.number().int().positive(),
-						input: z.number().nonnegative(),
-						output: z.number().nonnegative(),
-						cacheRead: z.number().nonnegative().optional(),
-						cacheWrite: z.number().nonnegative().optional(),
-						cacheWrite1h: z.number().nonnegative().optional(),
-					})
+					.object({ over: z.number().int().positive(), ...priceFields })
 					.optional(),
 			}),
 		),
@@ -99,7 +106,7 @@ export const CONFIG_FILES = {
 		appliesWhen: "At the next ctx_execute.",
 	},
 	remote: {
-		file: "remote.json",
+		file: REMOTE_FILE,
 		schema: remoteFileSchema,
 		appliesWhen: "At once, on the shared server.",
 	},
@@ -196,7 +203,7 @@ async function checkUpdate(dataDir: string, job: UpdateJob): Promise<void> {
 			compareVersions(job.result.latest, VERSION) > 0 &&
 			job.result.message.includes("is available");
 	} catch (error) {
-		job.error = error instanceof Error ? error.message : String(error);
+		job.error = errorMessage(error);
 	}
 }
 
@@ -213,15 +220,11 @@ function installUpdate(dataDir: string, job: UpdateJob): void {
 			if (result.updated) job.available = false;
 		})
 		.catch((error: unknown) => {
-			job.error = error instanceof Error ? error.message : String(error);
+			job.error = errorMessage(error);
 		})
 		.finally(() => {
 			job.running = false;
 		});
-}
-
-export function isLoopback(host: string): boolean {
-	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
 
 export function createDashboard(
@@ -243,9 +246,7 @@ export function createDashboard(
 			const message =
 				error instanceof z.ZodError
 					? z.prettifyError(error)
-					: error instanceof Error
-						? error.message
-						: String(error);
+					: errorMessage(error);
 			send(res, error instanceof z.ZodError ? 400 : status, {
 				error: message,
 			});
@@ -365,10 +366,7 @@ async function handle(
 			const saved =
 				config === "prices" ? changedPrices(body as PriceTable) : body;
 			// Written to a temporary file then renamed, so a reader never sees half a file.
-			writeFileSync(
-				`${fullPath}.tmp`,
-				`${JSON.stringify(saved, null, "\t")}\n`,
-			);
+			writeJson(`${fullPath}.tmp`, saved);
 			renameSync(`${fullPath}.tmp`, fullPath);
 			return send(res, 200, { saved: fullPath, appliesWhen });
 		}
@@ -401,7 +399,6 @@ async function handle(
 		}
 	}
 
-	// --- Personal memory notes (team notes live in each project's repository) ---
 	// --- Team skills ---
 	if (path === "/api/skills" && method === "GET")
 		return send(res, 200, new Skills(dataDir).list());
@@ -424,10 +421,7 @@ async function handle(
 			try {
 				skills.saveFile(name, file, content);
 			} catch (error) {
-				throw new HttpError(
-					400,
-					error instanceof Error ? error.message : String(error),
-				);
+				throw new HttpError(400, errorMessage(error));
 			}
 			return send(res, 200, { saved: file });
 		}
@@ -448,18 +442,13 @@ async function handle(
 		}
 		if (method === "PUT") {
 			const { content, enabled } = skillBodySchema.parse(await readBody(req));
+			if (content === undefined && skills.read(name) === undefined)
+				throw new HttpError(404, `No skill named "${name}".`);
 			try {
-				if (content === undefined) {
-					if (skills.read(name) === undefined)
-						throw new HttpError(404, `No skill named "${name}".`);
-					skills.setEnabled(name, enabled ?? true);
-				} else skills.save(name, content, enabled ?? true);
+				if (content === undefined) skills.setEnabled(name, enabled ?? true);
+				else skills.save(name, content, enabled ?? true);
 			} catch (error) {
-				if (error instanceof HttpError) throw error;
-				throw new HttpError(
-					400,
-					error instanceof Error ? error.message : String(error),
-				);
+				throw new HttpError(400, errorMessage(error));
 			}
 			return send(res, 200, { saved: name });
 		}
@@ -470,6 +459,7 @@ async function handle(
 		}
 	}
 
+	// --- Personal memory notes (team notes live in each project's repository) ---
 	if (method === "GET" && path === "/api/memory")
 		return send(res, 200, listPersonalNotes(dataDir));
 	if (method === "DELETE" && path.startsWith("/api/memory/")) {
@@ -509,15 +499,13 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 	// JSON only: a form posted by another website cannot send this content type without CORS approval.
 	if (!header(req, "content-type").startsWith("application/json"))
 		throw new HttpError(415, "Send JSON.");
-	const chunks: Buffer[] = [];
-	let size = 0;
-	for await (const chunk of req as AsyncIterable<Buffer>) {
-		size += chunk.length;
-		if (size > MAX_BODY_BYTES) throw new HttpError(413, "Body too large.");
-		chunks.push(chunk);
-	}
+	const text = await readLimited(
+		req,
+		MAX_BODY_BYTES,
+		() => new HttpError(413, "Body too large."),
+	);
 	try {
-		return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		return JSON.parse(text);
 	} catch {
 		throw new HttpError(400, "The body is not valid JSON.");
 	}
@@ -526,15 +514,6 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 function header(req: IncomingMessage, name: string): string {
 	const value = req.headers[name];
 	return (Array.isArray(value) ? value[0] : value) ?? "";
-}
-
-/** The name in a Host header, without the port. */
-export function hostname(host: string | undefined): string {
-	if (!host) return "";
-	// "[::1]:8788" → "::1", "localhost:8788" → "localhost"
-	return host.startsWith("[")
-		? host.slice(1, host.indexOf("]"))
-		: (host.split(":")[0] ?? "");
 }
 
 function bearerOrQuery(req: IncomingMessage): string {

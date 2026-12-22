@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { getAdapter } from "./adapters/index.js";
 import { loadConfig } from "./core/config.js";
+import { errorMessage } from "./core/errors.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
 import { Memory } from "./core/memory.js";
 import {
@@ -103,9 +104,7 @@ export async function runHookCommand(
 		if (output !== undefined) process.stdout.write(output);
 	} catch (error) {
 		// Exit code 1: non-blocking error for the agent. We never block its work because of a bug on our side.
-		console.error(
-			`free-context hook : ${error instanceof Error ? error.message : error}`,
-		);
+		console.error(`free-context hook : ${errorMessage(error)}`);
 		process.exit(1);
 	}
 }

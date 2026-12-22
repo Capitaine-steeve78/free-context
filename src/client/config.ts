@@ -28,9 +28,12 @@ export function readClientConfig(
 	const server = env.FREE_CONTEXT_SERVER ?? config.server;
 	const token = env.FREE_CONTEXT_TOKEN ?? config.token;
 	if (!server || !token) return undefined;
-	// Accept the address with or without the /mcp path.
-	return { server: server.replace(/\/+$/, "").replace(/\/mcp$/, ""), token };
+	return { server: baseAddress(server), token };
 }
+
+/** The server's address, accepted with or without the /mcp path. */
+export const baseAddress = (url: string): string =>
+	url.replace(/\/+$/, "").replace(/\/mcp$/, "");
 
 /** The project's team Protect rules as raw text, for the server to check. */
 export function readTeamProtect(projectDir: string): string | undefined {

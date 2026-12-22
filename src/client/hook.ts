@@ -5,6 +5,7 @@ import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { loadConfig } from "../core/config.js";
+import { errorMessage } from "../core/errors.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** A hook must not slow the agent down for long when the server is unreachable. */
@@ -26,9 +27,7 @@ export async function runHook(
 		if (output !== null) process.stdout.write(output);
 	} catch (error) {
 		// Exit code 1: non-blocking error for the agent, as in the all-local mode.
-		console.error(
-			`free-context hook : ${error instanceof Error ? error.message : error}`,
-		);
+		console.error(`free-context hook : ${errorMessage(error)}`);
 		process.exit(1);
 	}
 }

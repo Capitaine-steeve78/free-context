@@ -1,7 +1,6 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { chunkText } from "./chunking.js";
+import { columnsOf, openDatabase, transaction } from "./database.js";
 
 /**
  * Turns texts into vectors that are close when the meanings are close.
@@ -92,10 +91,8 @@ const VISIBLE = "AND (? IS NULL OR s.owner = '' OR s.owner = ?)";
  * table does not delete the chunks.
  */
 function addOwnerColumn(db: DatabaseSync): void {
-	const columns = db.prepare("PRAGMA table_info(sources)").all() as {
-		name: string;
-	}[];
-	if (columns.length === 0 || columns.some((c) => c.name === "owner")) return;
+	const columns = columnsOf(db, "sources");
+	if (columns.length === 0 || columns.includes("owner")) return;
 	db.exec(`
 		PRAGMA foreign_keys = OFF;
 		BEGIN;
@@ -117,10 +114,8 @@ function addOwnerColumn(db: DatabaseSync): void {
 
 /** Indexes made before meaning_passages: the column is added (NULL, every passage as before). */
 function addMeaningColumn(db: DatabaseSync): void {
-	const columns = db.prepare("PRAGMA table_info(sources)").all() as {
-		name: string;
-	}[];
-	if (columns.length > 0 && !columns.some((c) => c.name === "meaning_passages"))
+	const columns = columnsOf(db, "sources");
+	if (columns.length > 0 && !columns.includes("meaning_passages"))
 		db.exec("ALTER TABLE sources ADD COLUMN meaning_passages INTEGER");
 }
 
@@ -129,7 +124,9 @@ function addMeaningColumn(db: DatabaseSync): void {
  * is about 1,000 passages at about 0.7 s each, some 12 minutes of processor for search by
  * meaning on a text deleted after a day. The rest is found by its words.
  */
-export const OUTPUT_MEANING_PASSAGES = 50;
+const OUTPUT_MEANING_PASSAGES = 50;
+/** An indexed command output is purged after a day. */
+const OUTPUT_TTL_MS = 24 * 3_600_000;
 
 /**
  * The passages still without a vector for the model `?`: all of a source's, or for a command
@@ -155,8 +152,7 @@ export class Store {
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
 	constructor(path: string) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		try {
 			addOwnerColumn(this.#db);
 			addMeaningColumn(this.#db);
@@ -187,7 +183,7 @@ export class Store {
 		const now = Date.now();
 		const expiresAt = options.ttlMs === undefined ? null : now + options.ttlMs;
 
-		this.#transaction(() => {
+		transaction(this.#db, () => {
 			this.#db
 				.prepare("DELETE FROM sources WHERE label = ? AND owner = ?")
 				.run(source, owner);
@@ -219,6 +215,19 @@ export class Store {
 		return { chunks: chunks.length };
 	}
 
+	/** Indexes a command's output: searchable for a day, with few vectors (see OUTPUT_MEANING_PASSAGES). */
+	indexOutput(
+		source: string,
+		output: string,
+		owner?: string,
+	): { chunks: number } {
+		return this.index(source, output, {
+			owner,
+			ttlMs: OUTPUT_TTL_MS,
+			meaningPassages: OUTPUT_MEANING_PASSAGES,
+		});
+	}
+
 	/**
 	 * Searches the whole index and returns the best chunks, from most to least relevant.
 	 * With `semantic` (the query's vector, see embedPending), a third ranking by meaning joins the fusion.
@@ -237,34 +246,22 @@ export class Store {
 		const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
 		if (terms.length === 0 && !semantic) return [];
 
-		// Each term is quoted so that FTS5 syntax (AND, NEAR, *...) is never interpreted.
-		const quote = (t: string) => `"${t}"`;
-		const wordsQuery = terms.map(quote).join(" OR ");
 		const longTerms = terms.filter((t) => t.length >= 3); // trigram cannot do anything under 3 characters
 		const candidates = limit * 4;
 
-		const rankings: number[][] = [];
-		if (terms.length > 0)
-			rankings.push(
-				this.#rankedIds("chunks_words", wordsQuery, candidates, scope),
-			);
+		const byWords = this.#rankedIds("chunks_words", terms, candidates, scope);
 		const byMeaning = semantic
 			? this.#semanticIds(semantic.model, semantic.vector, candidates, scope)
 			: [];
-		if (semantic) rankings.push(byMeaning);
-		if (longTerms.length > 0) {
-			rankings.push(
-				this.#rankedIds(
-					"chunks_trigram",
-					longTerms.map(quote).join(" OR "),
-					candidates,
-					scope,
-				),
-			);
-		}
+		const byTrigrams = this.#rankedIds(
+			"chunks_trigram",
+			longTerms,
+			candidates,
+			scope,
+		);
 
 		const scores = new Map<number, number>();
-		for (const ids of rankings) {
+		for (const ids of [byWords, byMeaning, byTrigrams]) {
 			for (const [rank, id] of ids.entries()) {
 				scores.set(id, (scores.get(id) ?? 0) + 1 / (RRF_K + rank + 1));
 			}
@@ -295,12 +292,10 @@ export class Store {
 
 	/** Removes a source and its chunks. Returns false if there was none. */
 	deleteSource(source: string): boolean {
-		return (
-			Number(
-				this.#db.prepare("DELETE FROM sources WHERE label = ?").run(source)
-					.changes,
-			) > 0
-		);
+		const { changes } = this.#db
+			.prepare("DELETE FROM sources WHERE label = ?")
+			.run(source);
+		return changes > 0;
 	}
 
 	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
@@ -400,12 +395,16 @@ export class Store {
 		this.#db.close();
 	}
 
+	/** Chunk ids ranked by full-text relevance to any of the terms. */
 	#rankedIds(
 		table: "chunks_words" | "chunks_trigram",
-		match: string,
+		terms: string[],
 		limit: number,
 		{ sourcePrefix, viewer }: Scope,
 	): number[] {
+		if (terms.length === 0) return [];
+		// Each term is quoted so that FTS5 syntax (AND, NEAR, *...) is never interpreted.
+		const match = terms.map((t) => `"${t}"`).join(" OR ");
 		const rows = this.#db
 			.prepare(
 				`SELECT ${table}.rowid AS id FROM ${table}
@@ -453,17 +452,6 @@ export class Store {
 			.sort((a, b) => b[1] - a[1])
 			.slice(0, limit)
 			.map(([id]) => id);
-	}
-
-	#transaction(work: () => void): void {
-		this.#db.exec("BEGIN");
-		try {
-			work();
-			this.#db.exec("COMMIT");
-		} catch (error) {
-			this.#db.exec("ROLLBACK");
-			throw error;
-		}
 	}
 }
 

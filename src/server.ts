@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { CodeGraph, IndexReport } from "./code/graph.js";
+import type { CodeGraph } from "./code/graph.js";
+import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
+import { errorMessage } from "./core/errors.js";
 import {
 	MAX_NOTE_CHARS,
 	type Memory,
@@ -13,19 +14,21 @@ import { problemLines } from "./core/output.js";
 import { insideProject, projectRoot } from "./core/project.js";
 import {
 	buildProtectConfig,
-	findRule,
 	type ProtectConfig,
 	readRefusal,
+	scriptRefusal,
 } from "./core/protect.js";
 import {
+	BATCH_CONCURRENCY,
 	type ExecuteResult,
-	execute,
 	LANGUAGES,
 	type Language,
+	type Outcome,
+	runCommand,
 } from "./core/sandbox.js";
 import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
-import { type Embedder, OUTPUT_MEANING_PASSAGES, Store } from "./core/store.js";
+import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import {
 	installedVersion,
@@ -42,15 +45,11 @@ export { VERSION } from "./version.js";
 
 /** Most commands accepted in one ctx_batch_execute call. */
 const MAX_BATCH_COMMANDS = 20;
-/** Commands of a batch running at the same time (keeps the machine responsive). */
-const BATCH_CONCURRENCY = 4;
 
 /** Output smaller than this is returned as-is into the context; beyond that, it is indexed. */
 const INLINE_LIMIT_BYTES = 4000;
 /** Size of the preview returned when the output is indexed. */
 const PREVIEW_CHARS = 1000;
-/** Indexed execution outputs are purged after one day. */
-const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
 /** How long ctx_search waits for the vectors before answering with full-text search alone. */
 const SEARCH_WAIT_MS = 5_000;
 /**
@@ -58,18 +57,7 @@ const SEARCH_WAIT_MS = 5_000;
  * 0.7 s each on a laptop, they would not be ready within SEARCH_WAIT_MS anyway.
  */
 const SEARCH_WAIT_PASSAGES = 5;
-
-/** Rejects if `promise` takes longer than `ms`. */
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	const late = new Promise<never>((_, reject) => {
-		timer = setTimeout(
-			() => reject(new Error("still computing the vectors, try again later")),
-			ms,
-		);
-	});
-	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
+const STILL_COMPUTING = "still computing the vectors, try again later";
 
 export interface Deps {
 	stats: Stats;
@@ -216,9 +204,7 @@ function registerUpdateTool(server: McpServer, deps: Deps): void {
 			try {
 				result = await runUpdate(dataDir, { checkOnly: !install });
 			} catch (error) {
-				return failure(
-					`Update failed: ${error instanceof Error ? error.message : error}`,
-				);
+				return failure(`Update failed: ${errorMessage(error)}`);
 			}
 			const installed = result.updated
 				? (result.latest?.replace(/^v/, "") ?? installedVersion())
@@ -236,10 +222,6 @@ function registerUpdateTool(server: McpServer, deps: Deps): void {
 		},
 	);
 }
-
-/** What running one command gave: its output, a Protect refusal, or a failure to start it. */
-export type Outcome =
-	{ result: ExecuteResult } | { refused: string } | { error: string };
 
 const outcomeSchema = z.union([
 	z.object({
@@ -263,22 +245,10 @@ async function runHere(
 	timeoutSeconds: number,
 	protect: ProtectConfig,
 ): Promise<Outcome> {
-	// ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
-	if (command.language === "shell" || command.language === "powershell") {
-		const refusal = protectRefusal(command.code, cwd ?? process.cwd(), protect);
-		if (refusal) return { refused: refusal };
-	}
-	try {
-		return {
-			result: await execute({
-				...command,
-				timeoutMs: timeoutSeconds * 1000,
-				...(cwd === undefined ? {} : { cwd }),
-			}),
-		};
-	} catch (error) {
-		return { error: error instanceof Error ? error.message : String(error) };
-	}
+	const refusal = scriptRefusal(command, cwd ?? process.cwd(), protect);
+	return refusal
+		? { refused: refusal }
+		: runCommand(command, cwd, timeoutSeconds);
 }
 
 function registerExecutionTools(server: McpServer, deps: Deps): void {
@@ -337,11 +307,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			let answer = output;
 			if (outputBytes > INLINE_LIMIT_BYTES) {
 				const source = `exec-${new Date().toISOString()}`;
-				store.index(source, output, {
-					ttlMs: EXEC_OUTPUT_TTL_MS,
-					owner: deps.user,
-					meaningPassages: OUTPUT_MEANING_PASSAGES,
-				});
+				store.indexOutput(source, output, deps.user);
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
 				if (intent) {
 					const passages = store.search(
@@ -437,11 +403,12 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 						};
 					const { result } = outcome;
 					const output = formatOutput(result);
-					const { chunks } = store.index(`${batch}:${label}`, output, {
-						ttlMs: EXEC_OUTPUT_TTL_MS,
-						owner: deps.user,
-						meaningPassages: OUTPUT_MEANING_PASSAGES,
-					});
+					const rawBytes = Buffer.byteLength(output);
+					const { chunks } = store.indexOutput(
+						`${batch}:${label}`,
+						output,
+						deps.user,
+					);
 					const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
 						0,
 						120,
@@ -450,8 +417,8 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 						? "timed out"
 						: `exit ${result.exitCode}`;
 					return {
-						line: `- ${label}: ${status}, ${Buffer.byteLength(output)} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
-						rawBytes: Buffer.byteLength(output),
+						line: `- ${label}: ${status}, ${rawBytes} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
+						rawBytes,
 					};
 				},
 			);
@@ -555,6 +522,11 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 		.describe(
 			"Folder inside the project. Default: the project (the folder the agent was started in).",
 		);
+	const symbol = z
+		.string()
+		.min(1)
+		.describe("Function, class or method: `name` or `Class.method`.");
+	const depth = z.number().int().min(1).max(10);
 	server.registerTool(
 		"code_context",
 		{
@@ -564,10 +536,7 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 				"is defined, who uses it, what it uses, and what its file imports. Give a name or Class.method. " +
 				"Indexes the project first (only changed files after the first time). TypeScript and JavaScript.",
 			inputSchema: z.object({
-				symbol: z
-					.string()
-					.min(1)
-					.describe("Function, class or method: `name` or `Class.method`."),
+				symbol,
 				cwd,
 			}),
 		},
@@ -584,17 +553,8 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 				"with the files involved. Only certain links are followed; uses that could not be linked are counted. " +
 				"Give a name or Class.method. TypeScript and JavaScript.",
 			inputSchema: z.object({
-				symbol: z
-					.string()
-					.min(1)
-					.describe("Function, class or method: `name` or `Class.method`."),
-				depth: z
-					.number()
-					.int()
-					.min(1)
-					.max(10)
-					.default(3)
-					.describe("How many levels of users to follow."),
+				symbol,
+				depth: depth.default(3).describe("How many levels of users to follow."),
 				cwd,
 			}),
 		},
@@ -633,36 +593,26 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 					.min(1)
 					.default("HEAD")
 					.describe("Revision to compare with, e.g. main. Default: HEAD."),
-				depth: z
-					.number()
-					.int()
-					.min(1)
-					.max(10)
-					.default(2)
-					.describe("How many levels of users to follow."),
+				depth: depth.default(2).describe("How many levels of users to follow."),
 				cwd,
 			}),
 		},
-		async ({ base, depth, cwd }) => {
-			const root = insideProject(cwd ?? ".");
-			const report = await code.index(root);
-			return reply(noteOf(report) + (await code.changes(root, base, depth)));
-		},
+		async ({ base, depth, cwd }) =>
+			reply(await indexed(cwd, (root) => code.changes(root, base, depth))),
 	);
 
 	/** Brings the project's graph up to date, then answers; says when files were (re)read. */
 	async function indexed(
 		folder: string | undefined,
-		answer: (root: string) => string,
+		answer: (root: string) => string | Promise<string>,
 	): Promise<string> {
 		const root = insideProject(folder ?? ".");
-		return noteOf(await code.index(root)) + answer(root);
-	}
-
-	function noteOf(report: IndexReport): string {
-		return report.changed > 0 || report.removed > 0
-			? `(indexed ${report.changed} changed file${report.changed === 1 ? "" : "s"} of ${report.files} in ${report.ms} ms)\n\n`
-			: "";
+		const { changed, removed, files, ms } = await code.index(root);
+		const note =
+			changed > 0 || removed > 0
+				? `(indexed ${changed} changed file${changed === 1 ? "" : "s"} of ${files} in ${ms} ms)\n\n`
+				: "";
+		return note + (await answer(root));
 	}
 }
 
@@ -719,9 +669,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				text =
 					content ?? (await readFile(insideProject(path as string), "utf8"));
 			} catch (error) {
-				return failure(
-					`Read failed: ${error instanceof Error ? error.message : error}`,
-				);
+				return failure(`Read failed: ${errorMessage(error)}`);
 			}
 			const { chunks } = store.index(source, text, {
 				...(ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 }),
@@ -765,9 +713,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			try {
 				page = await (deps.fetchPage ?? fetchPage)(url);
 			} catch (error) {
-				return failure(
-					`Could not fetch ${url}: ${error instanceof Error ? error.message : error}`,
-				);
+				return failure(`Could not fetch ${url}: ${errorMessage(error)}`);
 			}
 			const { title, text, chunks } = indexPage(store, url, page, ttl_hours);
 			const headings = [...text.matchAll(/^#{1,3} (.+)$/gm)]
@@ -912,17 +858,22 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				try {
 					const waiting = store.pendingVectors(deps.embedder.model);
 					if (waiting <= SEARCH_WAIT_PASSAGES)
-						await withTimeout(store.embedded(), SEARCH_WAIT_MS).catch(() => {});
+						await withTimeout(
+							store.embedded(),
+							SEARCH_WAIT_MS,
+							STILL_COMPUTING,
+						).catch(() => {});
 					else
 						note = `\n\n(${waiting} recent passages are still being read for their meaning: until then they are found by their words.)`;
 					const [vector] = await withTimeout(
 						deps.embedder.embed([query], "query"),
 						SEARCH_WAIT_MS,
+						STILL_COMPUTING,
 					);
 					if (vector) semantic = { model: deps.embedder.model, vector };
 				} catch (error) {
 					// The embedding server being down must not break search: fall back to full-text.
-					note = `\n\n(Semantic search unavailable, full-text only: ${error instanceof Error ? error.message : error})`;
+					note = `\n\n(Semantic search unavailable, full-text only: ${errorMessage(error)})`;
 				}
 			}
 			const results = store.search(query, limit, semantic, source, deps.user);
@@ -963,22 +914,6 @@ function formatOutput(result: ExecuteResult): string {
 	return text;
 }
 
-/** Refusal message if a Protect rule applies to the script, otherwise undefined. */
-export function protectRefusal(
-	code: string,
-	cwd: string,
-	config: ProtectConfig,
-): string | undefined {
-	const match = findRule({ kind: "shell", command: code }, cwd, config);
-	if (!match || match.rule.action === "allow" || match.audit) return undefined;
-	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
-	// ctx_execute cannot ask the user a question: an "ask" rule becomes a refusal
-	// with instructions, so that the confirmation goes through the agent's shell tool.
-	return match.rule.action === "ask"
-		? `${reason}\nThis action requires confirmation: run it with your usual shell tool.`
-		: reason;
-}
-
 function registerMemoryTools(
 	server: McpServer,
 	memory: Memory,
@@ -1008,7 +943,7 @@ function registerMemoryTools(
 				const note = memory.save(text, scope);
 				return reply(`Saved (${note.scope}, id ${note.id}).`);
 			} catch (error) {
-				return failure(error instanceof Error ? error.message : String(error));
+				return failure(errorMessage(error));
 			}
 		},
 	);
@@ -1058,24 +993,4 @@ function registerMemoryTools(
 				? reply(`Note ${id} deleted.`)
 				: failure(`No ${scope} note with id ${id}.`),
 	);
-}
-
-/** Like Promise.all over items.map(work), but with at most `limit` tasks running at once. Keeps the order. */
-async function mapWithConcurrency<T, R>(
-	items: readonly T[],
-	limit: number,
-	work: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-	const results: R[] = new Array(items.length);
-	let next = 0;
-	const worker = async () => {
-		while (next < items.length) {
-			const index = next++;
-			results[index] = await work(items[index] as T, index);
-		}
-	};
-	await Promise.all(
-		Array.from({ length: Math.min(limit, items.length) }, worker),
-	);
-	return results;
 }

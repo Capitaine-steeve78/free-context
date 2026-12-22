@@ -15,6 +15,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { isStandalone } from "./assets.js";
+import { readSettings, writeJson } from "./core/config.js";
 import { VERSION } from "./version.js";
 
 const REPO = "Capitaine-steeve78/free-context";
@@ -37,13 +38,7 @@ export const UPDATE_FILE = "update.json";
 const LAST_CHECK_FILE = "update-last-check.txt";
 
 export function readUpdateSettings(dataDir: string): UpdateSettings {
-	try {
-		return updateFileSchema.parse(
-			JSON.parse(readFileSync(join(dataDir, UPDATE_FILE), "utf8")),
-		);
-	} catch {
-		return updateFileSchema.parse({});
-	}
+	return readSettings(dataDir, UPDATE_FILE, updateFileSchema);
 }
 
 export function saveUpdateSettings(
@@ -54,10 +49,7 @@ export function saveUpdateSettings(
 		...readUpdateSettings(dataDir),
 		...change,
 	});
-	writeFileSync(
-		join(dataDir, UPDATE_FILE),
-		`${JSON.stringify(settings, null, "\t")}\n`,
-	);
+	writeJson(join(dataDir, UPDATE_FILE), settings);
 	return settings;
 }
 
@@ -191,51 +183,45 @@ export async function update(
 	} = {},
 ): Promise<UpdateResult> {
 	const fetchFn = options.fetchFn ?? fetch;
+	const unchanged = (message: string, latest?: string) => ({
+		updated: false,
+		latest,
+		message,
+	});
 	const { channel } = readUpdateSettings(dataDir);
 	if (channel === "main")
-		return {
-			updated: false,
-			message:
-				"Installed from the main branch: run the install script again to update.",
-		};
+		return unchanged(
+			"Installed from the main branch: run the install script again to update.",
+		);
 	const executable = options.executable ?? process.execPath;
 	if (!options.executable && !isStandalone())
-		return {
-			updated: false,
-			message:
-				"Installed with npm: run the install script again, or npm install -g, to update.",
-		};
+		return unchanged(
+			"Installed with npm: run the install script again, or npm install -g, to update.",
+		);
 	const name = assetName();
-	if (!name)
-		return {
-			updated: false,
-			message: "No binary is published for this system.",
-		};
+	if (!name) return unchanged("No binary is published for this system.");
 
 	const release = await findRelease(channel, fetchFn);
 	if (!release || compareVersions(release.tag_name, VERSION) <= 0)
-		return {
-			updated: false,
-			latest: release?.tag_name,
-			message: `Free-Context ${VERSION} is up to date (${channel} channel).`,
-		};
+		return unchanged(
+			`Free-Context ${VERSION} is up to date (${channel} channel).`,
+			release?.tag_name,
+		);
 	if (options.checkOnly)
-		return {
-			updated: false,
-			latest: release.tag_name,
-			message: `Free-Context ${release.tag_name} is available (you have ${VERSION}): run free-context update.`,
-		};
+		return unchanged(
+			`Free-Context ${release.tag_name} is available (you have ${VERSION}): run free-context update.`,
+			release.tag_name,
+		);
 
 	const asset = release.assets.find((a) => a.name === name);
 	// GitHub's own digest of the binary; the .sha256 file next to it for releases without one.
 	const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest ?? "")?.[1];
 	const sum = release.assets.find((a) => a.name === `${name}.sha256`);
 	if (!asset || (!digest && !sum))
-		return {
-			updated: false,
-			latest: release.tag_name,
-			message: `${release.tag_name} has no ${asset ? "checksum" : "binary"} for this system yet: try again later.`,
-		};
+		return unchanged(
+			`${release.tag_name} has no ${asset ? "checksum" : "binary"} for this system yet: try again later.`,
+			release.tag_name,
+		);
 	const download = async (
 		url: string,
 		onProgress?: (received: number, total: number) => void,

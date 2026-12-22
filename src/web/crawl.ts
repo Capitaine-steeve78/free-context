@@ -2,8 +2,8 @@
 // Pages come from the site's sitemap.xml when it lists some, else from the links of each page,
 // breadth first. Every request goes through fetchPage, so the SSRF protection, robots.txt and
 // size limits of a single fetch apply to each page.
-import type { FetchedPage } from "./fetch.js";
-import { robotsCrawlDelay } from "./fetch.js";
+import { errorMessage } from "../core/errors.js";
+import { type FetchedPage, robotsCrawlDelay } from "./fetch.js";
 import { walkHtml } from "./html.js";
 
 export interface CrawlOptions {
@@ -108,7 +108,7 @@ export async function crawlSite(
 		} catch (error) {
 			report.failed.push({
 				url,
-				reason: error instanceof Error ? error.message : String(error),
+				reason: errorMessage(error),
 			});
 			continue;
 		}
