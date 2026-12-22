@@ -87,8 +87,16 @@ removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can rep
 `FREE_CONTEXT_TOKEN` set, `install --connect` needs no `--token`.
 
 **If the server does not answer** (at start within 5 seconds, or during a session), the client
-switches to the all-local mode for the rest of the session: same tools, with this machine's
-data. A command is never run twice when that happens. Restart the agent to use the server again.
+switches to the all-local mode: same tools, with this machine's data. A command is never run twice
+when that happens. Every minute it tries the server again, and goes back to it once it has
+answered twice in a row, so a server that comes and goes does not toss the session.
+
+It then sends the server, in the background, what was indexed on this machine while it was away,
+so the team finds it there: only that, never what the machine indexed before it joined the team.
+What a Protect rule (the project's, yours or the default ones) refuses, or what looks like a
+secret, stays on this machine. The agent is told what was sent, and tells you. If the server goes
+away again meanwhile, the rest is sent the next time, without duplicates. To keep it all on this
+machine, add `"sendOffline": false` to `client.json`.
 
 The project's team rules (`.free-context/protect.json`) still apply: the client sends them with
 each check. The server's own `protect.json` (editable in the dashboard) is the personal level.

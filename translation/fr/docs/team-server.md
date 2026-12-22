@@ -92,9 +92,18 @@ peuvent remplacer ce fichier. Avec `FREE_CONTEXT_TOKEN`, `install --connect` n'a
 `--token`.
 
 **Si le serveur ne répond pas** (au démarrage sous 5 secondes, ou pendant une session), le client
-bascule sur le mode tout-local pour le reste de la session : mêmes outils, avec les données de
-cette machine. Une commande n'est jamais lancée deux fois dans ce cas. Redémarre l'agent pour
-réutiliser le serveur.
+bascule sur le mode tout-local : mêmes outils, avec les données de cette machine. Une commande
+n'est jamais lancée deux fois dans ce cas. Chaque minute, il réessaie le serveur, et y revient
+quand celui-ci a répondu deux fois de suite : un serveur qui va et vient ne fait pas basculer la
+session sans cesse.
+
+Il envoie alors au serveur, en arrière-plan, ce qui a été indexé sur cette machine pendant son
+absence, pour que l'équipe le retrouve : seulement cela, jamais ce que la machine avait indexé
+avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, les tiennes ou
+celles par défaut), ou ce qui ressemble à un secret, reste sur cette machine. L'agent est prévenu
+de ce qui a été envoyé, et te le dit. Si le serveur repart entre-temps, le reste part la fois
+suivante, sans doublon. Pour tout garder sur cette machine, ajoute `"sendOffline": false` à
+`client.json`.
 
 Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
 les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert

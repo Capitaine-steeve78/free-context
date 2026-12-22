@@ -54,6 +54,9 @@ export async function hookOutput(
 	} catch {
 		// Server down: same decision as the all-local mode, from this machine's data.
 		const { processHook } = await import("../hook-runner.js");
+		// What a hook indexes now (a long output) is sent to the server once it is back.
+		if (remote.sendOffline !== false)
+			(await import("./offline.js")).markOffline(loadConfig().dataDir);
 		return (
 			processHook(agent, input, {
 				dataDir: loadConfig().dataDir,

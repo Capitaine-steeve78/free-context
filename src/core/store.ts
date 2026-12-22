@@ -291,6 +291,39 @@ export class Store {
 		return changes > 0;
 	}
 
+	/**
+	 * The texts indexed since `since` (ms) for everyone on this machine, oldest first, rebuilt
+	 * from their passages (a light client sends them to its server when it is back).
+	 */
+	indexedSince(since: number): {
+		source: string;
+		content: string;
+		indexedAt: number;
+		expiresAt: number | null;
+	}[] {
+		const sources = this.#db
+			.prepare(
+				"SELECT id, label, indexed_at, expires_at FROM sources WHERE indexed_at >= ? AND owner = '' ORDER BY indexed_at, id",
+			)
+			.all(since) as {
+			id: number;
+			label: string;
+			indexed_at: number;
+			expires_at: number | null;
+		}[];
+		const passages = this.#db.prepare(
+			"SELECT body FROM chunks WHERE source_id = ? ORDER BY id",
+		);
+		return sources.map((s) => ({
+			source: s.label,
+			content: (passages.all(s.id) as { body: string }[])
+				.map((p) => p.body)
+				.join("\n\n"),
+			indexedAt: s.indexed_at,
+			expiresAt: s.expires_at,
+		}));
+	}
+
 	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
 	hasSource(source: string, owner = ""): boolean {
 		this.purgeExpired();

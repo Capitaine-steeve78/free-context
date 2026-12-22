@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -245,4 +245,101 @@ describe("thin client when the server is down", () => {
 			vi.unstubAllEnvs();
 		}
 	});
+});
+
+describe("what was indexed while the server was away", () => {
+	it("is sent once, oldest first, never what was there before, nor what rules or secrets keep", async () => {
+		const { markOffline, sendOffline } = await import(
+			"../src/client/offline.js"
+		);
+		const dataDir = mkdtempSync(join(tmpdir(), "fc-offline-"));
+		const local = new Store(join(dataDir, "index.sqlite"));
+		local.index("before-the-outage", "# Old\nfrom the all-local days");
+		await new Promise((done) => setTimeout(done, 5));
+		markOffline(dataDir);
+		markOffline(dataDir); // a second outage before sending keeps the first start
+		local.index("notes", "# Build\nthe build needs node 24");
+		local.index(".env", "# Env\nnothing");
+		local.index("keys", "# Key\nAKIAABCDEFGHIJKLMNOP is the key");
+		local.indexOutput("shell-1", "$ npm test\nall green");
+		local.close();
+
+		const sent: { source: string; ttlHours?: number }[] = [];
+		// The server goes away again after the first text: the rest waits, nothing is lost.
+		await expect(
+			sendOffline(
+				dataDir,
+				async (text) => {
+					if (sent.length === 1) throw new Error("gone again");
+					sent.push(text);
+				},
+				(source) => (source === ".env" ? "refused" : undefined),
+			),
+		).rejects.toThrow("gone again");
+		const report = await sendOffline(
+			dataDir,
+			async (text) => {
+				sent.push(text);
+			},
+			(source) => (source === ".env" ? "refused" : undefined),
+		);
+		expect(sent.map((t) => t.source)).toEqual(["notes", "shell-1"]);
+		expect(sent[1]?.ttlHours).toBeGreaterThan(23);
+		// .env was kept by the first try; this one went on from where it stopped.
+		expect(report?.kept).toEqual(["keys"]);
+		// All sent: nothing left for next time.
+		expect(
+			await sendOffline(
+				dataDir,
+				async () => {},
+				() => undefined,
+			),
+		).toBeUndefined();
+	});
+
+	it("goes back to the server once it answers steadily, and sends it", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "fc-offline-back-"));
+		const before = process.env.FREE_CONTEXT_DATA_DIR;
+		process.env.FREE_CONTEXT_DATA_DIR = dataDir;
+		// A port where the server will come back.
+		const probe = createNetServer().listen(0, "127.0.0.1");
+		await new Promise((done) => probe.once("listening", done));
+		const port = (probe.address() as AddressInfo).port;
+		await new Promise((done) => probe.close(done));
+		const away = { server: `http://127.0.0.1:${port}`, token };
+		try {
+			const client = await connect(thinServerFactory(away, 100)() as never);
+			await call(client, "ctx_index", {
+				source: "offline-notes",
+				content: "# Notes\nthe walrus migration",
+			});
+
+			const serverStore = new Store(":memory:");
+			const back = createSharedServer(
+				{ stats: new Stats(), store: serverStore, dataDir: serverDir },
+				users,
+				false,
+			);
+			await new Promise<void>((done) => back.listen(port, "127.0.0.1", done));
+			try {
+				let answer = "";
+				for (let i = 0; i < 50 && !answer.includes("server is back"); i++) {
+					await new Promise((done) => setTimeout(done, 200));
+					const { content } = (await client.callTool({
+						name: "ctx_stats",
+						arguments: {},
+					})) as { content: { text: string }[] };
+					answer = content.map((c) => c.text).join("\n");
+				}
+				expect(answer).toContain("1 text(s)");
+				expect(
+					serverStore.search("walrus", 1, undefined, "", "alice")[0]?.source,
+				).toBe("offline-notes");
+			} finally {
+				back.close();
+			}
+		} finally {
+			process.env.FREE_CONTEXT_DATA_DIR = before;
+		}
+	}, 30_000);
 });
