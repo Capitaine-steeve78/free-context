@@ -5,22 +5,27 @@
 // hook needs. Everything else loads the full command set on demand.
 import { readClientConfig } from "./client/config.js";
 
-const argv = process.argv.slice(2);
-const command = argv[0] ?? "serve";
-const thin =
-	(command === "serve" && !argv.includes("--http")) || command === "hook";
-const remote = thin ? readClientConfig() : undefined;
+async function run(argv: string[]): Promise<void> {
+	const command = argv[0] ?? "serve";
+	const thin =
+		(command === "serve" && !argv.includes("--http")) || command === "hook";
+	const remote = thin ? readClientConfig() : undefined;
 
-if (remote && command === "hook")
-	await (await import("./client/hook.js")).runHook(argv, remote);
-else if (remote) await (await import("./client/thin.js")).serve(remote);
-else if (command === "embed-worker")
-	await (await import("./embeddings/worker.js")).runEmbedWorker(
-		argv[1] as string,
-		argv[2],
-	);
-else if (command === "hook")
-	await (await import("./hook-runner.js")).runHookCommand(
-		argv.includes("--agent") ? argv[argv.indexOf("--agent") + 1] : undefined,
-	);
-else await (await import("./commands.js")).main(argv);
+	if (remote && command === "hook")
+		await (await import("./client/hook.js")).runHook(argv, remote);
+	else if (remote) await (await import("./client/thin.js")).serve(remote);
+	else if (command === "embed-worker")
+		await (await import("./embeddings/worker.js")).runEmbedWorker(
+			argv[1] as string,
+			argv[2],
+		);
+	else if (command === "hook")
+		await (await import("./hook-runner.js")).runHookCommand(
+			argv.includes("--agent") ? argv[argv.indexOf("--agent") + 1] : undefined,
+		);
+	else await (await import("./commands.js")).main(argv);
+}
+
+// No top-level await: the binary is bundled as CommonJS, which starts faster (build-binary.mjs).
+// An error still ends the program with its message and exit code 1.
+void run(process.argv.slice(2));

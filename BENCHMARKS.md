@@ -124,6 +124,8 @@ Same laptop. One change per line, each measured alone before and after.
 | Default embedding model: memory of its process | 839 MB | 516 MB | Same |
 | Default embedding model: loading | 3.0 s | 1.8 s | Same |
 | One vector, passage of about 300 words | 749 ms | 716 ms | Same; the encoder itself did not change |
+| One hook call, binary (median of 9) | 412 ms | 184 ms | The binary is bundled as CommonJS: a hook loads only its own code and the Node modules it uses |
+| MCP server start, binary (median of 9) | 389 ms | 426 ms | Same change; paid once per session, against every hook call |
 
 Vectors of French, English, code, Spanish and German text are identical to those of the full model
 (cosine similarity 1.0000); Russian, Chinese and Arabic text drop to about 0.83, hence the
