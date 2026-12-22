@@ -2,7 +2,8 @@
 //   /mcp            the MCP tools over HTTP (index, search, web pages, memory, and for thin
 //                   clients the processing of command outputs they ran on their own machine);
 //   /hook           the agent hooks forwarded by thin clients;
-//   /protect-check  the Protect verdict a thin client needs before running a command.
+//   /protect-check  the Protect verdict a thin client needs before running a command;
+//   /api/…          what a light client's dashboard shows, as the token's account may see it.
 // Every request needs a team token (`free-context team add`), even on 127.0.0.1.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Server as HttpsServer } from "node:https";
@@ -22,6 +23,7 @@ import {
 	scriptRefusal,
 } from "../core/protect.js";
 import { LANGUAGES } from "../core/sandbox.js";
+import { serveTeamApi } from "../dashboard/server.js";
 import type { UserStore } from "../gateway/team.js";
 import { processHook } from "../hook-runner.js";
 import { createServer as createMcpServer, type Deps } from "../server.js";
@@ -84,6 +86,8 @@ export function createSharedServer(
 				// Pages that need JavaScript are rendered here, if web.json asks for it.
 				fetchPage: teamFetcher(dataDir),
 				...base,
+				// Each member's savings are counted, and shown, as theirs.
+				stats: base.stats.forUser(ctx.authInfo?.clientId ?? ""),
 				memory: memoryOf(ctx.authInfo?.clientId ?? ""),
 				shared: true,
 				user: ctx.authInfo?.clientId ?? "",
@@ -111,6 +115,8 @@ export function createSharedServer(
 						"Missing or unknown team token (free-context team add <name>).",
 				});
 
+			if (pathname.startsWith("/api/"))
+				return serveTeamApi(req, res, dataDir, user);
 			if (pathname === MCP_PATH) {
 				// The light client is the team's own tool: always served. Other MCP clients
 				// (Claude.ai connectors…) need remote access to be on.

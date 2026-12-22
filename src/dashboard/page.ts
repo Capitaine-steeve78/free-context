@@ -24,6 +24,11 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	body { background: var(--bg); color: var(--text); margin: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 100vh; }
 	aside { border-right: 1px solid var(--line); padding: 2rem 1.4rem; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; }
 	/* The update, at the bottom of the band on every tab. */
+	/* What a member of a team server does not get (the server refuses it anyway). */
+	body[data-role="member"] .admin-only, body:not([data-place="client"]):not([data-place="server"]) .team-only,
+	body[data-place="client"] .local-only, body[data-place="server"] .local-only { display: none !important; }
+	#sign-out { margin: .3rem 0 .8rem; }
+	#skill-view pre { white-space: pre-wrap; border: 1px solid var(--line); padding: 1rem; }
 	#update-box { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
 	#update-box .progress { height: .4rem; background: var(--line); margin: .5rem 0 .2rem; }
 	#update-box .progress div { height: 100%; background: var(--accent); }
@@ -174,7 +179,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <aside>
 <h1>Free-Context Insight</h1>
 <p class="subtitle">v${VERSION}</p>
-<p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
+<p class="subtitle"><span id="where" data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
+<button type="button" id="sign-out" hidden data-i18n>Sign out</button>
 <button type="button" id="menu" aria-expanded="false" aria-controls="tabs"></button>
 <nav id="tabs">
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
@@ -190,13 +196,22 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <main>
 <div class="status" id="status" role="status"></div>
 
+<section id="sign-in" hidden>
+	<h2 data-i18n>Sign in</h2>
+	<p class="hint" data-i18n>Use your own team token (fc_…), the one your admin gave you. It is kept in a cookie for 12 hours, never in the address.</p>
+	<form id="sign-in-form">
+		<label><span data-i18n>Token</span> <input name="token" type="password" required autocomplete="current-password"></label>
+		<button data-i18n>Sign in</button>
+	</form>
+</section>
+
 <section id="tab-activity">
 	<div class="cards" id="cards"></div>
 	<h2 data-i18n>Context saved per day</h2><div id="days"></div>
 	<h2 data-i18n>By tool</h2><div id="tools"></div>
 	<h2 data-i18n>Gateway: requests per day and model</h2><div id="gateway"></div>
 	<h2 data-i18n>Indexed sources</h2><div id="sources"></div>
-	<h2 data-i18n>Recent sessions</h2><div id="sessions"></div>
+	<h2 class="admin-only" data-i18n>Recent sessions</h2><div class="admin-only" id="sessions"></div>
 </section>
 
 <section id="tab-charts" hidden>
@@ -220,7 +235,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 <section id="tab-memory" hidden>
 	<h2 data-i18n>Personal notes</h2>
-	<p class="hint" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
+	<p class="hint local-only" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
+	<p class="hint team-only" data-i18n>Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.</p>
 	<div id="notes"></div>
 </section>
 
@@ -241,13 +257,14 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Team skills</h2>
 	<p class="hint" data-i18n>Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
 	<div id="skills"></div>
-	<h2 id="skill-title" data-i18n>New skill</h2>
-	<form id="skill-form">
+	<div id="skill-view" hidden><h2 id="skill-view-title"></h2><pre></pre></div>
+	<h2 id="skill-title" class="admin-only" data-i18n>New skill</h2>
+	<form id="skill-form" class="admin-only">
 		<label><span data-i18n>Name</span> <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
 		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
 		<button data-i18n>Save</button>
 	</form>
-	<div id="skill-files" hidden>
+	<div id="skill-files" class="admin-only" hidden>
 		<h2 data-i18n>Files of this skill</h2>
 		<p class="hint" data-i18n>Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.</p>
 		<div id="skill-file-list"></div>
@@ -299,6 +316,12 @@ const SERVER_TEXTS = {
 	noBinary: "No binary is published for this system.",
 	notYet: "{latest} has no binary for this system yet: try again later.",
 	noChecksum: "{latest} has no checksum for this system yet: try again later.",
+	signIn: "Sign in with your token.",
+	unknownToken: "Unknown token.",
+	tooMany: "Too many wrong tokens: try again in 15 minutes.",
+	adminOnly: "Only an admin of the team server can see or change this.",
+	noAnswer: "The team server {server} does not answer: {error}",
+	olderServer: "The team server {server} is older than this machine: update it to see its data here.",
 };
 function serverText(message) {
 	for (const english of Object.values(SERVER_TEXTS)) {
@@ -329,17 +352,47 @@ function card(value, label) {
 
 const writeKey = document.querySelector('meta[name="write-key"]').content;
 
-/** Calls the dashboard API, keeping the ?token= of the page. Throws with the server's message. */
+/** Calls the dashboard API. Throws with the server's message; not signed in, shows the sign-in form. */
 async function api(path, method = "GET", body) {
-	const url = new URL(path, location.href);
-	const token = new URLSearchParams(location.search).get("token");
-	if (token) url.searchParams.set("token", token);
 	const headers = method === "GET" ? {} : { "x-free-context-write-key": writeKey };
 	if (body !== undefined) headers["content-type"] = "application/json";
-	const response = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+	const response = await fetch(new URL(path, location.href), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	const data = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(data.error ?? t("Error {status}", { status: response.status }));
+	if (response.status === 401 && path !== "api/sign-in") showSignIn();
+	if (!response.ok) throw new Error(serverText(data.error ?? t("Error {status}", { status: response.status })));
 	return data;
+}
+
+// --- Who is looking: the person at this machine, or a team account and its role ---
+let who = { place: "local" };
+/** Not an admin of a team server: own data only, nothing to change but one's own notes. */
+const isMember = () => who.role === "member";
+
+function showSignIn() {
+	document.getElementById("sign-in").hidden = false;
+	for (const section of document.querySelectorAll("main > section:not(#sign-in)")) section.hidden = true;
+	document.getElementById("tabs").hidden = true;
+}
+
+/** What the page shows depends on who is looking, but the server checks every request anyway. */
+async function start() {
+	try { who = await api("api/whoami"); } catch (error) { status(error.message, false); return; }
+	document.body.dataset.role = who.role ?? "owner";
+	document.body.dataset.place = who.place;
+	const role = who.role === "admin" ? t("admin") : t("member");
+	const where = document.getElementById("where");
+	if (who.place === "client")
+		where.textContent = t("Team server {server}, signed in as {name} ({role}).", { server: who.server, name: who.name, role });
+	else if (who.place === "server")
+		where.textContent = t("Team server, signed in as {name} ({role}).", { name: who.name, role });
+	if (who.place !== "local") where.removeAttribute("data-i18n");
+	document.getElementById("sign-out").hidden = !who.signedIn;
+	// A member: no team accounts, no settings but the language; the code index is the server's.
+	document.querySelector('nav button[data-tab="team"]').hidden = isMember();
+	document.querySelector('nav button[data-tab="code"]').hidden = isMember() && who.place === "server";
+	loadTab("activity");
+	// The update box: this machine's binary, or on the server the server's, for its admins.
+	if (!(isMember() && who.place === "server")) api("api/update").then(showUpdate, () => {});
 }
 
 function status(message, ok) {
@@ -400,7 +453,7 @@ async function loadActivity() {
 		{ title: t("Chunks"), num: true, value: (r) => r.chunks },
 		{ title: t("Indexed"), value: (r) => date(r.indexedAt) },
 		{ title: t("Expires"), value: (r) => r.expiresAt ? date(r.expiresAt) : t("never") },
-		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-source="' + escape(r.label) + '"') },
+		{ title: "", html: (r) => isMember() ? "" : button(t("Delete"), 'class="danger" data-delete-source="' + escape(r.label) + '"') },
 	]);
 	table("sessions", data.recentSessions, [
 		{ title: t("Session"), value: (r) => r.sessionId },
@@ -478,6 +531,7 @@ const LABELS = {
 	"gateway.compressToolResultsOver": "Shorten tool results over",
 	"gateway.retentionDays": "Keep the activity for (days)",
 	"remote.enabled": "Allow remote access",
+	"remote.dashboard": "Dashboard on the server",
 	"web.render": "Read pages",
 };
 
@@ -507,6 +561,7 @@ const HELP = {
 	"gateway.requestsPerMinute": "Per developer. Empty: no limit.",
 	"gateway.compressToolResultsOver": "In bytes: longer tool results are shortened before the model reads them. Empty: never.",
 	"remote.enabled": "Needs HTTPS and a team token: see docs/claude-ai-connector.md.",
+	"remote.dashboard": "The team server's own dashboard (port 8788), where everyone signs in with their own team token. Off by default; applies at the next start.",
 	"web.render": "plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).",
 };
 
@@ -810,7 +865,11 @@ function languagePanel() {
 
 async function loadSettings() {
 	const target = document.getElementById("configs");
-	const info = await api("api/version");
+	// A member changes nothing on the server: the language of this page only.
+	if (isMember()) { target.replaceChildren(languagePanel()); return; }
+	// On a light client, the settings are the team server's, its version too.
+	const server = who.place === "client";
+	const info = await api(server ? "api/server/version" : "api/version");
 	const shown = SETTING_GROUPS[settingGroup];
 	const tabs = el("div", { class: "subtabs", role: "tablist" }, ...Object.keys(SETTING_GROUPS).map((group) => {
 		const tab = el("button", { type: "button", role: "tab", "aria-selected": String(group === settingGroup) }, t(group));
@@ -825,8 +884,8 @@ async function loadSettings() {
 		const section = panel(t(title), t(about));
 		if (name === "update")
 			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " ",
-				el("button", { type: "button", "data-update": "check" }, t("Check for updates")), " ",
-				el("button", { type: "button", "data-update": "install" }, t("Update now"))));
+				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "check" }, t("Check for updates")), " ",
+				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "install" }, t("Update now"))));
 		let value;
 		try { value = data.content === null ? undefined : JSON.parse(data.content); }
 		catch { section.append(el("p", { class: "error" }, t('This file is not valid JSON: fix it under "Edit the file" below.'))); }
@@ -878,10 +937,15 @@ async function loadSkills() {
 	table("skills", await api("api/skills"), [
 		{ title: t("Skill"), value: (r) => r.name },
 		{ title: t("Description"), value: (r) => r.description },
-		{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
-		{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
-		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
+		...(isMember()
+			? [{ title: "", html: (r) => button(t("Read"), 'data-read-skill="' + escape(r.name) + '"') }]
+			: [
+				{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
+				{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
+				{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
+			]),
 	]);
+	if (isMember()) return;
 	const form = document.getElementById("skill-form");
 	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
 	await loadSkillFiles();
@@ -976,6 +1040,20 @@ async function showUpdate(job) {
 	// While it downloads, ask how far it is every half second.
 	if (job.running) setTimeout(() => api("api/update").then(showUpdate, () => {}), 500);
 }
+/** The team server's update, from a light client: its outcome in the status line. */
+async function serverUpdate(kind) {
+	status(t("Checking…"), true);
+	try {
+		let job = await api("api/server/update", "POST", { checkOnly: kind === "check" });
+		while (job.running) {
+			status(t("Installing the update…") + (job.percent == null ? "" : " " + job.percent + " %"), true);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			job = await api("api/server/update");
+		}
+		if (job.error) status(job.error, false);
+		else status(serverText(job.result?.message ?? ""), true);
+	} catch (error) { status(error.message, false); }
+}
 function updateAction(kind) {
 	if (kind === "check") showUpdate({ shown: true, result: { message: t("Checking…") } });
 	api("api/update", "POST", { checkOnly: kind === "check" })
@@ -1008,6 +1086,16 @@ document.addEventListener("click", (event) => {
 	else if (d.update) {
 		updateAction(d.update);
 	}
+	else if (d.serverUpdate) serverUpdate(d.serverUpdate);
+	else if (d.readSkill)
+		api("api/skills/" + encodeURIComponent(d.readSkill)).then((skill) => {
+			const view = document.getElementById("skill-view");
+			document.getElementById("skill-view-title").textContent = skill.name;
+			const files = skill.files.map((f) => "  " + f.path);
+			view.querySelector("pre").textContent = [skill.content, ...(files.length ? ["", t("Files of this skill") + ":", ...files] : [])].join(String.fromCharCode(10));
+			view.hidden = false;
+			view.scrollIntoView();
+		}).catch((error) => status(error.message, false));
 	else if (d.toggleSkill)
 		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
 	else if (d.deleteSkill && confirm(t("Delete the skill {name}?", { name: d.deleteSkill })))
@@ -1078,9 +1166,18 @@ document.getElementById("skill-file-form").addEventListener("submit", async (eve
 	await act(() => api(skillFileUrl(editedSkill, path), "PUT", { content: form.elements.content.value }), t("File {name} saved.", { name: path }));
 });
 
+document.getElementById("sign-in-form").addEventListener("submit", async (event) => {
+	event.preventDefault();
+	try {
+		await api("api/sign-in", "POST", { token: event.target.elements.token.value });
+		location.reload();
+	} catch (error) { status(error.message, false); }
+});
+document.getElementById("sign-out").onclick = () =>
+	api("api/sign-out", "POST").finally(() => location.reload());
+
 translatePage();
-loadTab("activity");
-api("api/update").then(showUpdate, () => {});
+start();
 </script>
 </body>
 </html>

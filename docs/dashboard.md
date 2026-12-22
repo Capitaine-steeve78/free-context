@@ -24,7 +24,10 @@ The dashboard checks at most once an hour.
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
 | Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (a table grouped by provider, with search, changed prices marked and a way back to the shipped price, and the long-prompt prices one click away; the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 
-To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
+To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`): the
+page asks for it once and keeps it in a cookie for 12 hours, never in the address. On a light
+client of a team server, the dashboard shows the server's data, as your account may see it: see
+[the team dashboard](team-server.md).
 Every change also needs a write key that only the page served by the dashboard knows, so
 another website open in your browser cannot change anything.
 

@@ -9,12 +9,17 @@ import { loadPrices } from "../gateway/activity.js";
  * Runs a query on a database opened read-only. A missing database or table simply means "no data
  * yet"; any other failure is added to `errors`, so the page says it instead of showing nothing.
  */
-function query<T>(file: string, sql: string, errors: string[]): T[] {
+function query<T>(
+	file: string,
+	sql: string,
+	errors: string[],
+	...params: string[]
+): T[] {
 	if (!existsSync(file)) return [];
 	let db: DatabaseSync | undefined;
 	try {
 		db = new DatabaseSync(file, { readOnly: true });
-		return db.prepare(sql).all() as T[];
+		return db.prepare(sql).all(...params) as T[];
 	} catch (error) {
 		const message = errorMessage(error);
 		if (!/no such table/i.test(message))
@@ -75,54 +80,83 @@ export interface Overview {
 	priceReference: { model: string; inputPerMillion: number } | null;
 }
 
-export function readOverview(dataDir: string): Overview {
-	const stats = join(dataDir, "stats.sqlite");
+/**
+ * What a dashboard shows. On a team server (`team`), the team's own files; with `user` as well,
+ * only that member's part: their savings, gateway requests and indexed sources.
+ */
+export interface OverviewScope {
+	team?: boolean;
+	user?: string | undefined;
+}
+
+export function readOverview(
+	dataDir: string,
+	{ team = false, user }: OverviewScope = {},
+): Overview {
+	const stats = join(dataDir, team ? "shared-stats.sqlite" : "stats.sqlite");
+	const index = join(dataDir, team ? "shared-index.sqlite" : "index.sqlite");
+	const gateway = join(dataDir, "gateway.sqlite");
+	// "WHERE <column> = ?" with the member's name, or nothing for everyone's data.
+	const only = (column: string) =>
+		user === undefined ? "" : `WHERE ${column} = ?`;
+	const name = user === undefined ? [] : [user];
 	const errors: string[] = [];
 	return {
 		savingsByDay: query(
 			stats,
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS calls,
 				SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
-			FROM tool_calls GROUP BY day ORDER BY day DESC LIMIT 30`,
+			FROM tool_calls ${only("user")} GROUP BY day ORDER BY day DESC LIMIT 30`,
 			errors,
+			...name,
 		),
 		savingsByTool: query(
 			stats,
 			`SELECT tool, COUNT(*) AS calls, SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
-			FROM tool_calls GROUP BY tool ORDER BY rawBytes DESC`,
+			FROM tool_calls ${only("user")} GROUP BY tool ORDER BY rawBytes DESC`,
 			errors,
+			...name,
 		),
 		gatewayByDay: query(
-			join(dataDir, "gateway.sqlite"),
+			gateway,
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, model, COUNT(*) AS requests,
 				SUM(input_tokens) AS inputTokens, SUM(output_tokens) AS outputTokens, SUM(cost_usd) AS costUsd
-			FROM gateway_requests GROUP BY day, model ORDER BY day DESC, requests DESC LIMIT 100`,
+			FROM gateway_requests ${only("user")} GROUP BY day, model ORDER BY day DESC, requests DESC LIMIT 100`,
 			errors,
+			...name,
 		),
 		costByModel: query(
-			join(dataDir, "gateway.sqlite"),
+			gateway,
 			`SELECT model, COUNT(*) AS requests, SUM(cost_usd) AS costUsd
-			FROM gateway_requests GROUP BY model ORDER BY costUsd DESC, requests DESC LIMIT 30`,
+			FROM gateway_requests ${only("user")} GROUP BY model ORDER BY costUsd DESC, requests DESC LIMIT 30`,
 			errors,
+			...name,
 		),
 		costByMember: query(
-			join(dataDir, "gateway.sqlite"),
+			gateway,
 			`SELECT user, COUNT(*) AS requests, SUM(cost_usd) AS costUsd
-			FROM gateway_requests GROUP BY user ORDER BY costUsd DESC, requests DESC LIMIT 50`,
+			FROM gateway_requests ${only("user")} GROUP BY user ORDER BY costUsd DESC, requests DESC LIMIT 50`,
 			errors,
+			...name,
 		),
 		indexedSources: query(
-			join(dataDir, "index.sqlite"),
+			index,
 			`SELECT s.label, COUNT(c.id) AS chunks, s.indexed_at AS indexedAt, s.expires_at AS expiresAt
-			FROM sources s LEFT JOIN chunks c ON c.source_id = s.id GROUP BY s.id ORDER BY s.indexed_at DESC LIMIT 100`,
+			FROM sources s LEFT JOIN chunks c ON c.source_id = s.id ${only("s.owner")}
+			GROUP BY s.id ORDER BY s.indexed_at DESC LIMIT 100`,
 			errors,
+			...name,
 		),
-		recentSessions: query(
-			join(dataDir, "sessions.sqlite"),
-			`SELECT session_id AS sessionId, COUNT(*) AS events, MAX(at) AS lastAt
+		// Sessions are not filed per member: on a team server, an admin's only.
+		recentSessions:
+			user === undefined
+				? query(
+						join(dataDir, "sessions.sqlite"),
+						`SELECT session_id AS sessionId, COUNT(*) AS events, MAX(at) AS lastAt
 			FROM session_events GROUP BY session_id ORDER BY lastAt DESC LIMIT 20`,
-			errors,
-		),
+						errors,
+					)
+				: [],
 		errors,
 		dataDir,
 		priceReference: firstPrice(join(dataDir, "prices.json"), errors),

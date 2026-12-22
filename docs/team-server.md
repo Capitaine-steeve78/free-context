@@ -9,8 +9,8 @@ run Free-Context on one server and keep only a light client on each machine:
 | --------------------------------------------- | ------------------------------ |
 | Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
 
-**On the server**, one command starts the shared server (port 8789), the gateway (8787) and the
-dashboard (8788):
+**On the server**, one command starts the shared server (port 8789) and the gateway (8787), and
+the dashboard (8788) if it is turned on:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
@@ -18,8 +18,7 @@ free-context server --host 0.0.0.0
 ```
 
 On its first start it creates an `admin` account and prints its token; add one account per
-developer with `free-context team add <name>` or from the dashboard. Without `--token`, the
-dashboard gets a new token at each start, printed in the output. The gateway only starts beyond
+developer with `free-context team add <name>` or from the dashboard. The gateway only starts beyond
 this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
 `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
@@ -30,8 +29,7 @@ server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
   `/var/lib/free-context` (so it can update itself);
 - starts at boot and restarts after a crash;
 - restarts when its binary changes, so an update (its daily one, `ctx_update` by an admin, or a
-  new install) is used at once;
-- keeps the dashboard token in `/var/lib/free-context/dashboard.env`, the same across restarts.
+  new install) is used at once.
 
 The first `admin` token is in `sudo journalctl -u free-context`. Accounts are added with
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <name>`, or from the
@@ -40,6 +38,23 @@ dashboard. To remove the service (its data stays in `/var/lib/free-context`):
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
 ```
+
+**The team dashboard.** Each developer opens the dashboard on their own machine, as usual
+(`free-context dashboard`): on a light client it shows the team server's data, read with the
+token the client already keeps. What each one sees depends on their account, and the server checks
+it at every request:
+
+| Account | Sees and may change |
+| ------- | ------------------- |
+| member  | Their own activity, charts and gateway costs, their own memory notes (and may delete them), and the team's skills, to read. |
+| admin   | Everything: the whole team's activity, the accounts, the server's settings and its updates, the skills. |
+
+Anything a member is not given is refused by the server, whatever the page shows. The server's own
+dashboard (port 8788) is off by default; `free-context remote dashboard on` turns it on, from the
+next start. There, everyone signs in with their own team token: it is kept in a cookie for 12
+hours, never in the address, and five wrong tokens in a row make that address wait 15 minutes.
+Since 0.7.0 there is no single dashboard token any more: `--token` and
+`FREE_CONTEXT_DASHBOARD_TOKEN` are not used by `free-context server`.
 
 **On each developer's machine**, install as usual and give the server and your token:
 
