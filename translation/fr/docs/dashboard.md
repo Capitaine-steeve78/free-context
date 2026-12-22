@@ -9,11 +9,12 @@ free-context dashboard    # http://127.0.0.1:8788
 Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis internet. Elle est en
 anglais ou en français : la langue du navigateur par défaut, ou celle choisie dans Réglages. Les
 textes français sont dans `src/dashboard/i18n/fr.ts` ; un test liste tout texte anglais qui n'en
-a pas.
+a pas. Sur ordinateur, les onglets sont dans une bande à gauche ; sur téléphone, un bouton de
+menu affiche l'onglet en cours et ouvre les autres.
 
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
-| Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle de `prices.json` ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
+| Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
 | Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
