@@ -30,7 +30,12 @@ function fakeGitHub(tag: string, binary: string, published = binary) {
 	};
 	return (async (url: string | URL | Request) => {
 		const u = String(url);
-		if (u.endsWith("/latest")) return Response.json(release);
+		// The newest release holds the embedding model: never taken for a version.
+		if (u.endsWith("?per_page=30"))
+			return Response.json([
+				{ tag_name: "model-e5-latin-1", assets: [] },
+				release,
+			]);
 		if (u === "https://x/bin") return new Response(binary);
 		if (u === "https://x/sum") return new Response(`${sha}  ${name}\n`);
 		return new Response("", { status: 404 });

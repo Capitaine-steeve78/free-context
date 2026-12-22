@@ -114,6 +114,21 @@ Laptop with an Intel i5-4210U (2 cores, 2014), Windows 10, Node v26.13.0. "Befor
 Computing one vector with the built-in model still takes about 1.3 s for a 1.5 KB passage on
 this machine, and the model's process still uses about 800 MB while it works.
 
+## Speed and memory, v0.5.2 (2026-12-22)
+
+Same laptop. One change per line, each measured alone before and after.
+
+| What | Before | After | Why it changed |
+| ---- | ------ | ----- | -------------- |
+| Default embedding model: download | 135 MB | 68 MB | Only the vocabulary in Latin script is kept (`scripts/latin-model.mjs`) |
+| Default embedding model: memory of its process | 839 MB | 516 MB | Same |
+| Default embedding model: loading | 3.0 s | 1.8 s | Same |
+| One vector, passage of about 300 words | 749 ms | 716 ms | Same; the encoder itself did not change |
+
+Vectors of French, English, code, Spanish and German text are identical to those of the full model
+(cosine similarity 1.0000); Russian, Chinese and Arabic text drop to about 0.83, hence the
+`all-languages` choice.
+
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.

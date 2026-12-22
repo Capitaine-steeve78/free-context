@@ -147,13 +147,14 @@ if [ -z "$CHANNEL" ] && has_tty; then
 fi
 CHANNEL=${CHANNEL:-stable}
 
-# The tag of a release from the GitHub API, empty when there is none or the API is out of reach.
-release_tag() { fetch "$1" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1; }
+# The first version tag (v1.2.3) in a GitHub API answer, empty when there is none or the API is
+# out of reach. Other releases hold files Free-Context downloads, such as its embedding model.
+release_tag() { fetch "$1" 2>/dev/null | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -n 1; }
 API="https://api.github.com/repos/$REPO/releases"
 case "$CHANNEL" in
 	# releases/latest skips pre-releases; with none, the newest pre-release.
-	stable) TAG=$(release_tag "$API/latest"); [ -n "$TAG" ] || TAG=$(release_tag "$API?per_page=1") ;;
-	prerelease) TAG=$(release_tag "$API?per_page=1") ;; # the newest, pre-releases included
+	stable) TAG=$(release_tag "$API/latest"); [ -n "$TAG" ] || TAG=$(release_tag "$API?per_page=30") ;;
+	prerelease) TAG=$(release_tag "$API?per_page=30") ;; # the newest, pre-releases included
 	main) TAG= ;;
 	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease or main." ;;
 esac

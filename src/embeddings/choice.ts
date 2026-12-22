@@ -7,7 +7,12 @@ import { createInterface } from "node:readline/promises";
 export const EMBEDDING_CHOICES = {
 	multilingual: {
 		label:
-			"multilingual model, about 135 MB, French and about 100 other languages (default)",
+			"multilingual model, about 68 MB, French, English, code and other languages in Latin script, also across them (default)",
+		settings: { provider: "local", model: "multilingual-e5-small-latin" },
+	},
+	"all-languages": {
+		label:
+			"full multilingual model, about 135 MB, also Russian, Chinese, Arabic and about 100 languages",
 		settings: { provider: "local", model: "multilingual-e5-small" },
 	},
 	light: {

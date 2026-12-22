@@ -102,6 +102,7 @@ async function github(url: string, fetchFn: Fetch): Promise<Response> {
 
 interface Release {
 	tag_name: string;
+	prerelease?: boolean;
 	assets: { name: string; browser_download_url: string }[];
 }
 
@@ -110,16 +111,17 @@ export async function findRelease(
 	channel: UpdateSettings["channel"],
 	fetchFn: Fetch = fetch,
 ): Promise<Release | undefined> {
-	if (channel === "stable") {
-		const latest = await github(`${API}/latest`, fetchFn);
-		if (latest.ok) return (await latest.json()) as Release;
-		if (latest.status !== 404)
-			throw new Error(`GitHub answered ${latest.status}.`);
-	}
-	// releases/latest skips pre-releases: the newest release of all.
-	const all = await github(`${API}?per_page=1`, fetchFn);
+	// Newest first. Only tags v1.2.3 are versions of Free-Context: other releases hold files it
+	// downloads (the embedding model, for one).
+	const all = await github(`${API}?per_page=30`, fetchFn);
 	if (!all.ok) throw new Error(`GitHub answered ${all.status}.`);
-	return ((await all.json()) as Release[])[0];
+	const versions = ((await all.json()) as Release[]).filter((r) =>
+		/^v\d/.test(r.tag_name),
+	);
+	// stable: the newest full release, or the newest pre-release when there is none.
+	if (channel === "stable")
+		return versions.find((r) => !r.prerelease) ?? versions[0];
+	return versions[0];
 }
 
 export interface UpdateResult {

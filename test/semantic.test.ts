@@ -165,6 +165,10 @@ describe("Ollama embedder", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-emb-"));
 		// No terminal here: nothing asked, nothing saved, the default applies.
 		await chooseEmbeddings(dir, undefined, true);
+		expect(embedderFromEnv({}, dir)?.model).toBe(
+			"multilingual-e5-small-latin:512",
+		);
+		await chooseEmbeddings(dir, "all-languages");
 		expect(embedderFromEnv({}, dir)?.model).toBe("multilingual-e5-small:512");
 		await chooseEmbeddings(dir, "light");
 		await chooseEmbeddings(dir, undefined, true);
@@ -176,7 +180,7 @@ describe("Ollama embedder", () => {
 	it("uses the built-in model by default, Ollama or nothing when asked", () => {
 		expect(
 			embedderFromEnv({}, mkdtempSync(join(tmpdir(), "fc-emb-")))?.model,
-		).toBe("multilingual-e5-small:512");
+		).toBe("multilingual-e5-small-latin:512");
 		expect(
 			embedderFromEnv(
 				{ FREE_CONTEXT_EMBEDDING_MODEL: "all-MiniLM-L6-v2" },

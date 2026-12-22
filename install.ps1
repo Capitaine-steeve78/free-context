@@ -76,13 +76,14 @@ try {
 
     # The tag of a release from the GitHub API, $null when there is none or the API is out of reach.
     function Get-ReleaseTag($url) {
-        try { return @(Invoke-RestMethod $url -Headers $headers)[0].tag_name } catch { return $null }
+        # The first version tag (v1.2.3): other releases hold files Free-Context downloads, such as its embedding model.
+        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { $_.tag_name -match '^v\d' })[0].tag_name } catch { return $null }
     }
     $api = "https://api.github.com/repos/$Repo/releases"
     $tag = $null
     # releases/latest skips pre-releases; with none, the newest pre-release.
     if ($Channel -eq 'stable') { $tag = Get-ReleaseTag "$api/latest" }
-    if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=1" }
+    if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=30" }
     if ($tag) {
         Step "Installing $tag"
         $download = "https://github.com/$Repo/releases/download/$tag"

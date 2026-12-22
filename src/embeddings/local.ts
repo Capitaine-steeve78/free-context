@@ -16,7 +16,7 @@ import type { Embedder } from "../core/store.js";
 interface LocalModel {
 	/** Hugging Face address, at a fixed revision: what is downloaded never changes under our feet. */
 	url: string;
-	/** File → its SHA-256, checked after download. */
+	/** File → its SHA-256, checked after download. The one ending in .onnx is the model. */
 	files: Record<string, string>;
 	/** Text put before a search query and before an indexed passage, as the model was trained. */
 	prefix: { query: string; passage: string };
@@ -24,6 +24,22 @@ interface LocalModel {
 
 /** The models Free-Context can run itself. */
 export const LOCAL_MODELS: Record<string, LocalModel> = {
+	// The model below with only its vocabulary in Latin script (French, English, code, Spanish,
+	// German...): about 68 MB and 300 MB less memory, and the same vectors for those texts. Other
+	// scripts (Russian, Chinese, Arabic...) become unknown words. Built by scripts/latin-model.mjs,
+	// published with its MIT notice on a release of this repository made for it.
+	"multilingual-e5-small-latin": {
+		url: "https://github.com/Capitaine-steeve78/free-context/releases/download/model-e5-latin-1/",
+		files: {
+			"tokenizer.json":
+				"368ff980951ad84ee782f5ec8908f1bccf299b287bc1415602ede3db92b0f6ec",
+			"tokenizer_config.json":
+				"a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+			"model_quantized.onnx":
+				"3edcac7fa51532ef6837b74c3754baf97ec5d383891807f349eafacd2d73fb40",
+		},
+		prefix: { query: "query: ", passage: "passage: " },
+	},
 	// About 135 MB, about a hundred languages (MIT, by intfloat).
 	"multilingual-e5-small": {
 		url: "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/",
@@ -51,7 +67,7 @@ export const LOCAL_MODELS: Record<string, LocalModel> = {
 		prefix: { query: "", passage: "" },
 	},
 };
-export const DEFAULT_LOCAL_MODEL = "multilingual-e5-small";
+export const DEFAULT_LOCAL_MODEL = "multilingual-e5-small-latin";
 /** The longest text both models read (their limit); a longer passage is cut. */
 const MAX_TOKENS = 512;
 
@@ -124,7 +140,9 @@ export function localEmbedder(
 				text("tokenizer_config.json"),
 			),
 			session: await ort.InferenceSession.create(
-				files["onnx/model_quantized.onnx"] as Buffer,
+				files[
+					Object.keys(model.files).find((f) => f.endsWith(".onnx")) as string
+				] as Buffer,
 			),
 		};
 	};

@@ -59,9 +59,9 @@ const USAGE = `Usage :
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
   free-context doctor                  checks the installation
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
-                      [--embeddings multilingual|light|off]
+                      [--embeddings multilingual|all-languages|light|off]
                                        plugs Free-Context into an agent (default: claude-code, user)
-  free-context embeddings [multilingual|light|off]
+  free-context embeddings [multilingual|all-languages|light|off]
                                        chooses the semantic search model (asks without a choice)
   free-context update [--check] | update channel stable|prerelease|main | update auto on|off
                                        installs the newest version of the channel (checked daily)

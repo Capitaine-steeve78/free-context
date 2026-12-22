@@ -58,7 +58,7 @@ un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
 | `free-context team add <nom>`     | Crée un compte d'équipe et affiche son jeton.                       |
 | `free-context install --connect <url> --token <fc_...>` | Fait de cette machine un client léger d'un serveur d'équipe. |
 | `free-context remote on\|off`     | Ouvre ou ferme le serveur d'équipe à Claude.ai et aux applis mobiles. |
-| `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, léger ou aucun). |
+| `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, toutes langues, léger ou aucun). |
 | `free-context update`             | Installe tout de suite la dernière version (`--check` pour seulement regarder). |
 
 ## Ce que fait Free-Context

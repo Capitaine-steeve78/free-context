@@ -12,12 +12,19 @@ nothing is asked and the default applies):
 
 | Choice | Model | Size | Languages |
 | --- | --- | --- | --- |
-| `multilingual` (default) | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) | about 135 MB | French and about 100 others, also across languages |
+| `multilingual` (default) | multilingual-e5-small, Latin-script vocabulary only | about 68 MB | French, English, code, Spanish, German and other languages written in Latin script, also across them |
+| `all-languages` | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) | about 135 MB | also Russian, Chinese, Arabic and about 100 others |
 | `light` | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache-2.0) | about 23 MB | English mostly |
 | `off` | none | | words only |
 
-The model is downloaded once, at the first search, from a fixed revision on Hugging Face, checked
-against known hashes, and kept in `models/` in the data folder. Nothing else leaves the machine.
+The default model is multilingual-e5-small with only the word pieces written in Latin script (110,000
+of 250,000), built by `scripts/latin-model.mjs`. The rest of the model is unchanged, so a text in
+Latin script gets exactly the same vector as with the full model, with half the download and about
+300 MB less memory. Text in another script becomes unknown words: choose `all-languages` for it.
+
+The model is downloaded once, at the first search, checked against known hashes, and kept in
+`models/` in the data folder: the full models from a fixed revision on Hugging Face, the default
+one from the `model-e5-latin-1` release of this repository, with the original MIT notice. Nothing else leaves the machine.
 Each passage takes about 20 to 40 ms on a laptop, done at the first search after it was indexed.
 Changing the model computes the vectors again, at the next search. Without network at the first
 search, the search uses words only and says so.
@@ -25,7 +32,7 @@ search, the search uses words only and says so.
 | Setting (variable, or `embeddings.json` from the dashboard) | Default |
 | ------------------------------------------------------------ | ------- |
 | `FREE_CONTEXT_EMBEDDINGS` / `provider`                       | `local` (or `ollama`, `off`) |
-| `FREE_CONTEXT_EMBEDDING_MODEL` / `model`                     | `multilingual-e5-small` (`nomic-embed-text` with Ollama) |
+| `FREE_CONTEXT_EMBEDDING_MODEL` / `model`                     | `multilingual-e5-small-latin` (`nomic-embed-text` with Ollama) |
 | `FREE_CONTEXT_OLLAMA_URL` / `url`                            | `http://127.0.0.1:11434` |
 
 With [Ollama](https://ollama.com) already installed, `"provider": "ollama"` uses it instead (faster

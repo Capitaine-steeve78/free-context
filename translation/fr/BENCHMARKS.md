@@ -117,6 +117,21 @@ Calculer un vecteur avec le modèle intégré prend toujours environ 1,3 s pour 
 1,5 Ko sur cette machine, et le processus du modèle utilise toujours environ 800 Mo pendant
 qu'il travaille.
 
+## Vitesse et mémoire, v0.5.2 (22/12/2026)
+
+Même portable. Un changement par ligne, chacun mesuré seul avant et après.
+
+| Quoi | Avant | Après | Pourquoi |
+| ---- | ----- | ----- | -------- |
+| Modèle d'embeddings par défaut : téléchargement | 135 Mo | 68 Mo | Seul le vocabulaire en alphabet latin est gardé (`scripts/latin-model.mjs`) |
+| Modèle d'embeddings par défaut : mémoire de son processus | 839 Mo | 516 Mo | Idem |
+| Modèle d'embeddings par défaut : chargement | 3,0 s | 1,8 s | Idem |
+| Un vecteur, passage d'environ 300 mots | 749 ms | 716 ms | Idem ; l'encodeur lui-même ne change pas |
+
+Les vecteurs des textes en français, anglais, code, espagnol et allemand sont identiques à ceux du
+modèle complet (similarité cosinus 1,0000) ; ceux du russe, du chinois et de l'arabe tombent à
+environ 0,83, d'où le choix `all-languages`.
+
 ## Limites de ce banc d'essai
 
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.
