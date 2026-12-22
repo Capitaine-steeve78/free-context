@@ -19,6 +19,9 @@ permissions:
 jobs:
   # The CI checks, then the binary of every system with the release's version (see ci.yml).
   checks:
+    # Only version tags (v1.2.3): other releases hold files Free-Context downloads, such as its
+    # embedding model, and must not get binaries nor change the version number.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ github.event.release.tag_name }}
