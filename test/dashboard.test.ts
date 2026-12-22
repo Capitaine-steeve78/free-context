@@ -111,6 +111,22 @@ describe("Insight dashboard", () => {
 		expect(
 			(await (await fetch(`${base}/api/skills/review`)).json()).content,
 		).toBe(content);
+
+		// Files beside SKILL.md.
+		const file = "/api/skills/review/files/references%2Fstyle.md";
+		expect((await write(file, "PUT", { content: "# Style" })).status).toBe(200);
+		expect(
+			(await (await fetch(`${base}/api/skills/review`)).json()).files,
+		).toEqual([{ path: "references/style.md", bytes: 7 }]);
+		expect((await (await fetch(`${base}${file}`)).json()).content).toBe(
+			"# Style",
+		);
+		const escape = await write("/api/skills/review/files/..%2Fx.md", "PUT", {
+			content: "x",
+		});
+		expect(escape.status).toBe(400);
+		expect((await write(file, "DELETE")).status).toBe(200);
+		expect((await fetch(`${base}${file}`)).status).toBe(404);
 		expect((await write("/api/skills/review", "DELETE")).status).toBe(200);
 		expect((await fetch(`${base}/api/skills/review`)).status).toBe(404);
 	});

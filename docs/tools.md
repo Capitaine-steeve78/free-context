@@ -16,7 +16,7 @@
 | `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
 | `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
-| `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand. |
+| `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand, with the list of its files; `skill_read` with `file` reads one of them, only when needed. |
 | `code_changes`        | What the uncommitted changes touch (`git diff`, or against a branch), then what uses it. |
 
 Measured on generated data (`npm run bench`, see [BENCHMARKS.md](../BENCHMARKS.md)): a 3 MB log,

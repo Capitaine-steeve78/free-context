@@ -128,6 +128,15 @@ export const FR: Record<string, string> = {
 	"Delete the skill {name}?": "Supprimer le skill {name} ?",
 	"Skill deleted.": "Skill supprimé.",
 	"Skill {name} saved.": "Skill {name} enregistré.",
+	"Files of this skill": "Fichiers de ce skill",
+	"Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.":
+		"Des fichiers texte à côté de SKILL.md : références, scripts, exemples. L'agent voit leur liste et n'en lit un que lorsque les instructions le demandent. Au plus 50 fichiers, 100 Ko chacun et 1 Mo en tout.",
+	File: "Fichier",
+	Size: "Taille",
+	"Delete the file {name}?": "Supprimer le fichier {name} ?",
+	"File deleted.": "Fichier supprimé.",
+	"{n} bytes": "{n} octets",
+	"File {name} saved.": "Fichier {name} enregistré.",
 
 	// Settings: common
 	"Each section is saved on its own, after a check: a wrong value is refused and nothing changes.":

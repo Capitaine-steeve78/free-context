@@ -440,17 +440,34 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 		"skill_read",
 		{
 			title: "Read a team skill",
-			description: `Returns the full instructions of one of the team's skills. Use it when the task matches the skill's description.${catalog}`,
+			description: `Returns the full instructions of one of the team's skills, and the list of its other files. Use it when the task matches the skill's description; read one of its files (file) only when the instructions call for it.${catalog}`,
 			inputSchema: z.object({
 				name: z.string().min(1).describe("Skill name, from skill_list."),
+				file: z
+					.string()
+					.optional()
+					.describe(
+						"A file of the skill, as listed under its instructions (e.g. references/api.md). Leave out for the instructions.",
+					),
 			}),
 		},
-		async ({ name }) => {
+		async ({ name, file }) => {
 			const known = skills.list().find((s) => s.name === name && s.enabled);
 			const text = known ? skills.read(name) : undefined;
-			return text === undefined
-				? failure(`No enabled skill named "${name}". See skill_list.`)
-				: reply(text);
+			if (text === undefined)
+				return failure(`No enabled skill named "${name}". See skill_list.`);
+			if (file !== undefined) {
+				const content = skills.readFile(name, file);
+				return content === undefined
+					? failure(`The skill ${name} has no file "${file}".`)
+					: reply(content);
+			}
+			const files = skills.files(name);
+			return reply(
+				files.length
+					? `${text}\n\n---\nFiles of this skill (read one with skill_read and file, only when needed):\n${files.map((f) => `- ${f.path} (${f.bytes} bytes)`).join("\n")}`
+					: text,
+			);
 		},
 	);
 }

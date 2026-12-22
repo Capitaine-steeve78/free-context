@@ -16,7 +16,7 @@
 | `code_context`        | Où une fonction, une classe ou une méthode est définie, qui l'utilise et ce qu'elle utilise, sans lire les fichiers (TypeScript, JavaScript et Python). |
 | `code_impact`         | Ce qu'un changement d'un symbole peut toucher : ses utilisateurs, puis les leurs, niveau par niveau. |
 | `code_search`         | Trouve des symboles par des mots de leur nom, de leur classe ou de leur fichier (`protect refusal` → protectRefusal). |
-| `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande. |
+| `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande, avec la liste de ses fichiers ; `skill_read` avec `file` en lit un, seulement si besoin. |
 | `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
 
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.md](../BENCHMARKS.md)) : un

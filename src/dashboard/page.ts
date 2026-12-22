@@ -193,6 +193,16 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
 		<button data-i18n>Save</button>
 	</form>
+	<div id="skill-files" hidden>
+		<h2 data-i18n>Files of this skill</h2>
+		<p class="hint" data-i18n>Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.</p>
+		<div id="skill-file-list"></div>
+		<form id="skill-file-form">
+			<label><span data-i18n>File</span> <input name="path" required placeholder="references/api.md"></label>
+			<textarea name="content" spellcheck="false" aria-label="File"></textarea>
+			<button data-i18n>Save the file</button>
+		</form>
+	</div>
 </section>
 
 <section id="tab-settings" hidden>
@@ -710,7 +720,26 @@ async function loadSkills() {
 	]);
 	const form = document.getElementById("skill-form");
 	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
+	await loadSkillFiles();
 }
+
+// The skill being edited: its files are shown under it.
+let editedSkill = null;
+async function loadSkillFiles() {
+	const box = document.getElementById("skill-files");
+	box.hidden = !editedSkill;
+	if (!editedSkill) return;
+	const skill = await api("api/skills/" + encodeURIComponent(editedSkill)).catch(() => null);
+	if (!skill) { editedSkill = null; box.hidden = true; return; }
+	const attrs = (f) => 'data-skill="' + escape(editedSkill) + '" data-path="' + escape(f.path) + '"';
+	table("skill-file-list", skill.files, [
+		{ title: t("File"), value: (f) => f.path },
+		{ title: t("Size"), num: true, value: (f) => f.bytes < 1000 ? t("{n} bytes", { n: f.bytes }) : kb(f.bytes) },
+		{ title: "", html: (f) => button(t("Edit"), "data-edit-file " + attrs(f)) },
+		{ title: "", html: (f) => button(t("Delete"), 'class="danger" data-delete-file ' + attrs(f)) },
+	]);
+}
+const skillFileUrl = (skill, path) => "api/skills/" + encodeURIComponent(skill) + "/files/" + encodeURIComponent(path);
 
 // The numbers change while agents work: refresh them while the Activity tab is shown.
 setInterval(() => {
@@ -767,8 +796,19 @@ document.addEventListener("click", (event) => {
 			form.elements.name.value = skill.name;
 			form.elements.content.value = skill.content;
 			document.getElementById("skill-title").textContent = t("Edit {name}", { name: skill.name });
+			editedSkill = skill.name;
+			form.scrollIntoView();
+			return loadSkillFiles();
+		}).catch((error) => status(error.message, false));
+	else if (target.hasAttribute("data-edit-file"))
+		api(skillFileUrl(d.skill, d.path)).then((file) => {
+			const form = document.getElementById("skill-file-form");
+			form.elements.path.value = file.path;
+			form.elements.content.value = file.content;
 			form.scrollIntoView();
 		}).catch((error) => status(error.message, false));
+	else if (target.hasAttribute("data-delete-file") && confirm(t("Delete the file {name}?", { name: d.path })))
+		act(() => api(skillFileUrl(d.skill, d.path), "DELETE"), t("File deleted."));
 });
 
 document.getElementById("add-member").addEventListener("submit", async (event) => {
@@ -803,7 +843,17 @@ document.getElementById("skill-form").addEventListener("submit", async (event) =
 	event.preventDefault();
 	const form = event.target;
 	const name = form.elements.name.value;
-	await act(() => api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value }), t("Skill {name} saved.", { name }));
+	await act(async () => {
+		await api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value });
+		editedSkill = name; // a new skill can now get its files
+	}, t("Skill {name} saved.", { name }));
+});
+
+document.getElementById("skill-file-form").addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const form = event.target;
+	const path = form.elements.path.value;
+	await act(() => api(skillFileUrl(editedSkill, path), "PUT", { content: form.elements.content.value }), t("File {name} saved.", { name: path }));
 });
 
 translatePage();

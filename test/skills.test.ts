@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -95,5 +95,74 @@ describe("team skills", () => {
 		);
 		const disabled = await call(client, "skill_read", { name: "old" });
 		expect(disabled.isError).toBe(true);
+
+		// Files beside SKILL.md: listed under the instructions, read one at a time.
+		skills.saveFile("deploy", "references/rollback.md", "# Rollback\n");
+		const read = (await call(client, "skill_read", { name: "deploy" })).text;
+		expect(read.startsWith(deploy)).toBe(true);
+		expect(read).toContain("- references/rollback.md (11 bytes)");
+		expect(
+			(
+				await call(client, "skill_read", {
+					name: "deploy",
+					file: "references/rollback.md",
+				})
+			).text,
+		).toBe("# Rollback\n");
+		expect(
+			(
+				await call(client, "skill_read", {
+					name: "deploy",
+					file: "../skills.json",
+				})
+			).isError,
+		).toBe(true);
+	});
+
+	it("keeps files beside a skill, within limits", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-skills-"));
+		const skills = new Skills(dir);
+		expect(() => skills.saveFile("deploy", "a.md", "x")).toThrow(
+			/SKILL.md first/,
+		);
+		skills.save("deploy", deploy);
+		skills.saveFile("deploy", "scripts/check.sh", "echo ok\n");
+		skills.saveFile("deploy", "notes.md", "n");
+		expect(skills.files("deploy")).toEqual([
+			{ path: "notes.md", bytes: 1 },
+			{ path: "scripts/check.sh", bytes: 8 },
+		]);
+		// A skill made before files existed, with one put there by hand: taken as it is.
+		writeFileSync(join(dir, "skills", "deploy", "extra.txt"), "by hand");
+		expect(skills.readFile("deploy", "extra.txt")).toBe("by hand");
+		for (const path of [
+			"../x.md",
+			"a/../../x",
+			".hidden",
+			"SKILL.md",
+			"/etc/x",
+			"a\\b",
+			"a/b/c/d/e.md",
+			"",
+		])
+			expect(() => skills.saveFile("deploy", path, "x"), path).toThrow(
+				/file path/,
+			);
+		expect(skills.readFile("deploy", "../../skills.json")).toBeUndefined();
+		expect(() =>
+			skills.saveFile("deploy", "big.md", "x".repeat(100_001)),
+		).toThrow(/100 KB/);
+		expect(() =>
+			skills.saveFile("deploy", "key.md", "AKIAIOSFODNN7EXAMPLE"),
+		).toThrow(/secret/);
+		for (let i = 0; i < 47; i++) skills.saveFile("deploy", `f${i}.md`, "x");
+		expect(() => skills.saveFile("deploy", "one-more.md", "x")).toThrow(
+			/50 files/,
+		);
+		skills.saveFile("deploy", "notes.md", "replacing one is fine");
+		expect(skills.deleteFile("deploy", "notes.md")).toBe(true);
+		expect(skills.deleteFile("deploy", "notes.md")).toBe(false);
+		expect(skills.delete("deploy")).toBe(true);
+		expect(existsSync(join(dir, "skills", "deploy"))).toBe(false);
 	});
 });

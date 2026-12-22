@@ -328,6 +328,38 @@ async function handle(
 	// --- Team skills ---
 	if (path === "/api/skills" && method === "GET")
 		return send(res, 200, new Skills(dataDir).list());
+	// A file beside a skill's SKILL.md: /api/skills/<name>/files/<path>.
+	const skillFile = /^\/api\/skills\/([^/]+)\/files\/(.+)$/.exec(path);
+	if (skillFile) {
+		const skills = new Skills(dataDir);
+		const name = decodeURIComponent(skillFile[1] ?? "");
+		const file = decodeURIComponent(skillFile[2] ?? "");
+		if (method === "GET") {
+			const content = skills.readFile(name, file);
+			if (content === undefined)
+				throw new HttpError(404, `The skill ${name} has no file "${file}".`);
+			return send(res, 200, { path: file, content });
+		}
+		if (method === "PUT") {
+			const { content } = z
+				.object({ content: z.string() })
+				.parse(await readBody(req));
+			try {
+				skills.saveFile(name, file, content);
+			} catch (error) {
+				throw new HttpError(
+					400,
+					error instanceof Error ? error.message : String(error),
+				);
+			}
+			return send(res, 200, { saved: file });
+		}
+		if (method === "DELETE") {
+			if (!skills.deleteFile(name, file))
+				throw new HttpError(404, `The skill ${name} has no file "${file}".`);
+			return send(res, 200, { deleted: file });
+		}
+	}
 	if (path.startsWith("/api/skills/")) {
 		const skills = new Skills(dataDir);
 		const name = decodeURIComponent(path.slice("/api/skills/".length));
@@ -335,7 +367,7 @@ async function handle(
 			const content = skills.read(name);
 			if (content === undefined)
 				throw new HttpError(404, `No skill named "${name}".`);
-			return send(res, 200, { name, content });
+			return send(res, 200, { name, content, files: skills.files(name) });
 		}
 		if (method === "PUT") {
 			const { content, enabled } = skillBodySchema.parse(await readBody(req));

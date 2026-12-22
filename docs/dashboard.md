@@ -17,7 +17,7 @@ opens the others.
 | Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of the prices (see [gateway](gateway.md)); per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
-| Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description). |
+| Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
 | Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (with the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 

@@ -17,7 +17,7 @@ menu affiche l'onglet en cours et ouvre les autres.
 | Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
 | Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
 | Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
-| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description). |
+| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description), et les fichiers texte à côté : références, scripts, exemples (au plus 50 fichiers, 100 Ko chacun, 1 Mo en tout). |
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
 | Réglages | La langue du dashboard. Puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ : mises à jour (avec des boutons pour en chercher et en installer une), recherche par le sens, sandbox, règles Protect, prix des modèles (avec le modèle de la carte « $ économisés »), passerelle, accès distant et pages web. Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
 

@@ -1,22 +1,35 @@
 // Team skills: instructions written once and used by every agent on demand (the agent reads
-// the short list, then only the skill it needs). Stored as `skills/<name>/SKILL.md` in the data
-// folder, the usual Agent Skills layout: a front matter with `name` and `description`, then
-// Markdown. `skills.json` lists the ones switched off.
+// the short list, then only the skill it needs, then only the files of it it needs). Stored as
+// `skills/<name>/SKILL.md` in the data folder, the usual Agent Skills layout: a front matter with
+// `name` and `description`, then Markdown; other text files can sit beside it (references/…,
+// scripts/…). `skills.json` lists the ones switched off.
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { findSecret } from "./secrets.js";
 
 /** Lowercase letters, digits and hyphens: safe as a folder name on every system. */
 export const SKILL_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const MAX_DESCRIPTION_CHARS = 1024;
 const MAX_SKILL_BYTES = 100_000;
+/** A file beside SKILL.md: up to 3 folders deep, simple names, never a hidden one or "..". */
+export const SKILL_FILE =
+	/^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\/){0,3}[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
+const MAX_FILES = 50;
+const MAX_TOTAL_BYTES = 1_000_000;
+
+export interface SkillFile {
+	path: string;
+	bytes: number;
+}
 
 export interface SkillSummary {
 	name: string;
@@ -69,6 +82,71 @@ export class Skills {
 		mkdirSync(join(this.#dir, name), { recursive: true });
 		writeFileSync(join(this.#dir, name, "SKILL.md"), content);
 		this.setEnabled(name, enabled);
+	}
+
+	/** The files beside SKILL.md, by path. Links are left out: they could point anywhere. */
+	files(name: string): SkillFile[] {
+		if (this.read(name) === undefined) return [];
+		const root = join(this.#dir, name);
+		const found: SkillFile[] = [];
+		const walk = (dir: string) => {
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
+				const full = join(dir, entry.name);
+				const path = relative(root, full).split(sep).join("/");
+				if (entry.isDirectory()) walk(full);
+				else if (entry.isFile() && path !== "SKILL.md" && SKILL_FILE.test(path))
+					found.push({ path, bytes: lstatSync(full).size });
+			}
+		};
+		walk(root);
+		return found.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	/** One file beside SKILL.md, or undefined when there is none. */
+	readFile(name: string, path: string): string | undefined {
+		if (!this.files(name).some((f) => f.path === path)) return undefined;
+		const root = realpathSync(join(this.#dir, name));
+		const full = realpathSync(join(root, path));
+		// A folder on the way could be a link out of the skill.
+		if (!full.startsWith(root + sep)) return undefined;
+		return readFileSync(full, "utf8");
+	}
+
+	/** Creates or replaces a file beside SKILL.md. Throws with a readable message when refused. */
+	saveFile(name: string, path: string, content: string): void {
+		if (this.read(name) === undefined)
+			throw new Error(`No skill named "${name}": save its SKILL.md first.`);
+		if (!SKILL_FILE.test(path) || path === "SKILL.md")
+			throw new Error(
+				"A file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.",
+			);
+		const bytes = Buffer.byteLength(content);
+		if (bytes > MAX_SKILL_BYTES)
+			throw new Error("A file must stay under 100 KB.");
+		const others = this.files(name).filter((f) => f.path !== path);
+		if (others.length + 1 > MAX_FILES)
+			throw new Error(`A skill holds at most ${MAX_FILES} files.`);
+		const skillBytes = Buffer.byteLength(this.read(name) ?? "");
+		if (
+			others.reduce((n, f) => n + f.bytes, skillBytes + bytes) > MAX_TOTAL_BYTES
+		)
+			throw new Error("A skill and its files must stay under 1 MB in all.");
+		const secret = findSecret(content);
+		if (secret)
+			throw new Error(`The file seems to contain a secret (${secret}).`);
+		const full = join(this.#dir, name, path);
+		mkdirSync(join(full, ".."), { recursive: true });
+		const root = realpathSync(join(this.#dir, name));
+		const folder = realpathSync(join(full, ".."));
+		if (folder !== root && !folder.startsWith(root + sep))
+			throw new Error("The file's folder leads out of the skill.");
+		writeFileSync(full, content);
+	}
+
+	deleteFile(name: string, path: string): boolean {
+		if (!this.files(name).some((f) => f.path === path)) return false;
+		rmSync(join(this.#dir, name, path));
+		return true;
 	}
 
 	setEnabled(name: string, enabled: boolean): void {
