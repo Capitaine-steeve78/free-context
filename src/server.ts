@@ -100,6 +100,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** With `shared`: the caller's account is an admin of the team server. */
+	admin?: boolean;
 	/** ctx_update's updater (tests replace it: no network). */
 	update?: typeof update;
 	/** Code graph (code_* tools). Needs the project's files, so not on the shared server. */
@@ -165,9 +167,9 @@ export function createServer(
 			},
 			async () => reply(formatChecks(await runDoctor(deps.dataDir))),
 		);
-		// Not on a team server: a member must not replace the server's binary.
-		registerUpdateTool(server, deps.dataDir, deps.update ?? update);
 	}
+	// On a team server, it is the server's version and update, for its admins only.
+	registerUpdateTool(server, deps);
 	return server;
 }
 
@@ -176,12 +178,13 @@ const RESTART_NOTE =
 	"The agent's application (Claude Code or another) must be restarted to use it. Tell the user, " +
 	"finish the current work cleanly, then wait for their go-ahead before stopping: never stop or " +
 	"restart it yourself.";
+const SERVER_RESTART_NOTE =
+	"The team server must be restarted to use it (its service, or free-context server): tell the " +
+	"user. This machine and its agent are not changed.";
 
-function registerUpdateTool(
-	server: McpServer,
-	dataDir: string,
-	runUpdate: typeof update,
-): void {
+function registerUpdateTool(server: McpServer, deps: Deps): void {
+	const { dataDir, shared } = deps;
+	const runUpdate = deps.update ?? update;
 	server.registerTool(
 		"ctx_update",
 		{
@@ -199,6 +202,11 @@ function registerUpdateTool(
 			}),
 		},
 		async ({ install }) => {
+			// Checked at each call, from the account of the request's token.
+			if (shared && !deps.admin)
+				return failure(
+					"Only an admin of the team server can see its version and update it.",
+				);
 			const settings = readUpdateSettings(dataDir);
 			if (install && !settings.agent)
 				return failure(
@@ -216,12 +224,14 @@ function registerUpdateTool(
 				? (result.latest?.replace(/^v/, "") ?? installedVersion())
 				: installedVersion();
 			const lines = [
+				...(shared ? ["The team server (not this machine):"] : []),
 				`Running: ${VERSION}`,
 				`Installed: ${installed}`,
 				`Channel: ${settings.channel}, newest: ${result.latest ?? "unknown"}`,
 				result.message,
 			];
-			if (installed !== VERSION) lines.push(RESTART_NOTE);
+			if (installed !== VERSION)
+				lines.push(shared ? SERVER_RESTART_NOTE : RESTART_NOTE);
 			return reply(lines.join("\n"));
 		},
 	);

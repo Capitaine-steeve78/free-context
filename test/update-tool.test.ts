@@ -51,7 +51,7 @@ describe("ctx_update", () => {
 		expect(calls).toEqual([true, false]);
 	});
 
-	it("refuses to install when the user does not allow it, and is not on a team server", async () => {
+	it("refuses to install when the user does not allow it, and to team server members", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-update-tool-"));
 		writeFileSync(join(dir, "update.json"), JSON.stringify({ agent: false }));
 		const calls: boolean[] = [];
@@ -60,9 +60,8 @@ describe("ctx_update", () => {
 		});
 		expect(refused.isError).toBe(true);
 		expect(calls).toEqual([]);
-		const team = await server(dir, calls, true);
-		expect((await team.listTools()).tools.map((t) => t.name)).not.toContain(
-			"ctx_update",
-		);
+		// A team server member (not admin): refused, whatever the call.
+		const team = await call(await server(dir, calls, true), "ctx_update");
+		expect(team.text).toContain("Only an admin");
 	});
 });

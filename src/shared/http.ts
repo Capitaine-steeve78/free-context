@@ -84,6 +84,8 @@ export function createSharedServer(
 				memory: memoryOf(ctx.authInfo?.clientId ?? ""),
 				shared: true,
 				user: ctx.authInfo?.clientId ?? "",
+				// The role of the token's account, read again at each request.
+				admin: ctx.authInfo?.scopes.includes("admin") === true,
 				thinClient: ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER) === "thin",
 			}),
 		{ maxRequestBodySize: MAX_BODY_BYTES },
@@ -116,7 +118,7 @@ export function createSharedServer(
 							"Remote access is off on this server: `free-context remote on`, or the dashboard settings.",
 					});
 				const response = await handler.fetch(toWebRequest(req), {
-					authInfo: { token, clientId: user.name, scopes: [] },
+					authInfo: { token, clientId: user.name, scopes: [user.role] },
 				});
 				res.writeHead(response.status, Object.fromEntries(response.headers));
 				if (response.body)

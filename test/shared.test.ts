@@ -33,12 +33,19 @@ const dataDir = mkdtempSync(join(tmpdir(), "free-context-shared-"));
 const users = new UserStore(join(dataDir, "gateway.sqlite"));
 const aliceToken = users.add("alice", "member");
 const bobToken = users.add("bob", "member");
+const adminToken = users.add("root", "admin");
+// ctx_update's updater, faked: what the team server was asked to do.
+const updateCalls: boolean[] = [];
 
 const server = createSharedServer(
 	{
 		stats: new Stats(),
 		store: new Store(":memory:"),
 		dataDir,
+		update: async (_dir, options = {}) => {
+			updateCalls.push(options.checkOnly === true);
+			return { updated: false, latest: "v99.0.0", message: "available" };
+		},
 	},
 	users,
 	true,
@@ -61,6 +68,18 @@ async function connectAs(token: string) {
 }
 
 describe("shared team server", () => {
+	it("shows its version and updates only for an admin, checked at each call", async () => {
+		const member = await call(await connectAs(aliceToken), "ctx_update", {
+			install: true,
+		});
+		expect(member.isError).toBe(true);
+		expect(member.text).toContain("Only an admin");
+		expect(updateCalls).toEqual([]);
+		const admin = await call(await connectAs(adminToken), "ctx_update");
+		expect(admin.text).toContain("The team server (not this machine)");
+		expect(updateCalls).toEqual([true]);
+	});
+
 	it("refuses requests without a team token", async () => {
 		const response = await fetch(url, { method: "POST", body: "{}" });
 		expect(response.status).toBe(401);
