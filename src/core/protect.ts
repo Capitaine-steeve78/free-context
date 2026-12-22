@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, posix, relative, resolve } from "node:path";
 import { z } from "zod";
 import type { ToolAction } from "./events.js";
+import { testWithTimeout } from "./regex-guard.js";
 
 const ruleSchema = z.object({
 	/** Short name, shown in messages and the audit log. */
@@ -39,7 +40,13 @@ export type ProtectLevel = "team" | "personal" | "default";
 
 export interface ProtectConfig {
 	/** Rules ordered from the strongest level to the weakest; audit: they only record. */
-	levels: { level: ProtectLevel; rules: ProtectRule[]; audit: boolean }[];
+	levels: {
+		level: ProtectLevel;
+		rules: ProtectRule[];
+		audit: boolean;
+		/** Patterns written by someone else (a member's rules on the shared server): time-limited. */
+		guarded?: boolean;
+	}[];
 }
 
 export const DEFAULT_RULES: ProtectRule[] = [
@@ -116,6 +123,7 @@ export function loadTeamProtectFile(file: string): ProtectFile | undefined {
 export function buildProtectConfig(
 	team: ProtectFile | undefined,
 	personal: ProtectFile | undefined,
+	options: { guardTeam?: boolean } = {},
 ): ProtectConfig {
 	// The personal audit mode is the user's own choice: it also covers the default rules.
 	const personalAudit = personal?.mode === "audit";
@@ -125,6 +133,7 @@ export function buildProtectConfig(
 				level: "team",
 				rules: team?.rules ?? [],
 				audit: team?.mode === "audit",
+				guarded: options.guardTeam ?? false,
 			},
 			{ level: "personal", rules: personal?.rules ?? [], audit: personalAudit },
 			{ level: "default", rules: DEFAULT_RULES, audit: personalAudit },
@@ -145,8 +154,8 @@ export function findRule(
 	cwd: string,
 	config: ProtectConfig,
 ): ProtectMatch | undefined {
-	const found = config.levels.flatMap(({ level, rules, audit }) => {
-		const rule = rules.find((r) => matches(r, action, cwd));
+	const found = config.levels.flatMap(({ level, rules, audit, guarded }) => {
+		const rule = rules.find((r) => matches(r, action, cwd, guarded));
 		return rule ? [{ rule, level, audit }] : [];
 	});
 	const first = found[0];
@@ -159,16 +168,21 @@ export function findRule(
 		: first;
 }
 
-function matches(rule: ProtectRule, action: ToolAction, cwd: string): boolean {
+function matches(
+	rule: ProtectRule,
+	action: ToolAction,
+	cwd: string,
+	guarded = false,
+): boolean {
 	if (action.kind === "other") return false;
 	if (rule.kind !== undefined && rule.kind !== action.kind) return false;
 
 	if (action.kind === "shell") {
 		if (rule.path !== undefined || rule.outsideProject) return false; // criteria reserved for files
-		return (
-			rule.command === undefined ||
-			new RegExp(rule.command, "i").test(action.command)
-		);
+		if (rule.command === undefined) return true;
+		return guarded
+			? testWithTimeout(rule.command, action.command)
+			: new RegExp(rule.command, "i").test(action.command);
 	}
 
 	if (rule.command !== undefined) return false; // criterion reserved for shell

@@ -144,6 +144,7 @@ export function createSharedServer(
 				const protect = buildProtectConfig(
 					parseTeamProtect(body.teamProtect),
 					loadProtectFile(join(dataDir, "protect.json")),
+					{ guardTeam: true },
 				);
 				return reply(200, {
 					refusals: body.commands.map((c) =>

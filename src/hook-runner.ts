@@ -69,6 +69,8 @@ export function processHook(
 			protect: buildProtectConfig(
 				teamProtect,
 				loadProtectFile(join(dataDir, "protect.json")),
+				// Sent by a member to the shared server: their patterns must not block it.
+				{ guardTeam: "teamProtect" in sources },
 			),
 			...(sources.fileSize ? { fileSize: sources.fileSize } : {}),
 			...(outputs ? { outputs } : {}),

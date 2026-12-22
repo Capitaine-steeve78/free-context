@@ -138,6 +138,20 @@ describe("priorities and modes", () => {
 		expect(findRule(shell("danger"), cwd, config)?.rule.id).toBe("mine");
 	});
 
+	it("gives up on a slow pattern sent to the shared server, and applies the rule", () => {
+		const team = protectFileSchema.parse({
+			rules: [{ id: "slow", kind: "shell", command: "(a+)+$", action: "deny" }],
+		});
+		const config = buildProtectConfig(team, undefined, { guardTeam: true });
+		const start = Date.now();
+		expect(findRule(shell(`${"a".repeat(40)}!`), cwd, config)?.rule.id).toBe(
+			"slow",
+		);
+		expect(Date.now() - start).toBeLessThan(5_000);
+		// A quick pattern still answers normally.
+		expect(findRule(shell("echo hi"), cwd, config)).toBeUndefined();
+	}, 10_000);
+
 	it("ignores an invalid team file, with a warning", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-protect-"));
 		const file = join(dir, "protect.json");
