@@ -14,10 +14,17 @@ le dashboard (8788) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
-free-context server --host 0.0.0.0
+free-context server
 ```
 
-Au premier démarrage, elle crée un compte `admin` et affiche son jeton ; ajoute un compte par
+Il ne répond alors qu'à cette machine, par exemple pour un reverse proxy avec HTTPS. Pour l'ouvrir
+au réseau, donne-lui un certificat : `free-context server --host 0.0.0.0 --tls-cert <fichier>
+--tls-key <fichier>`. Sans certificat, les jetons et les sorties de commandes peuvent être lus en
+chemin.
+
+Au premier démarrage, la commande crée un compte `admin` et affiche son jeton (sans terminal, elle
+l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoute un
+compte par
 développeur avec `free-context team add <nom>` ou depuis le dashboard. Sans `--token`, le
 dashboard reçoit un nouveau jeton à chaque démarrage, affiché dans la sortie. Le gateway ne
 démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `gateway.json`. Chaque
@@ -32,12 +39,23 @@ le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
 - démarre au boot et redémarre après un plantage ;
 - redémarre quand son binaire change, donc une mise à jour (la quotidienne, `ctx_update` par un
   admin, ou une nouvelle installation) sert tout de suite ;
-- garde le jeton du dashboard dans `/var/lib/free-context/dashboard.env`, le même à chaque
-  redémarrage.
+- garde ses réglages dans `/etc/free-context/server.env`, lisible par root seulement : le jeton du
+  dashboard (le même à chaque redémarrage) et qui peut le joindre.
 
-Le premier jeton `admin` est dans `sudo journalctl -u free-context`. Les comptes s'ajoutent avec
+**Qui peut joindre le service.** L'installation le demande : cette machine seulement (par défaut),
+le réseau en HTTPS (elle demande le certificat et sa clé, que l'utilisateur `free-context` doit
+pouvoir lire), ou le réseau en HTTP simple. `FREE_CONTEXT_HOST` (`127.0.0.1` ou `0.0.0.0`),
+`FREE_CONTEXT_TLS_CERT` et `FREE_CONTEXT_TLS_KEY` répondent d'avance. Une nouvelle installation garde
+la réponse, et un service installé avant la v0.7.0 reste ouvert au réseau comme avant. Pour changer,
+modifie ces mêmes noms dans `/etc/free-context/server.env`, puis
+`sudo systemctl restart free-context`.
+
+Le premier jeton `admin` est dans
+`/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lis-le avec `sudo cat`,
+puis supprime le fichier. Les comptes s'ajoutent avec
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
-dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`) :
+dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`, ses réglages
+dans `/etc/free-context`) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
@@ -56,7 +74,8 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 (Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
 L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
 `free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
-peuvent remplacer ce fichier.
+peuvent remplacer ce fichier. Avec `FREE_CONTEXT_TOKEN`, `install --connect` n'a pas besoin de
+`--token`.
 
 **Si le serveur ne répond pas** (au démarrage sous 5 secondes, ou pendant une session), le client
 bascule sur le mode tout-local pour le reste de la session : mêmes outils, avec les données de

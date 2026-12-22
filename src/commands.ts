@@ -1,7 +1,7 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -64,7 +64,8 @@ const USAGE = `Usage :
   free-context version | --version     shows the installed version
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
                       [--embeddings multilingual|all-languages|light|off]
-                                       plugs Free-Context into an agent (default: claude-code, user)
+                                       plugs Free-Context into an agent (default: claude-code, user);
+                                       FREE_CONTEXT_TOKEN can give the token instead of --token
   free-context embeddings [multilingual|all-languages|light|off]
                                        chooses the semantic search model (asks without a choice)
   free-context update [--check] | update channel stable|prerelease|main | update auto on|off
@@ -145,7 +146,10 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "install":
 		case "uninstall":
 			if (command === "install" && values.connect !== undefined)
-				await connectToServer(values.connect, values.token);
+				await connectToServer(
+					values.connect,
+					values.token ?? process.env.FREE_CONTEXT_TOKEN,
+				);
 			if (command === "uninstall")
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
 			await runInstall(command, values.agent, values.scope);
@@ -506,9 +510,7 @@ function runAll(
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	if (users.list().length === 0)
-		console.log(
-			`First account "admin" created. Its token, shown only once: ${users.add("admin", "admin")}`,
-		);
+		showFirstToken(dataDir, users.add("admin", "admin"));
 	users.close();
 
 	runSharedServer(host, 8789, tls);
@@ -528,6 +530,22 @@ function runAll(
 		console.log(`Dashboard token for this run: ${dashboardToken}`);
 	}
 	runDashboard(host, 8788, dashboardToken, tls);
+}
+
+/** On a terminal, the token is shown. Otherwise the output is a log others may read: a private file. */
+function showFirstToken(dataDir: string, token: string): void {
+	if (process.stdout.isTTY) {
+		console.log(
+			`First account "admin" created. Its token, shown only once: ${token}`,
+		);
+		return;
+	}
+	const file = join(dataDir, "first-admin-token.txt");
+	rmSync(file, { force: true });
+	writeFileSync(file, `${token}\n`, { mode: 0o600 });
+	console.log(
+		`First account "admin" created. Its token is in ${file}: read it, then delete the file.`,
+	);
 }
 
 /** Everything the all-local MCP server needs (also the thin client's fallback). */

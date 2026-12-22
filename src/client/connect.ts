@@ -15,7 +15,7 @@ export async function connectToServer(
 ): Promise<void> {
 	if (!token || /\s/.test(token)) {
 		console.error(
-			"--connect needs --token <your team token> (one word, fc_...).",
+			"--connect needs your team token (one word, fc_...): --token, or FREE_CONTEXT_TOKEN.",
 		);
 		process.exit(2);
 	}

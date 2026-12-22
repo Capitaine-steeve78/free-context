@@ -15,7 +15,8 @@ import {
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { isStandalone } from "./assets.js";
-import { readSettings, writeJson } from "./core/config.js";
+import { writeJson } from "./core/config.js";
+import { errorMessage } from "./core/errors.js";
 import { VERSION } from "./version.js";
 
 const REPO = "Capitaine-steeve78/free-context";
@@ -38,7 +39,17 @@ export const UPDATE_FILE = "update.json";
 const LAST_CHECK_FILE = "update-last-check.txt";
 
 export function readUpdateSettings(dataDir: string): UpdateSettings {
-	return readSettings(dataDir, UPDATE_FILE, updateFileSchema);
+	const file = join(dataDir, UPDATE_FILE);
+	if (!existsSync(file)) return updateFileSchema.parse({});
+	try {
+		return updateFileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+	} catch {
+		// It may have said no to automatic updates: until it is repaired, only the user installs one.
+		console.error(
+			`free-context: ${file} is not valid, automatic updates are off until it is fixed.`,
+		);
+		return updateFileSchema.parse({ auto: false, agent: false });
+	}
 }
 
 export function saveUpdateSettings(
@@ -116,6 +127,8 @@ async function github(url: string, fetchFn: Fetch): Promise<Response> {
 
 interface Release {
 	tag_name: string;
+	/** Not published yet: only listed to a GITHUB_TOKEN that can write to the repository. */
+	draft?: boolean;
 	prerelease?: boolean;
 	assets: {
 		name: string;
@@ -136,7 +149,7 @@ export async function findRelease(
 	const all = await github(`${API}?per_page=30`, fetchFn);
 	if (!all.ok) throw new Error(`GitHub answered ${all.status}.`);
 	const versions = ((await all.json()) as Release[])
-		.filter((r) => /^v\d/.test(r.tag_name))
+		.filter((r) => !r.draft && /^v\d/.test(r.tag_name))
 		.sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 	// stable: the newest full release, or the newest pre-release when there is none.
 	if (channel === "stable")
@@ -269,9 +282,15 @@ export async function update(
  * can be renamed, so the old one is moved aside first; on Unix a rename replaces the name only.
  */
 function replaceExecutable(executable: string, binary: Buffer): void {
-	const fresh = `${executable}.new`;
-	writeFileSync(fresh, binary);
-	if (process.platform === "win32") {
+	// One per process: two updates at the same time must not write the same file.
+	const fresh = `${executable}.new-${process.pid}`;
+	try {
+		writeFileSync(fresh, binary);
+		if (process.platform !== "win32") {
+			chmodSync(fresh, 0o755);
+			renameSync(fresh, executable);
+			return;
+		}
 		// Old copies left by earlier updates; one still running cannot be deleted and stays.
 		const folder = dirname(executable);
 		for (const name of readdirSync(folder))
@@ -279,11 +298,19 @@ function replaceExecutable(executable: string, binary: Buffer): void {
 				try {
 					rmSync(join(folder, name), { force: true });
 				} catch {}
-		renameSync(executable, `${executable}.old-${Date.now()}`);
-	} else {
-		chmodSync(fresh, 0o755);
+		const old = `${executable}.old-${Date.now()}`;
+		renameSync(executable, old);
+		try {
+			renameSync(fresh, executable);
+		} catch (error) {
+			// An antivirus or a lock: without the old one back, there would be no program left.
+			renameSync(old, executable);
+			throw error;
+		}
+	} catch (error) {
+		rmSync(fresh, { force: true });
+		throw error;
 	}
-	renameSync(fresh, executable);
 }
 
 /**
@@ -302,5 +329,7 @@ export function updateDaily(dataDir: string): void {
 		.then((result) => {
 			if (result.updated) console.error(`free-context: ${result.message}`);
 		})
-		.catch(() => {});
+		.catch((error) =>
+			console.error(`free-context: update failed: ${errorMessage(error)}`),
+		);
 }
