@@ -130,13 +130,14 @@ export async function findRelease(
 	channel: UpdateSettings["channel"],
 	fetchFn: Fetch = fetch,
 ): Promise<Release | undefined> {
-	// Newest first. Only tags v1.2.3 are versions of Free-Context: other releases hold files it
-	// downloads (the embedding model, for one).
+	// Only tags v1.2.3 are versions of Free-Context: other releases hold files it downloads (the
+	// embedding model, for one). Highest version first: GitHub does not list them in that order
+	// (v0.5.2-dev002 came before v0.5.2).
 	const all = await github(`${API}?per_page=30`, fetchFn);
 	if (!all.ok) throw new Error(`GitHub answered ${all.status}.`);
-	const versions = ((await all.json()) as Release[]).filter((r) =>
-		/^v\d/.test(r.tag_name),
-	);
+	const versions = ((await all.json()) as Release[])
+		.filter((r) => /^v\d/.test(r.tag_name))
+		.sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 	// stable: the newest full release, or the newest pre-release when there is none.
 	if (channel === "stable")
 		return versions.find((r) => !r.prerelease) ?? versions[0];

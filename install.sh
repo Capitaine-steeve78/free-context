@@ -147,9 +147,15 @@ if [ -z "$CHANNEL" ] && has_tty; then
 fi
 CHANNEL=${CHANNEL:-stable}
 
-# The first version tag (v1.2.3) in a GitHub API answer, empty when there is none or the API is
-# out of reach. Other releases hold files Free-Context downloads, such as its embedding model.
-release_tag() { fetch "$1" 2>/dev/null | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -n 1; }
+# The highest version tag (v1.2.3) in a GitHub API answer, whatever GitHub's order, empty when
+# there is none or the API is out of reach. Other releases hold files Free-Context downloads, such
+# as its embedding model. Sorted by numbers, a final version after its test ones (-dev001).
+release_tag() {
+	fetch "$1" 2>/dev/null | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' |
+		awk '{ t = substr($0, 2); n = split(t, p, /[.-]/); d = p[4]; gsub(/[^0-9]/, "", d)
+			printf "%d %d %d %d %d %s\n", p[1], p[2], p[3], (n > 3 ? 0 : 1), d, $0 }' |
+		sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6
+}
 API="https://api.github.com/repos/$REPO/releases"
 case "$CHANNEL" in
 	# releases/latest skips pre-releases; with none, the newest pre-release.

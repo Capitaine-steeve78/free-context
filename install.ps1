@@ -74,10 +74,16 @@ try {
     if (-not $Channel) { $Channel = 'stable' }
     if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease or main.' }
 
+    # A key that sorts versions: v0.5.2-dev001 < v0.5.2-dev002 < v0.5.2 < v0.5.3.
+    function Get-VersionKey($tag) {
+        if ($tag -notmatch '^v(\d+)\.(\d+)\.(\d+)(-\D*(\d*))?') { return '' }
+        $final = if ($Matches[4]) { 0 } else { 1 }
+        '{0:D6}{1:D6}{2:D6}{3}{4:D6}' -f [int]$Matches[1], [int]$Matches[2], [int]$Matches[3], $final, [int]"0$($Matches[5])"
+    }
     # The tag of a release from the GitHub API, $null when there is none or the API is out of reach.
     function Get-ReleaseTag($url) {
-        # The first version tag (v1.2.3): other releases hold files Free-Context downloads, such as its embedding model.
-        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { $_.tag_name -match '^v\d' })[0].tag_name } catch { return $null }
+        # The highest version tag (v1.2.3), whatever GitHub's order: other releases hold files Free-Context downloads, such as its embedding model.
+        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { $_.tag_name -match '^v\d' } | Sort-Object { Get-VersionKey $_.tag_name } -Descending)[0].tag_name } catch { return $null }
     }
     $api = "https://api.github.com/repos/$Repo/releases"
     $tag = $null

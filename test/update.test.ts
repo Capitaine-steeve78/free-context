@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
 	assetName,
 	compareVersions,
+	findRelease,
 	readUpdateSettings,
 	saveUpdateSettings,
 	update,
@@ -57,6 +58,21 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(compareVersions("v0.5.2-dev001", "0.5.1")).toBe(1);
 		expect(compareVersions("v0.5.2-dev001", "0.5.2-dev001")).toBe(0);
 		expect(compareVersions("v1.0.0-rc.2", "1.0.0-rc.10")).toBe(-1);
+	});
+
+	it("takes the highest version, whatever GitHub's order", async () => {
+		const listed = [
+			{ tag_name: "v0.5.2-dev002", prerelease: true, assets: [] },
+			{ tag_name: "v0.5.2-dev001", prerelease: true, assets: [] },
+			{ tag_name: "v0.5.2", prerelease: false, assets: [] },
+			{ tag_name: "v0.5.3-dev001", prerelease: true, assets: [] },
+			{ tag_name: "v0.5.1", prerelease: false, assets: [] },
+		];
+		const github = (async () => Response.json(listed)) as typeof fetch;
+		expect((await findRelease("stable", github))?.tag_name).toBe("v0.5.2");
+		expect((await findRelease("prerelease", github))?.tag_name).toBe(
+			"v0.5.3-dev001",
+		);
 	});
 
 	it("replaces the binary with a newer one whose SHA-256 matches", async () => {
