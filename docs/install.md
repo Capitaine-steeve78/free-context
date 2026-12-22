@@ -3,7 +3,7 @@
 # What the install changes
 
 For Claude Code, `install` declares the MCP server (via `claude mcp add`) and adds hooks (`PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `SessionStart`) to `~/.claude/settings.json`; your other
+`PostToolUse`, `UserPromptSubmit`, `PreCompact`, `SessionStart`) to `~/.claude/settings.json`; your other
 hooks are left alone. A copy of the original is kept in `settings.json.free-context.bak`.
 The hook blocks full reads of a file larger than 50 KB (Read tool, `cat`, `type`,
 `Get-Content`) and suggests the agent use `ctx_index` then `ctx_search` instead. When a Bash
@@ -12,8 +12,24 @@ only sees its start, its end, the lines that look like problems, and the name to
 (`ctx_search` with `source`). The bytes kept out are counted in the stats as "Bash (hook)".
 
 Other hooks record the session (user requests, modified files, commands run). When Claude Code
-compacts its context, a short "Session Guide" is re-injected so it can resume without losing the
-thread. This log stays local and is erased after 7 days.
+compacts its context, it is told what its summary must keep (your goal, decisions and rules, what is
+done and checked, the next step), then a "Session Guide" (at most 6,000 characters) is re-injected:
+your first and latest requests, the long outputs still searchable, the files changed, the commands
+run. This log stays local and is erased after 7 days.
+
+At each step the model reads the whole session again, so a long session costs far more than any
+command output. When yours passes 120,000 tokens, Free-Context tells you, not the agent, that it is
+a good time for `/compact`: once, then once for each 120,000 more. The size comes from the last answer
+recorded in Claude Code's transcript, on your machine; only that number goes to a team server. Change
+or turn off this advice in the dashboard (Settings, "Heavy sessions") or in `session.json`:
+`{ "alertTokens": 0 }`. Free-Context never compacts for you: to have Claude Code do it earlier by
+itself, see its own `autoCompactWindow` setting.
+
+When the project has a [code graph](tools.md), the agent is told once per session start (about 60
+tokens) that it can find a function's lines there instead of reading a whole file. It is a piece of
+advice: nothing is blocked. Light clients of a team server do not have the code graph.
+
+If you installed an earlier version, run `free-context install` again to add the `PreCompact` hook.
 
 ## As a Claude Code plugin
 

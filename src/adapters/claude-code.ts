@@ -151,6 +151,9 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 		});
 	}
 
+	if (decision.type === "notify_user")
+		return json({ systemMessage: decision.text });
+
 	if (decision.type === "deny")
 		return json({ decision: "block", reason: decision.message });
 

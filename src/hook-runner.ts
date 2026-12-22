@@ -3,8 +3,10 @@
 import { appendFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
-import { loadConfig } from "./core/config.js";
+import { hasCodeGraph } from "./code/known.js";
+import { loadConfig, readSettings } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
 import { Memory } from "./core/memory.js";
@@ -16,6 +18,7 @@ import {
 	type ProtectFile,
 } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
+import { SESSION_FILE, sessionFileSchema } from "./core/session-settings.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 
@@ -27,6 +30,10 @@ export interface HookSources {
 	/** Team rules. Default: read from the project's .free-context/protect.json. */
 	teamProtect?: ProtectFile | undefined;
 	fileSize?: (path: string, cwd: string) => number | undefined;
+	/** Tokens the session holds, measured on the developer's machine (contextTokens). */
+	contextTokens?: number | undefined;
+	/** The agent has the code_* tools: advise them when the project has a code graph. */
+	codeTools?: boolean;
 	/** Index and stats files in dataDir where long shell outputs go. Default: the local server's. */
 	outputFiles?: { index: string; stats: string };
 	/** Team server: the member whose shell outputs these are, the only one to find them. */
@@ -81,6 +88,13 @@ export function processHook(
 			memory: (sources.memory ?? ((dir) => new Memory(dataDir, dir)))(
 				event.cwd,
 			),
+			contextTokens: sources.contextTokens,
+			alertTokens: readSettings(dataDir, SESSION_FILE, sessionFileSchema)
+				.alertTokens,
+			codeGraph:
+				sources.codeTools === true &&
+				event.type === "session_start" &&
+				hasCodeGraph(join(dataDir, files.index), event.cwd),
 			// Team rules: versioned in the project. Personal rules: in the data directory.
 			protect: buildProtectConfig(
 				teamProtect,
@@ -116,7 +130,11 @@ export async function runHookCommand(
 	let input: unknown;
 	try {
 		input = JSON.parse(await text(process.stdin));
-		const output = processHook(agentId, input, { dataDir });
+		const output = processHook(agentId, input, {
+			dataDir,
+			contextTokens: contextTokens(input),
+			codeTools: true,
+		});
 		if (output !== undefined) process.stdout.write(output);
 	} catch (error) {
 		process.exit(hookFailed(error, input, agentId, dataDir));

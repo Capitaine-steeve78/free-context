@@ -29,6 +29,7 @@ function englishTexts(): Set<string> {
 		"HELP",
 		"SERVER_TEXTS",
 		"PRICE_COLUMNS",
+		"PARTS",
 	]) {
 		const start = DASHBOARD_HTML.indexOf(`const ${name} = {`);
 		const block = DASHBOARD_HTML.slice(

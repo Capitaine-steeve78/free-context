@@ -332,6 +332,48 @@ export const FR: Record<string, string> = {
 	"plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).":
 		"plain : la page telle que le site l'envoie. browser : ouverte dans le Chrome ou l'Edge du serveur, pour lire aussi les pages construites en JavaScript (plus lent).",
 
+	// Context tab and heavy sessions
+	Context: "Contexte",
+	"At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.":
+		"À chaque étape, le modèle relit toute la session. Voici ce qu'il a lu dans tes dernières sessions Claude Code sur cette machine (10 au plus, sans les sous-agents) : des tailles seulement, jamais envoyées ailleurs.",
+	"What the model reads": "Ce que le modèle lit",
+	"What the latest session starts with":
+		"Ce que contient le début de la dernière session",
+	"Read again at every step. A plugin or MCP server you do not use here can be turned off for this project: <code>/plugin</code>, <code>/mcp</code>.":
+		"Relu à chaque étape. Un plugin ou un serveur MCP inutile ici peut être désactivé pour ce projet : <code>/plugin</code>, <code>/mcp</code>.",
+	"Latest sessions": "Dernières sessions",
+	"The lighter a session, the less each step reads. <code>/compact</code> at a good stopping point, <code>/clear</code> for another subject, or the <code>autoCompactWindow</code> setting of Claude Code to compact earlier by itself.":
+		"Plus une session est légère, moins chaque étape relit. <code>/compact</code> à un bon moment d'arrêt, <code>/clear</code> pour un autre sujet, ou le réglage <code>autoCompactWindow</code> de Claude Code pour compacter plus tôt tout seul.",
+	"Heavy sessions": "Sessions trop lourdes",
+	"Tells you, not the agent, when a session has become so large that compacting it would save a lot.":
+		"Te prévient, toi et pas l'agent, quand une session est devenue si grosse que la compacter ferait gagner beaucoup.",
+	"Advise to compact from (tokens)":
+		"Conseiller de compacter à partir de (tokens)",
+	"Said once past this size, then once for each time this size again. 0: never.":
+		"Dit une fois au-delà de cette taille, puis une fois à chaque fois cette taille en plus. 0 : jamais.",
+	"At your next message to the agent.": "À ton prochain message à l'agent.",
+	"Start of the session, and what is kept after a compaction":
+		"Début de session, et ce qui est gardé après une compaction",
+	"The agent's own answers and tool calls":
+		"Les réponses de l'agent et ses appels d'outils",
+	"Messages and reminders": "Messages et rappels",
+	"Shell outputs": "Sorties du terminal",
+	"Files read": "Fichiers lus",
+	"Free-Context": "Free-Context",
+	"Other tools": "Autres outils",
+	"tokens read per step, on average": "tokens lus par étape, en moyenne",
+	"tokens in the fullest session": "tokens dans la session la plus remplie",
+	"tokens read in all, most of them from the cache":
+		"tokens lus en tout, la plupart depuis le cache",
+	"Claude Code, your instructions and the first messages":
+		"Claude Code, tes consignes et les premiers messages",
+	"Texts added by hooks": "Textes ajoutés par des hooks",
+	"about {tokens} tokens": "environ {tokens} tokens",
+	Steps: "Étapes",
+	Compactions: "Compactions",
+	"Tokens now": "Tokens maintenant",
+	"At its fullest": "Au plus rempli",
+
 	// When a setting takes effect (sent by the server)
 	"Hooks: at the next agent action. MCP server: at its next start.":
 		"Hooks : à la prochaine action de l'agent. Serveur MCP : à son prochain démarrage.",
