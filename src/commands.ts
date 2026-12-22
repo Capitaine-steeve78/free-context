@@ -50,6 +50,7 @@ import {
 	updateDaily,
 	updateFileSchema,
 } from "./update.js";
+import { VERSION } from "./version.js";
 
 const USAGE = `Usage :
   free-context [serve]                 runs the MCP server on stdin/stdout
@@ -58,6 +59,7 @@ const USAGE = `Usage :
                                        HTTPS with a certificate)
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
   free-context doctor                  checks the installation
+  free-context version | --version     shows the installed version
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
                       [--embeddings multilingual|all-languages|light|off]
                                        plugs Free-Context into an agent (default: claude-code, user)
@@ -77,10 +79,9 @@ const USAGE = `Usage :
                                        manages the gateway's developer accounts
   free-context remote [on|off]         shows or sets remote access (Claude.ai and mobile connectors)`;
 
-/** Runs one CLI command. `argv`: the arguments after "free-context". */
-export async function main(argv = process.argv.slice(2)): Promise<void> {
-	const { positionals, values } = parseArgs({
-		args: argv,
+const parseCommandLine = (args: string[]) =>
+	parseArgs({
+		args,
 		allowPositionals: true,
 		options: {
 			agent: { type: "string" },
@@ -97,6 +98,22 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			"tls-key": { type: "string" },
 		},
 	});
+
+/** Runs one CLI command. `argv`: the arguments after "free-context". */
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+	if (argv[0] === "--version" || argv[0] === "-v" || argv[0] === "version") {
+		console.log(`Free-Context ${VERSION}`);
+		return;
+	}
+	let parsed: ReturnType<typeof parseCommandLine>;
+	try {
+		parsed = parseCommandLine(argv);
+	} catch (error) {
+		// A wrong option: its short message and the usage, not a Node.js stack.
+		console.error(`${(error as Error).message.split(". ")[0]}.\n${USAGE}`);
+		process.exit(2);
+	}
+	const { positionals, values } = parsed;
 	const command = positionals[0] ?? "serve";
 	const tls = tlsFiles(
 		values["tls-cert"] ?? process.env.FREE_CONTEXT_TLS_CERT,
@@ -116,7 +133,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		}
 		case "doctor": {
 			const checks = await runDoctor(loadConfig().dataDir);
-			console.log(formatChecks(checks));
+			console.log(`Free-Context ${VERSION}\n${formatChecks(checks)}`);
 			process.exitCode = checks.some((c) => c.status === "fail") ? 1 : 0;
 			break;
 		}

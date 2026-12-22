@@ -80,6 +80,18 @@ export const FR: Record<string, string> = {
 	"Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.":
 		"Notes enregistrées avec <code>memory_save</code> sur cette machine, tous projets confondus. Les notes d'équipe sont dans le <code>.free-context/memory.jsonl</code> de chaque projet, gérées avec git.",
 	Note: "Note",
+	"Free-Context {version} is up to date ({channel} channel).":
+		"Free-Context {version} est à jour (canal {channel}).",
+	"Free-Context {latest} is available (you have {version}): run free-context update.":
+		"Free-Context {latest} est disponible (vous avez {version}) : lancez free-context update.",
+	"Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.":
+		"Free-Context mis à jour de {version} vers {latest} : redémarrez votre agent (et le dashboard) pour l'utiliser.",
+	"No binary is published for this system.":
+		"Aucun binaire n'est publié pour ce système.",
+	"{latest} has no binary for this system yet: try again later.":
+		"{latest} n'a pas encore de binaire pour ce système : réessayez plus tard.",
+	"{latest} has no checksum for this system yet: try again later.":
+		"{latest} n'a pas encore d'empreinte pour ce système : réessayez plus tard.",
 	"Delete this note?": "Supprimer cette note ?",
 	"Note deleted.": "Note supprimée.",
 

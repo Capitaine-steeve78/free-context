@@ -168,7 +168,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<div id="code-projects"></div>
 	<h2 data-i18n>Find a symbol</h2>
 	<form id="code-search">
-		<label><span data-i18n>Project</span> <select name="root" aria-label="Project"></select></label>
+		<span data-i18n>Project</span> <select name="root" aria-label="Project"></select>
 		<label><span data-i18n>Words</span> <input name="q" required placeholder="protect refusal"></label>
 		<button data-i18n>Search</button>
 	</form>
@@ -218,6 +218,25 @@ document.addEventListener("click", (event) => {
 	for (const open of document.querySelectorAll("details[open]"))
 		if (!open.contains(event.target)) open.open = false;
 });
+
+/** What the server answers in English (src/update.ts), with its {values}: shown translated. */
+const SERVER_TEXTS = {
+	upToDate: "Free-Context {version} is up to date ({channel} channel).",
+	available: "Free-Context {latest} is available (you have {version}): run free-context update.",
+	updated: "Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.",
+	noBinary: "No binary is published for this system.",
+	notYet: "{latest} has no binary for this system yet: try again later.",
+	noChecksum: "{latest} has no checksum for this system yet: try again later.",
+};
+function serverText(message) {
+	for (const english of Object.values(SERVER_TEXTS)) {
+		const names = [...english.matchAll(/{(w+)}/g)].map((m) => m[1]);
+		const pattern = english.replace(/[.*+?^$()|[]\\]/g, "\\$&").replace(/\\?{w+\\?}/g, "(.+?)");
+		const found = message.match(new RegExp("^" + pattern + "$"));
+		if (found) return t(english, Object.fromEntries(names.map((name, i) => [name, found[i + 1]])));
+	}
+	return message;
+}
 
 const kb = (bytes) => (bytes / 1000).toLocaleString(language, { maximumFractionDigits: 1 }) + " KB";
 const date = (ms) => ms ? new Date(ms).toLocaleString(language) : t("never");
@@ -492,8 +511,9 @@ function form(schema, value, path, optional) {
 		const required = (schema.required ?? []).includes(name);
 		const input = field(child, value[name], childPath, required);
 		inputs[name] = { input, required };
-		// A label around a single input; lists and sub-forms hold several, so only a block.
-		const simple = input.tagName === "INPUT" || input.tagName === "SELECT";
+		// A label around a single input, so its text gives it the focus; not around a list of
+		// choices: a click on its text or beside it, to close the list, would open it again.
+		const simple = input.tagName === "INPUT";
 		box.append(el(simple ? "label" : "div", { class: "field" }, fieldLabel(childPath), input));
 	}
 	box.read = () => {
@@ -566,7 +586,7 @@ function record(valueSchema, values, path) {
 	for (const [key, value] of Object.entries(values)) add(key, value);
 	const more = el("button", { type: "button" }, t("+ Add"));
 	more.onclick = () => add();
-	if (reference) box.append(el("label", { class: "field" },
+	if (reference) box.append(el("div", { class: "field" },
 		el("span", { class: "field-label" }, t('Model of the "$ saved" card')), reference));
 	if (head) rows.prepend(head);
 	box.append(rows, more);
@@ -595,7 +615,7 @@ function languagePanel() {
 		loadSettings();
 	};
 	return panel(t("Language"), t("The language of this dashboard, in this browser. By default, the browser's language."),
-		el("div", { class: "fields" }, el("label", { class: "field" }, el("span", { class: "field-label" }, t("Language")), select)));
+		el("div", { class: "fields" }, el("div", { class: "field" }, el("span", { class: "field-label" }, t("Language")), select)));
 }
 
 async function loadSettings() {
@@ -704,7 +724,7 @@ document.addEventListener("click", (event) => {
 	else if (d.update) {
 		status(d.update === "check" ? t("Checking…") : t("Updating…"), true);
 		api("api/update", "POST", { checkOnly: d.update === "check" })
-			.then((result) => status(result.message, true), (error) => status(error.message, false));
+			.then((result) => status(serverText(result.message), true), (error) => status(error.message, false));
 	}
 	else if (d.toggleSkill)
 		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
