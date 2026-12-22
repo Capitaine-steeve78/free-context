@@ -143,6 +143,33 @@ export const FR: Record<string, string> = {
 		"Coût de la passerelle par membre de l'équipe",
 	"no account": "sans compte",
 	"Search a model": "Chercher un modèle",
+	"Sign in": "Se connecter",
+	"Dashboard on the server": "Dashboard sur le serveur",
+	"The team server's own dashboard (port 8788), where everyone signs in with their own team token. Off by default; applies at the next start.":
+		"Le dashboard du serveur d'équipe lui-même (port 8788), où chacun se connecte avec son propre jeton d'équipe. Désactivé par défaut ; s'applique au prochain démarrage.",
+	"Sign out": "Se déconnecter",
+	Token: "Jeton",
+	"Use your own team token (fc_…), the one your admin gave you. It is kept in a cookie for 12 hours, never in the address.":
+		"Utilise ton propre jeton d'équipe (fc_…), celui que ton admin t'a donné. Il est gardé 12 heures dans un cookie, jamais dans l'adresse.",
+	"Team server {server}, signed in as {name} ({role}).":
+		"Serveur d'équipe {server}, connecté en tant que {name} ({role}).",
+	"Team server, signed in as {name} ({role}).":
+		"Serveur d'équipe, connecté en tant que {name} ({role}).",
+	admin: "admin",
+	member: "membre",
+	Read: "Lire",
+	"Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.":
+		"Tes notes enregistrées avec <code>memory_save</code> sur le serveur d'équipe, tous projets confondus. Les notes d'équipe sont partagées par tous.",
+	"Sign in with your token.": "Connecte-toi avec ton jeton.",
+	"Unknown token.": "Jeton inconnu.",
+	"Too many wrong tokens: try again in 15 minutes.":
+		"Trop de jetons faux : réessaie dans 15 minutes.",
+	"Only an admin of the team server can see or change this.":
+		"Seul un admin du serveur d'équipe peut voir ou changer ceci.",
+	"The team server {server} does not answer: {error}":
+		"Le serveur d'équipe {server} ne répond pas : {error}",
+	"The team server {server} is older than this machine: update it to see its data here.":
+		"Le serveur d'équipe {server} est plus ancien que cette machine : mets-le à jour pour voir ses données ici.",
 	"model name": "nom du modèle",
 	"Back to the shipped price": "Revenir au prix livré",
 	"+ Add a model": "+ Ajouter un modèle",

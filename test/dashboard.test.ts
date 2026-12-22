@@ -132,10 +132,10 @@ describe("Insight dashboard", () => {
 		expect((await fetch(`${base}/api/skills/review`)).status).toBe(404);
 	});
 
-	it("requires the token when one is set", async () => {
+	it("requires the token when one is set, never in the address", async () => {
 		const base = await start("s3cret");
 		expect((await fetch(`${base}/api/overview`)).status).toBe(401);
-		expect((await fetch(`${base}/api/overview?token=s3cret`)).status).toBe(200);
+		expect((await fetch(`${base}/api/overview?token=s3cret`)).status).toBe(401);
 		expect(
 			(
 				await fetch(`${base}/api/overview`, {
@@ -291,10 +291,10 @@ describe("dashboard management", () => {
 		);
 	});
 
-	it("still requires the access token for changes when one is set", async () => {
+	it("still refuses changes without the write key when a token is set", async () => {
 		const { base } = await session("s3cret");
 		expect((await fetch(`${base}/api/team`, { method: "POST" })).status).toBe(
-			401,
+			403,
 		);
 	});
 });

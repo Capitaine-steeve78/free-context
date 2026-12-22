@@ -24,7 +24,10 @@ et le pourcentage téléchargé. Le dashboard vérifie au plus une fois par heur
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
 | Réglages | La langue du dashboard. Puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ : mises à jour (avec des boutons pour en chercher et en installer une), recherche par le sens, sandbox, règles Protect, prix des modèles (un tableau groupé par fournisseur, avec recherche, prix modifiés repérés et retour au prix livré, et les prix des longs prompts à un clic ; le modèle de la carte « $ économisés »), passerelle, accès distant et pages web. Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
 
-Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
+Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`) :
+la page le demande une fois et le garde 12 heures dans un cookie, jamais dans l'adresse. Sur un
+client léger d'un serveur d'équipe, le dashboard montre les données du serveur, comme ton compte
+peut les voir : voir [le dashboard d'équipe](team-server.md).
 Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard
 connaît : un autre site ouvert dans ton navigateur ne peut rien changer.
 

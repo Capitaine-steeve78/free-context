@@ -57,7 +57,7 @@ export function processHook(
 		adapter.capabilities.replaceToolOutput
 			? {
 					store: new Store(join(dataDir, files.index)),
-					stats: new Stats(join(dataDir, files.stats)),
+					stats: new Stats(join(dataDir, files.stats), sources.owner),
 					owner: sources.owner,
 				}
 			: undefined;

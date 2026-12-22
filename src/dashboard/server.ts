@@ -1,5 +1,7 @@
 // "Insight" dashboard: a small local web server to see and manage Free-Context.
-// It listens on 127.0.0.1 by default; to open it to other machines, a token is mandatory.
+// It listens on 127.0.0.1 by default; to open it to other machines, one must sign in: with the
+// machine's token, or on a team server with one's own team token, whose role decides the rights.
+// On a light client of a team server, it shows the server's data, read with the client's token.
 // Every change (POST, PUT, DELETE) also needs the page's write key, so another website open
 // in the same browser cannot change anything (CSRF).
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -9,6 +11,7 @@ import type { Server as HttpsServer } from "node:https";
 import { join } from "node:path";
 import { z } from "zod";
 import { readAsset } from "../assets.js";
+import type { RemoteConfig } from "../client/config.js";
 import { CodeGraph } from "../code/graph.js";
 import { writeJson } from "../core/config.js";
 import { errorMessage } from "../core/errors.js";
@@ -27,6 +30,7 @@ import {
 import {
 	ACCOUNT_NAME,
 	gatewayConfigSchema,
+	type Role,
 	UserStore,
 } from "../gateway/team.js";
 import { readLimited } from "../shared/body.js";
@@ -53,11 +57,45 @@ import { DASHBOARD_HTML } from "./page.js";
 
 export interface DashboardOptions {
 	dataDir: string;
-	/** If set, every request must carry it (?token=… or Authorization: Bearer …). */
+	/** This machine's dashboard beyond 127.0.0.1: whoever signs in with this token has every right. */
 	token?: string;
+	/** A team server's dashboard: each person signs in with their own team token and its role. */
+	users?: UserStore;
+	/** This machine is a light client: the data shown is the team server's, read with its token. */
+	remote?: RemoteConfig;
 	/** Certificate files: HTTPS instead of HTTP. */
 	tls?: TlsFiles | undefined;
 }
+
+/** A team account asking. Its role is read again at each request. */
+export interface Account {
+	name: string;
+	role: Role;
+}
+
+/** Where the page runs, so that it shows what makes sense there. */
+type Place = "local" | "server" | "client";
+
+/**
+ * What a member may do, method and path: their own activity, memory notes, and the team's skills
+ * to read. Anything else is an admin's: refused by default, whatever the page shows.
+ */
+const MEMBER_ROUTES: [string, RegExp][] = [
+	["GET", /^\/api\/whoami$/],
+	["GET", /^\/api\/overview$/],
+	["GET", /^\/api\/memory$/],
+	["DELETE", /^\/api\/memory\/[^/]+$/],
+	["GET", /^\/api\/skills(\/.+)?$/],
+];
+
+/** On a light client, what stays this machine's own: its binary's version and update, its code index. */
+const CLIENT_LOCAL = /^\/api\/(update|version|code)(\/|$)/;
+
+const SESSION_COOKIE = "fc_session";
+const SESSION_MS = 12 * 60 * 60 * 1000;
+/** Wrong tokens allowed from one address before it must wait. */
+const SIGN_IN_TRIES = 5;
+const SIGN_IN_WAIT_MS = 15 * 60 * 1000;
 
 /** Header that carries the write key embedded in the page. */
 export const WRITE_KEY_HEADER = "x-free-context-write-key";
@@ -239,19 +277,113 @@ export function createDashboard(
 			"{{STRINGS}}",
 			JSON.stringify({ fr: FR }).replaceAll("<", "\\u003c"),
 		);
+	const signIn = new SignIn(options);
 
 	return serveHttp((req, res) => {
-		handle(req, res, options, writeKey, page).catch((error: unknown) => {
-			const status = error instanceof HttpError ? error.status : 500;
-			const message =
-				error instanceof z.ZodError
-					? z.prettifyError(error)
-					: errorMessage(error);
-			send(res, error instanceof z.ZodError ? 400 : status, {
-				error: message,
-			});
-		});
+		handle(req, res, options, writeKey, page, signIn).catch((error: unknown) =>
+			fail(res, error),
+		);
 	}, options.tls);
+}
+
+/**
+ * The team server's API, for its team tokens (the shared server checked the token): what a light
+ * client's dashboard shows. Changes need no write key there, as no browser sends a Bearer token
+ * on its own.
+ */
+export function serveTeamApi(
+	req: IncomingMessage,
+	res: ServerResponse,
+	dataDir: string,
+	account: Account,
+): void {
+	const url = new URL(req.url ?? "/", "http://dashboard");
+	api(req, res, url, { dataDir, account, team: true, place: "server" }).catch(
+		(error: unknown) => fail(res, error),
+	);
+}
+
+function fail(res: ServerResponse, error: unknown): void {
+	if (res.headersSent) return void res.end();
+	const status = error instanceof HttpError ? error.status : 500;
+	const message =
+		error instanceof z.ZodError ? z.prettifyError(error) : errorMessage(error);
+	send(res, error instanceof z.ZodError ? 400 : status, { error: message });
+}
+
+/** Who signed in, kept in a cookie for a while; wrong tokens slow down the address that sends them. */
+class SignIn {
+	/** Session id → the account's name, or null for the holder of the machine's token. */
+	readonly #sessions = new Map<
+		string,
+		{ name: string | null; expires: number }
+	>();
+	readonly #failures = new Map<string, { count: number; since: number }>();
+
+	constructor(private readonly options: DashboardOptions) {}
+
+	get required(): boolean {
+		return this.options.token !== undefined || this.options.users !== undefined;
+	}
+
+	/** The account a token opens: null for the machine's token, undefined for none. */
+	#open(token: string): string | null | undefined {
+		if (this.options.token && sameSecret(token, this.options.token))
+			return null;
+		return token ? this.options.users?.findByToken(token)?.name : undefined;
+	}
+
+	/** A new session for a token, or an error: wrong token, or too many tries from this address. */
+	start(req: IncomingMessage, token: string): string {
+		const address = req.socket.remoteAddress ?? "";
+		const now = Date.now();
+		const failed = this.#failures.get(address);
+		if (failed && now - failed.since > SIGN_IN_WAIT_MS)
+			this.#failures.delete(address);
+		if ((this.#failures.get(address)?.count ?? 0) >= SIGN_IN_TRIES)
+			throw new HttpError(
+				429,
+				"Too many wrong tokens: try again in 15 minutes.",
+			);
+		const name = this.#open(token);
+		if (name === undefined) {
+			const entry = this.#failures.get(address) ?? { count: 0, since: now };
+			entry.count++;
+			this.#failures.set(address, entry);
+			throw new HttpError(401, "Unknown token.");
+		}
+		this.#failures.delete(address);
+		const id = randomBytes(32).toString("base64url");
+		this.#sessions.set(id, { name, expires: now + SESSION_MS });
+		return id;
+	}
+
+	end(req: IncomingMessage): void {
+		this.#sessions.delete(cookie(req, SESSION_COOKIE));
+	}
+
+	/**
+	 * Who is asking: the session's account (its role read now: a removed account is out at once),
+	 * a Bearer token's, or null for the machine's token holder. Undefined: not signed in.
+	 */
+	who(req: IncomingMessage): Account | null | undefined {
+		const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+		let name: string | null | undefined;
+		if (bearer !== undefined) name = this.#open(bearer);
+		else {
+			const id = cookie(req, SESSION_COOKIE);
+			const session = this.#sessions.get(id);
+			if (session && session.expires < Date.now()) this.#sessions.delete(id);
+			else name = session?.name;
+		}
+		if (name === null || name === undefined) return name;
+		const user = this.options.users?.list().find((u) => u.name === name);
+		return user && { name: user.name, role: user.role };
+	}
+
+	cookie(id: string): string {
+		return `${SESSION_COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${this.options.tls ? "; Secure" : ""}`;
+	}
 }
 
 async function handle(
@@ -260,12 +392,11 @@ async function handle(
 	options: DashboardOptions,
 	writeKey: string,
 	page: string,
+	signIn: SignIn,
 ): Promise<void> {
-	if (options.token && !sameSecret(bearerOrQuery(req), options.token))
-		throw new HttpError(401, "Missing or wrong token.");
-	// Without a token the dashboard is local only. Checking the Host header stops a website
+	// Without signing in the dashboard is local only. Checking the Host header stops a website
 	// whose domain name points to 127.0.0.1 (DNS rebinding) from reading the page.
-	if (!options.token && !isLoopback(hostname(req.headers.host)))
+	if (!signIn.required && !isLoopback(hostname(req.headers.host)))
 		throw new HttpError(403, "Unexpected Host header.");
 
 	const method = req.method ?? "GET";
@@ -276,9 +407,17 @@ async function handle(
 
 	const url = new URL(req.url ?? "/", "http://dashboard");
 	const path = url.pathname;
-	const { dataDir } = options;
 
 	if (method === "GET" && path === "/") {
+		// An old link with ?token=: signed in, then the token leaves the address bar.
+		const token = url.searchParams.get("token");
+		if (token !== null && signIn.required) {
+			const id = signIn.start(req, token);
+			res
+				.writeHead(303, { location: "/", "set-cookie": signIn.cookie(id) })
+				.end();
+			return;
+		}
 		res
 			.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
@@ -290,8 +429,137 @@ async function handle(
 			.end(page);
 		return;
 	}
+	if (method === "POST" && path === "/api/sign-in") {
+		const { token } = z
+			.object({ token: z.string().max(200) })
+			.parse(await readBody(req));
+		res
+			.writeHead(200, {
+				"content-type": "application/json",
+				"set-cookie": signIn.cookie(signIn.start(req, token.trim())),
+			})
+			.end("{}");
+		return;
+	}
+	if (method === "POST" && path === "/api/sign-out") {
+		signIn.end(req);
+		res
+			.writeHead(200, {
+				"content-type": "application/json",
+				"set-cookie": `${SESSION_COOKIE}=; Path=/; Max-Age=0`,
+			})
+			.end("{}");
+		return;
+	}
+
+	let account: Account | undefined;
+	if (signIn.required) {
+		const who = signIn.who(req);
+		if (who === undefined) throw new HttpError(401, "Sign in with your token.");
+		account = who ?? undefined;
+	}
+	const place: Place = options.users
+		? "server"
+		: options.remote
+			? "client"
+			: "local";
+	if (options.remote && path.startsWith("/api/") && !CLIENT_LOCAL.test(path))
+		return forward(req, res, options.remote, `${path}${url.search}`);
+	return api(req, res, url, {
+		dataDir: options.dataDir,
+		account,
+		team: options.users !== undefined,
+		place,
+		signedIn: signIn.required,
+	});
+}
+
+/**
+ * A light client's request, sent on to its team server with the client's token. The server
+ * decides what this account may see. /api/server/… is the server's own version and update.
+ */
+async function forward(
+	req: IncomingMessage,
+	res: ServerResponse,
+	remote: RemoteConfig,
+	path: string,
+): Promise<void> {
+	const method = req.method ?? "GET";
+	const body =
+		method === "GET" ? undefined : JSON.stringify(await readBody(req));
+	let response: Response;
+	try {
+		response = await fetch(
+			remote.server + path.replace(/^\/api\/server\//, "/api/"),
+			{
+				method,
+				headers: {
+					authorization: `Bearer ${remote.token}`,
+					...(body === undefined ? {} : { "content-type": "application/json" }),
+				},
+				body: body ?? null,
+				signal: AbortSignal.timeout(30_000),
+			},
+		);
+	} catch (error) {
+		throw new HttpError(
+			502,
+			`The team server ${remote.server} does not answer: ${errorMessage(error)}`,
+		);
+	}
+	let data: unknown = await response.json().catch(() => ({}));
+	if (response.status === 404 && path.startsWith("/api/whoami"))
+		throw new HttpError(
+			502,
+			`The team server ${remote.server} is older than this machine: update it to see its data here.`,
+		);
+	// The page needs to know it runs on a light client, and of which server.
+	if (response.ok && path.startsWith("/api/whoami"))
+		data = { ...(data as object), place: "client", server: remote.server };
+	send(res, response.status, data);
+}
+
+interface ApiContext {
+	dataDir: string;
+	/** A team account, or undefined for the person at this machine (every right). */
+	account: Account | undefined;
+	/** A team server: its team files (shared index and savings, each member's notes). */
+	team: boolean;
+	place: Place;
+	signedIn?: boolean;
+}
+
+async function api(
+	req: IncomingMessage,
+	res: ServerResponse,
+	url: URL,
+	{ dataDir, account, team, place, signedIn = false }: ApiContext,
+): Promise<void> {
+	const method = req.method ?? "GET";
+	// On the team server itself, /api/server/… is the same as /api/….
+	const path = url.pathname.replace(/^\/api\/server\//, "/api/");
+	const member = account?.role === "member";
+	if (member && !MEMBER_ROUTES.some(([m, p]) => m === method && p.test(path)))
+		throw new HttpError(
+			403,
+			"Only an admin of the team server can see or change this.",
+		);
+
+	if (method === "GET" && path === "/api/whoami")
+		return send(res, 200, {
+			place,
+			signedIn: signedIn || place === "server",
+			...(account ? { name: account.name, role: account.role } : {}),
+		});
 	if (method === "GET" && path === "/api/overview")
-		return send(res, 200, readOverview(dataDir));
+		return send(
+			res,
+			200,
+			readOverview(dataDir, {
+				team,
+				user: member ? account?.name : undefined,
+			}),
+		);
 
 	// --- Updates: the version, a check, and the install of a newer one (Settings tab) ---
 	if (method === "GET" && path === "/api/version")
@@ -460,12 +728,17 @@ async function handle(
 	}
 
 	// --- Personal memory notes (team notes live in each project's repository) ---
+	// On a team server, each account's own, filed under its name as the shared server does.
+	const notesDir =
+		team && account
+			? join(dataDir, "users", encodeURIComponent(account.name))
+			: dataDir;
 	if (method === "GET" && path === "/api/memory")
-		return send(res, 200, listPersonalNotes(dataDir));
+		return send(res, 200, listPersonalNotes(notesDir));
 	if (method === "DELETE" && path.startsWith("/api/memory/")) {
 		const id = decodeURIComponent(path.slice("/api/memory/".length));
-		const note = listPersonalNotes(dataDir).find((n) => n.id === id);
-		if (!note || !new Memory(dataDir, note.project).delete(id, "personal"))
+		const note = listPersonalNotes(notesDir).find((n) => n.id === id);
+		if (!note || !new Memory(notesDir, note.project).delete(id, "personal"))
 			throw new HttpError(404, `No personal note with id ${id}.`);
 		return send(res, 200, { removed: id });
 	}
@@ -473,7 +746,9 @@ async function handle(
 	// --- Indexed sources (labels contain ':' and '/', so it is a query parameter) ---
 	if (method === "DELETE" && path === "/api/sources") {
 		const label = url.searchParams.get("label") ?? "";
-		const store = new Store(join(dataDir, "index.sqlite"));
+		const store = new Store(
+			join(dataDir, team ? "shared-index.sqlite" : "index.sqlite"),
+		);
 		try {
 			if (!store.deleteSource(label))
 				throw new HttpError(404, `No source named "${label}".`);
@@ -511,17 +786,18 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 	}
 }
 
+/** A cookie's value, or "" without it. */
+function cookie(req: IncomingMessage, name: string): string {
+	for (const part of (req.headers.cookie ?? "").split(";")) {
+		const [key, ...value] = part.trim().split("=");
+		if (key === name) return value.join("=");
+	}
+	return "";
+}
+
 function header(req: IncomingMessage, name: string): string {
 	const value = req.headers[name];
 	return (Array.isArray(value) ? value[0] : value) ?? "";
-}
-
-function bearerOrQuery(req: IncomingMessage): string {
-	return (
-		req.headers.authorization?.replace(/^Bearer\s+/i, "") ??
-		new URL(req.url ?? "/", "http://dashboard").searchParams.get("token") ??
-		""
-	);
 }
 
 /** Constant-time comparison, so a secret cannot be guessed from response times. */

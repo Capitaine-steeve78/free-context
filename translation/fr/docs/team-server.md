@@ -10,7 +10,7 @@ place faire tourner Free-Context sur un serveur et ne garder qu'un client léger
 | Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
 
 **Sur le serveur**, une seule commande lance le serveur partagé (port 8789), le gateway (8787) et
-le dashboard (8788) :
+le dashboard (8788) s'il est activé :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
@@ -24,9 +24,7 @@ chemin.
 
 Au premier démarrage, la commande crée un compte `admin` et affiche son jeton (sans terminal, elle
 l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoute un
-compte par
-développeur avec `free-context team add <nom>` ou depuis le dashboard. Sans `--token`, le
-dashboard reçoit un nouveau jeton à chaque démarrage, affiché dans la sortie. Le gateway ne
+compte par développeur avec `free-context team add <nom>` ou depuis le dashboard. Le gateway ne
 démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `gateway.json`. Chaque
 partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
 `free-context dashboard`.
@@ -39,8 +37,7 @@ le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
 - démarre au boot et redémarre après un plantage ;
 - redémarre quand son binaire change, donc une mise à jour (la quotidienne, `ctx_update` par un
   admin, ou une nouvelle installation) sert tout de suite ;
-- garde ses réglages dans `/etc/free-context/server.env`, lisible par root seulement : le jeton du
-  dashboard (le même à chaque redémarrage) et qui peut le joindre.
+- garde qui peut le joindre dans `/etc/free-context/server.env`, lisible par root seulement.
 
 **Qui peut joindre le service.** L'installation le demande : cette machine seulement (par défaut),
 le réseau en HTTPS (elle demande le certificat et sa clé, que l'utilisateur `free-context` doit
@@ -60,6 +57,23 @@ dans `/etc/free-context`) :
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
 ```
+
+**Le dashboard d'équipe.** Chaque développeur ouvre le dashboard sur sa propre machine, comme
+d'habitude (`free-context dashboard`) : sur un client léger, il montre les données du serveur
+d'équipe, lues avec le jeton que le client garde déjà. Ce que chacun voit dépend de son compte, et
+le serveur le vérifie à chaque requête :
+
+| Compte | Voit et peut changer |
+| ------ | -------------------- |
+| membre | Sa propre activité, ses graphiques et ses coûts de passerelle, ses propres notes de mémoire (et peut les supprimer), et les skills de l'équipe, en lecture. |
+| admin  | Tout : l'activité de toute l'équipe, les comptes, les réglages du serveur et ses mises à jour, les skills. |
+
+Ce qui n'est pas donné à un membre est refusé par le serveur, quoi que montre la page. Le dashboard
+du serveur lui-même (port 8788) est désactivé par défaut ; `free-context remote dashboard on`
+l'active, au prochain démarrage. On s'y connecte avec son propre jeton d'équipe : il est gardé 12
+heures dans un cookie, jamais dans l'adresse, et cinq jetons faux d'affilée font attendre cette
+adresse 15 minutes. Depuis la 0.7.0, il n'y a plus de jeton unique pour le dashboard : `--token` et
+`FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à `free-context server`.
 
 **Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 

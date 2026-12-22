@@ -47,7 +47,7 @@ SERVICE_USER=free-context
 SERVICE_HOME=/var/lib/free-context
 # The binary lives in the service user's home: the server can then update itself without root.
 SERVICE_BIN=$SERVICE_HOME/bin/free-context
-# Its settings (address, certificate, dashboard token): root's, read by systemd.
+# Its settings (address, certificate): root's, read by systemd.
 SERVICE_CONF=/etc/free-context
 SERVICE_ENV=$SERVICE_CONF/server.env
 UNITS=/etc/systemd/system
@@ -115,17 +115,12 @@ install_service() {
 	as_service "$SERVICE_BIN" remote on
 	as_service "$SERVICE_BIN" update channel "$CHANNEL" >/dev/null
 	tty_in as_service "$SERVICE_BIN" embeddings
-	# A dashboard token that stays the same across restarts. Before 0.7.0 it was in the service's folder.
-	token=$(service_setting FREE_CONTEXT_DASHBOARD_TOKEN)
-	[ -n "$token" ] || token=$(as_service sed -n 's/^FREE_CONTEXT_DASHBOARD_TOKEN=//p' "$SERVICE_HOME/dashboard.env" 2>/dev/null) || token=
-	[ -n "$token" ] || token=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')
-	# The lines added by hand are kept.
+	# The lines added by hand are kept (not the dashboard token of installs before 0.7.0, no longer used).
 	others=$(as_root cat "$SERVICE_ENV" 2>/dev/null | grep -vE '^FREE_CONTEXT_(DASHBOARD_TOKEN|HOST|TLS_CERT|TLS_KEY)=') || others=
 	as_root install -d -m 755 "$SERVICE_CONF"
 	{
 		printf 'FREE_CONTEXT_HOST=%s\n' "$HOST"
 		[ -z "$CERT" ] || printf 'FREE_CONTEXT_TLS_CERT=%s\nFREE_CONTEXT_TLS_KEY=%s\n' "$CERT" "$KEY"
-		printf 'FREE_CONTEXT_DASHBOARD_TOKEN=%s\n' "$token"
 		[ -z "$others" ] || printf '%s\n' "$others"
 	} | as_root sh -c 'umask 077; cat >"$1"' sh "$SERVICE_ENV"
 	as_root tee "$UNITS/free-context.service" >/dev/null <<UNIT
@@ -185,7 +180,6 @@ UNIT
 	esac
 	step "To change who can reach it: edit $SERVICE_ENV, then sudo systemctl restart free-context (see docs/team-server.md)."
 	step "On a new server, the first admin token is in (read it, then delete it): sudo cat $SERVICE_HOME/.local/share/free-context/first-admin-token.txt"
-	step "Dashboard token: sudo cat $SERVICE_ENV"
 	step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
 }
 
