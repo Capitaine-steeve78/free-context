@@ -232,12 +232,6 @@ export async function downloadModel(
 	if (LOCAL_MODELS[name]) await modelFiles(cacheDir, name, options);
 }
 
-/** Whether every file of the model `name` is already on this machine. */
-export const modelPresent = (cacheDir: string, name: string) =>
-	Object.keys(LOCAL_MODELS[name]?.files ?? {}).every((file) =>
-		existsSync(cachePath(join(cacheDir, name), file)),
-	);
-
 /**
  * Embedder that runs `name` (a key of LOCAL_MODELS) on this machine. Nothing is sent anywhere;
  * the only network use is the one-time download of the model into `cacheDir`.
