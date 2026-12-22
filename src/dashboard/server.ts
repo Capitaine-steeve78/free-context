@@ -106,8 +106,8 @@ const SIGN_IN_WAIT_MS = 15 * 60 * 1000;
 
 /** Header that carries the write key embedded in the page. */
 export const WRITE_KEY_HEADER = "x-free-context-write-key";
-/** Largest request body accepted (a settings file is a few KB). */
-const MAX_BODY_BYTES = 1_000_000;
+/** Largest request body accepted: a whole skill, 1 MB of text, with its JSON escapes. */
+const MAX_BODY_BYTES = 3_000_000;
 
 const price = z.number().nonnegative();
 /** A model's prices, for every request and again for its long prompts. */
@@ -193,10 +193,16 @@ function pricesText(file: string): string {
 	}
 }
 
-/** Either a new text (and optionally its state), or only a new state. */
+/** Either a new text (alone or with all its files, and optionally its state), or only a new state. */
 const skillBodySchema = z.object({
 	content: z.string().optional(),
 	enabled: z.boolean().optional(),
+	/** With it, the whole skill is saved at once: these files and no others. */
+	files: z
+		.array(z.object({ path: z.string(), content: z.string() }))
+		.optional(),
+	/** With files: the person agreed to replace the skill of that name. */
+	replace: z.boolean().default(false),
 });
 
 const teamMemberSchema = z.object({
@@ -737,11 +743,16 @@ async function api(
 			return send(res, 200, { name, content, files: skills.files(name) });
 		}
 		if (method === "PUT") {
-			const { content, enabled } = skillBodySchema.parse(await readBody(req));
+			const { content, enabled, files, replace } = skillBodySchema.parse(
+				await readBody(req),
+			);
 			if (content === undefined && skills.read(name) === undefined)
 				throw new HttpError(404, `No skill named "${name}".`);
+			if (files && !replace && skills.read(name) !== undefined)
+				throw new HttpError(409, `The skill ${name} already exists.`);
 			try {
 				if (content === undefined) skills.setEnabled(name, enabled ?? true);
+				else if (files) skills.saveWhole(name, content, files, enabled ?? true);
 				else skills.save(name, content, enabled ?? true);
 			} catch (error) {
 				throw new HttpError(400, errorMessage(error));

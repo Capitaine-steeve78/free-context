@@ -10,10 +10,11 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { writeJson } from "./config.js";
 import { findSecret } from "./secrets.js";
 
@@ -85,6 +86,64 @@ export class Skills {
 		this.setEnabled(name, enabled);
 	}
 
+	/**
+	 * Saves a skill with all its files, in place of the one of that name if there is one: all of
+	 * it, or nothing. Throws with every refused file, one per line.
+	 */
+	saveWhole(
+		name: string,
+		content: string,
+		files: { path: string; content: string }[],
+		enabled = true,
+	): void {
+		checkSkill(name, content);
+		const seen = new Set<string>();
+		const problems = files.flatMap((file) => {
+			// Windows and macOS see one file in "A.md" and "a.md".
+			const key = file.path.toLowerCase();
+			const twice = seen.has(key);
+			seen.add(key);
+			return twice
+				? `${file.path}: given twice.`
+				: (fileProblem(file.path, file.content) ?? []);
+		});
+		if (problems.length > 0) throw new Error(problems.join("\n"));
+		checkTotal(
+			content,
+			files.map((f) => ({
+				path: f.path,
+				bytes: Buffer.byteLength(f.content),
+			})),
+		);
+
+		// Written aside, then put in place. The dots keep these folders out of list().
+		const target = join(this.#dir, name);
+		const next = `${target}.new`;
+		const old = `${target}.old`;
+		// The last replacement was cut short: the skill is still in the old folder.
+		if (existsSync(old) && !existsSync(target)) renameSync(old, target);
+		for (const dir of [next, old])
+			rmSync(dir, { recursive: true, force: true });
+		try {
+			mkdirSync(next, { recursive: true });
+			for (const file of [{ path: "SKILL.md", content }, ...files]) {
+				mkdirSync(dirname(join(next, file.path)), { recursive: true });
+				writeFileSync(join(next, file.path), file.content);
+			}
+			if (existsSync(target)) renameSync(target, old);
+			try {
+				renameSync(next, target);
+			} catch (error) {
+				if (existsSync(old)) renameSync(old, target);
+				throw error;
+			}
+			rmSync(old, { recursive: true, force: true });
+		} finally {
+			rmSync(next, { recursive: true, force: true });
+		}
+		this.setEnabled(name, enabled);
+	}
+
 	/** The files beside SKILL.md, by path. Links are left out: they could point anywhere. */
 	files(name: string): SkillFile[] {
 		if (this.read(name) === undefined) return [];
@@ -117,24 +176,13 @@ export class Skills {
 	saveFile(name: string, path: string, content: string): void {
 		if (this.read(name) === undefined)
 			throw new Error(`No skill named "${name}": save its SKILL.md first.`);
-		if (!SKILL_FILE.test(path) || path === "SKILL.md")
-			throw new Error(
-				"A file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.",
-			);
-		const bytes = Buffer.byteLength(content);
-		if (bytes > MAX_SKILL_BYTES)
-			throw new Error("A file must stay under 100 KB.");
+		const problem = fileProblem(path, content);
+		if (problem) throw new Error(problem);
 		const others = this.files(name).filter((f) => f.path !== path);
-		if (others.length + 1 > MAX_FILES)
-			throw new Error(`A skill holds at most ${MAX_FILES} files.`);
-		const skillBytes = Buffer.byteLength(this.read(name) ?? "");
-		if (
-			others.reduce((n, f) => n + f.bytes, skillBytes + bytes) > MAX_TOTAL_BYTES
-		)
-			throw new Error("A skill and its files must stay under 1 MB in all.");
-		const secret = findSecret(content);
-		if (secret)
-			throw new Error(`The file seems to contain a secret (${secret}).`);
+		checkTotal(this.read(name) ?? "", [
+			...others,
+			{ path, bytes: Buffer.byteLength(content) },
+		]);
 		const full = join(this.#dir, name, path);
 		mkdirSync(join(full, ".."), { recursive: true });
 		const root = realpathSync(join(this.#dir, name));
@@ -174,6 +222,27 @@ export class Skills {
 	}
 }
 
+/** Why a file beside SKILL.md is refused, or undefined. */
+function fileProblem(path: string, content: string): string | undefined {
+	if (!SKILL_FILE.test(path) || path === "SKILL.md")
+		return `${path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.`;
+	if (Buffer.byteLength(content) > MAX_SKILL_BYTES)
+		return `${path}: a file must stay under 100 KB.`;
+	if (content.includes("\0")) return `${path}: not a text file.`;
+	const secret = findSecret(content);
+	return secret && `${path}: seems to contain a secret (${secret}).`;
+}
+
+function checkTotal(content: string, files: SkillFile[]): void {
+	if (files.length > MAX_FILES)
+		throw new Error(`A skill holds at most ${MAX_FILES} files.`);
+	if (
+		files.reduce((n, f) => n + f.bytes, Buffer.byteLength(content)) >
+		MAX_TOTAL_BYTES
+	)
+		throw new Error("A skill and its files must stay under 1 MB in all.");
+}
+
 /** The checks a skill must pass before it is saved. */
 export function checkSkill(name: string, content: string): void {
 	if (!SKILL_NAME.test(name))
@@ -203,16 +272,23 @@ export function checkSkill(name: string, content: string): void {
 		throw new Error(`The skill seems to contain a secret (${secret}).`);
 }
 
-/** `key: value` lines between the first two `---` lines. Enough for name and description. */
+/**
+ * `key: value` lines between the first two `---` lines, and texts on several lines: indented under
+ * their key, after `>`, `|` or nothing. Enough for name and description.
+ */
 export function frontMatter(text: string): Record<string, string> {
 	const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
 	const fields: Record<string, string> = {};
+	let key: string | undefined;
 	for (const line of match?.[1]?.split(/\r?\n/) ?? []) {
 		const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
-		if (field?.[1])
-			fields[field[1]] = (field[2] ?? "")
-				.replace(/^(["'])(.*)\1$/, "$2")
-				.trim();
+		if (field?.[1]) {
+			key = field[1];
+			fields[key] = (field[2] ?? "").replace(/^[>|][+-]?\s*$/, "").trim();
+		} else if (key && /^\s+\S/.test(line))
+			fields[key] = `${fields[key]} ${line.trim()}`.trim();
 	}
+	for (const [name, value] of Object.entries(fields))
+		fields[name] = value.replace(/^(["'])(.*)\1$/, "$2").trim();
 	return fields;
 }
