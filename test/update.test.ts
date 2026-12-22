@@ -19,15 +19,30 @@ import {
 } from "../src/update.js";
 
 // A fake GitHub: no network in tests.
-function fakeGitHub(tag: string, binary: string, published = binary) {
+// checksum: a .sha256 file (older releases) or GitHub's digest of the binary, never both.
+function fakeGitHub(
+	tag: string,
+	binary: string,
+	published = binary,
+	checksum: "file" | "digest" = "file",
+) {
 	const name = assetName() ?? "free-context-linux-x64";
 	const sha = createHash("sha256").update(published).digest("hex");
 	const release = {
 		tag_name: tag,
-		assets: [
-			{ name, browser_download_url: "https://x/bin" },
-			{ name: `${name}.sha256`, browser_download_url: "https://x/sum" },
-		],
+		assets:
+			checksum === "digest"
+				? [
+						{
+							name,
+							browser_download_url: "https://x/bin",
+							digest: `sha256:${sha}`,
+						},
+					]
+				: [
+						{ name, browser_download_url: "https://x/bin", digest: null },
+						{ name: `${name}.sha256`, browser_download_url: "https://x/sum" },
+					],
 	};
 	return (async (url: string | URL | Request) => {
 		const u = String(url);
@@ -92,6 +107,22 @@ describe.skipIf(assetName() === undefined)("update", () => {
 			expect(
 				readdirSync(dir).filter((f) => f.startsWith("free-context.exe.old")),
 			).toHaveLength(1);
+	});
+
+	it("checks the binary against GitHub's digest when the release has no .sha256 file", async () => {
+		const { dir, executable } = setup();
+		const good = await update(dir, {
+			executable,
+			fetchFn: fakeGitHub("v99.0.0", "new binary", "new binary", "digest"),
+		});
+		expect(good.updated).toBe(true);
+		await expect(
+			update(dir, {
+				executable,
+				fetchFn: fakeGitHub("v99.0.0", "tampered", "new binary", "digest"),
+			}),
+		).rejects.toThrow(/SHA-256/);
+		expect(readFileSync(executable, "utf8")).toBe("new binary");
 	});
 
 	it("changes nothing when the download does not match its checksum", async () => {

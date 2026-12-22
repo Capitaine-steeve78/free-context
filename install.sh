@@ -54,6 +54,10 @@ install_binary() {
 		*) return 1 ;;
 	esac
 	fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
+	expected=$(expected_sha256 "$name")
+	[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
+	[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
+		fail "the downloaded $name does not match its published SHA-256: nothing was installed."
 	step "Installing the standalone binary in $BIN_DIR"
 	mkdir -p "$BIN_DIR"
 	chmod +x "$WORK/free-context"
@@ -63,6 +67,20 @@ install_binary() {
 		*":$BIN_DIR:"*) ;;
 		*) printf 'Note: add %s to your PATH to type free-context anywhere.\n' "$BIN_DIR" ;;
 	esac
+}
+
+# The SHA-256 the release publishes for a file: the digest GitHub computes for it, or else the
+# .sha256 file next to it (releases before GitHub gave digests, or the API out of reach).
+expected_sha256() {
+	sum=
+	[ -n "$TAG" ] && sum=$(fetch "$API/tags/$TAG" 2>/dev/null | tr ',' '\n' |
+		awk -v name="\"name\":\"$1\"" '/"name":"/ { hit = index($0, name) > 0 }
+			hit && /"digest":"sha256:/ { sub(/.*sha256:/, ""); sub(/".*/, ""); print; exit }')
+	[ -n "$sum" ] || sum=$(fetch "$DOWNLOAD/$1.sha256" 2>/dev/null | awk '{ print $1; exit }')
+	printf '%s' "$sum" | tr 'A-F' 'a-f'
+}
+file_sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
 }
 
 # Without a binary: npm installs the release archive, or the source it builds.
@@ -151,7 +169,8 @@ CHANNEL=${CHANNEL:-stable}
 # there is none or the API is out of reach. Other releases hold files Free-Context downloads, such
 # as its embedding model. Sorted by numbers, a final version after its test ones (-dev001).
 release_tag() {
-	fetch "$1" 2>/dev/null | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' |
+	# The API answers on one line: one field per line first.
+	fetch "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' |
 		awk '{ t = substr($0, 2); n = split(t, p, /[.-]/); d = p[4]; gsub(/[^0-9]/, "", d)
 			printf "%d %d %d %d %d %s\n", p[1], p[2], p[3], (n > 3 ? 0 : 1), d, $0 }' |
 		sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6

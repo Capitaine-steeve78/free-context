@@ -102,7 +102,24 @@ try {
     $downloaded = Join-Path $work 'free-context.exe'
     $package = Join-Path $work 'free-context.tgz'
     # The name given by .github/workflows/release.yml.
+    # The SHA-256 the release publishes for a file: the digest GitHub computes for it, or else the
+    # .sha256 file next to it (releases before GitHub gave digests, or the API out of reach).
+    function Get-ExpectedSha256($name) {
+        $sum = $null
+        if ($tag) {
+            try { $sum = @((Invoke-RestMethod "$api/tags/$tag" -Headers $headers).assets | Where-Object { $_.name -eq $name })[0].digest } catch { }
+        }
+        if ($sum -match '^sha256:([0-9a-fA-F]{64})$') { return $Matches[1].ToLower() }
+        $file = Join-Path $work "$name.sha256"
+        if (Fetch "$download/$name.sha256" $file) { return ((Get-Content $file -Raw).Trim() -split '\s+')[0].ToLower() }
+        return $null
+    }
     if ($Channel -ne 'main' -and (Fetch "$download/free-context-windows-x64.exe" $downloaded)) {
+        $expected = Get-ExpectedSha256 'free-context-windows-x64.exe'
+        if (-not $expected) { Fail 'no SHA-256 published for the binary: nothing was installed.' }
+        if ((Get-FileHash $downloaded -Algorithm SHA256).Hash.ToLower() -ne $expected) {
+            Fail 'the downloaded binary does not match its published SHA-256: nothing was installed.'
+        }
         Step "Installing the standalone binary in $binDir"
         New-Item -ItemType Directory -Force $binDir | Out-Null
         $exe = Join-Path $binDir 'free-context.exe'

@@ -125,7 +125,12 @@ async function github(url: string, fetchFn: Fetch): Promise<Response> {
 interface Release {
 	tag_name: string;
 	prerelease?: boolean;
-	assets: { name: string; browser_download_url: string }[];
+	assets: {
+		name: string;
+		browser_download_url: string;
+		/** "sha256:<hex>", computed by GitHub for each file of a release. */
+		digest?: string | null;
+	}[];
 }
 
 /** The release the channel points to, or undefined when there is none. */
@@ -222,8 +227,10 @@ export async function update(
 		};
 
 	const asset = release.assets.find((a) => a.name === name);
+	// GitHub's own digest of the binary; the .sha256 file next to it for releases without one.
+	const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest ?? "")?.[1];
 	const sum = release.assets.find((a) => a.name === `${name}.sha256`);
-	if (!asset || !sum)
+	if (!asset || (!digest && !sum))
 		return {
 			updated: false,
 			latest: release.tag_name,
@@ -249,11 +256,13 @@ export async function update(
 		}
 		return Buffer.concat(parts);
 	};
-	const expected = (await download(sum.browser_download_url))
-		.toString("utf8")
-		.trim()
-		.split(/\s+/)[0]
-		?.toLowerCase();
+	const expected = (
+		digest ??
+		(await download(sum?.browser_download_url ?? ""))
+			.toString("utf8")
+			.trim()
+			.split(/\s+/)[0]
+	)?.toLowerCase();
 	const binary = await download(asset.browser_download_url, options.onProgress);
 	const actual = createHash("sha256").update(binary).digest("hex");
 	if (actual !== expected)
