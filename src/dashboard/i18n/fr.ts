@@ -123,6 +123,50 @@ export const FR: Record<string, string> = {
 		"Les 50 premiers résultats : ajoute un mot pour affiner.",
 
 	// Skills
+	"Import a skill folder": "Importer un dossier de skill",
+	"A folder with SKILL.md and its files, subfolders included. You see everything here before it is saved.":
+		"Un dossier avec SKILL.md et ses fichiers, sous-dossiers compris. Tu vois tout ici avant l'enregistrement.",
+	"Nothing is saved yet: these files are saved together with the skill, by its Save button.":
+		"Rien n'est encore enregistré : ces fichiers le seront en même temps que le skill, avec son bouton Enregistrer.",
+	"No skill yet: an admin of the team can add some.":
+		"Aucun skill pour l'instant : un admin de l'équipe peut en ajouter.",
+	"No skill yet: write the first one below, or import a folder.":
+		"Aucun skill pour l'instant : écris le premier ci-dessous, ou importe un dossier.",
+	"No file: a skill can be SKILL.md alone.":
+		"Aucun fichier : un skill peut se limiter à SKILL.md.",
+	"This folder has no SKILL.md.": "Ce dossier n'a pas de SKILL.md.",
+	"This folder holds several skills: choose the folder of one.":
+		"Ce dossier contient plusieurs skills : choisis le dossier d'un seul.",
+	"Imported skill, not saved yet": "Skill importé, pas encore enregistré",
+	"From {folder}: SKILL.md and {n} files.":
+		"Depuis {folder} : SKILL.md et {n} fichiers.",
+	"Hidden files left out: {n}.": "Fichiers cachés laissés de côté : {n}.",
+	"The skill {name} already exists. Replace it, with all its files?":
+		"Le skill {name} existe déjà. Le remplacer, avec tous ses fichiers ?",
+	"{path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.":
+		"{path} : un chemin de fichier utilise des lettres, chiffres, points, tirets et tirets bas, avec 3 dossiers au plus, ex. references/api.md.",
+	"{path}: a file must stay under 100 KB.":
+		"{path} : un fichier doit faire moins de 100 Ko.",
+	"{path}: not a text file.": "{path} : ce n'est pas un fichier texte.",
+	"{path}: seems to contain a secret ({secret}).":
+		"{path} : semble contenir un secret ({secret}).",
+	"{path}: given twice.": "{path} : donné deux fois.",
+	"A skill holds at most 50 files.": "Un skill contient au plus 50 fichiers.",
+	"A skill and its files must stay under 1 MB in all.":
+		"Un skill et ses fichiers doivent faire moins de 1 Mo en tout.",
+	"A skill must stay under 100 KB: link to longer documents.":
+		"Un skill doit faire moins de 100 Ko : mets un lien vers les documents plus longs.",
+	"A skill name uses lowercase letters, digits and hyphens (at most 64), e.g. deploy-checklist.":
+		"Un nom de skill utilise des minuscules, des chiffres et des tirets (64 au plus), ex. deploy-checklist.",
+	'The file must start with a front matter whose name is "{name}":':
+		'Le fichier doit commencer par un en-tête dont le nom (name) est "{name}" :',
+	"The front matter needs a description: it is what tells the agent when to use the skill.":
+		"L'en-tête a besoin d'une description : c'est elle qui dit à l'agent quand utiliser le skill.",
+	"The description must stay under 1024 characters.":
+		"La description doit faire moins de 1024 caractères.",
+	"The skill seems to contain a secret ({secret}).":
+		"Le skill semble contenir un secret ({secret}).",
+	"The skill {name} already exists.": "Le skill {name} existe déjà.",
 	"Team skills": "Skills d'équipe",
 	"Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).":
 		"Des instructions pour les tâches qui reviennent. Les agents voient le nom et la description de chaque skill activé, et ne lisent le reste que si la tâche correspond (<code>skill_list</code>, <code>skill_read</code>).",
