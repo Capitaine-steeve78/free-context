@@ -17,7 +17,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		color-scheme: dark;
 		--bg: #000000; --text: #d6d6d6; --bright: #ffffff; --dim: #7c7c7c; --line: #222222;
 		/* One accent, turquoise; red only for errors and deletions. */
-		--accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, .12); --ok: #7bc47f; --error: #f0706a;
+		--accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, .12); --error: #f0706a;
 		font: 16px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
 	}
 	/* The tabs in a band on the left, the content over the rest of the screen. */
@@ -138,7 +138,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 	.status { position: sticky; top: 0; z-index: 1; background: var(--bg); white-space: pre-wrap; margin: 0; padding: .4rem 0; }
 	.status:empty { padding: 0; }
-	.status.ok { color: var(--ok); }
+	.status.ok { color: var(--accent); }
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
 	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
