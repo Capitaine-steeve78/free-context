@@ -47,6 +47,11 @@ const PREVIEW_CHARS = 1000;
 const EXEC_OUTPUT_TTL_MS = 24 * 3_600_000;
 /** How long ctx_search waits for the vectors before answering with full-text search alone. */
 const SEARCH_WAIT_MS = 5_000;
+/**
+ * Above this many passages still without a vector, ctx_search does not wait for them: at about
+ * 0.7 s each on a laptop, they would not be ready within SEARCH_WAIT_MS anyway.
+ */
+const SEARCH_WAIT_PASSAGES = 5;
 
 /** Rejects if `promise` takes longer than `ms`. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -810,7 +815,11 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				// Passages are embedded in the background since they were indexed: a short wait for
 				// the last ones, then the search goes on with the vectors that are ready.
 				try {
-					await withTimeout(store.embedded(), SEARCH_WAIT_MS).catch(() => {});
+					const waiting = store.pendingVectors(deps.embedder.model);
+					if (waiting <= SEARCH_WAIT_PASSAGES)
+						await withTimeout(store.embedded(), SEARCH_WAIT_MS).catch(() => {});
+					else
+						note = `\n\n(${waiting} recent passages are still being read for their meaning: until then they are found by their words.)`;
 					const [vector] = await withTimeout(
 						deps.embedder.embed([query], "query"),
 						SEARCH_WAIT_MS,

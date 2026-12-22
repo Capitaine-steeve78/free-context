@@ -282,6 +282,17 @@ export class Store {
 		this.#embedLater();
 	}
 
+	/** How many passages have no vector yet for this model. */
+	pendingVectors(model: string): number {
+		return (
+			this.#db
+				.prepare(
+					"SELECT count(*) AS n FROM chunks c LEFT JOIN chunk_vectors v ON v.chunk_id = c.id AND v.model = ? WHERE v.chunk_id IS NULL",
+				)
+				.get(model) as { n: number }
+		).n;
+	}
+
 	/** Resolves when the background embedding has caught up. */
 	embedded(): Promise<void> {
 		return this.#embedding ?? Promise.resolve();

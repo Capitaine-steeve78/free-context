@@ -129,6 +129,7 @@ Même portable. Un changement par ligne, chacun mesuré seul avant et après.
 | Un vecteur, passage d'environ 300 mots | 749 ms | 716 ms | Idem ; l'encodeur lui-même ne change pas |
 | Un appel de hook, binaire (médiane de 9) | 412 ms | 184 ms | Le binaire est empaqueté en CommonJS : un hook ne charge que son propre code et les modules Node qu'il utilise |
 | Démarrage du serveur MCP, binaire (médiane de 9) | 389 ms | 426 ms | Même changement ; payé une fois par session, contre chaque appel de hook |
+| ctx_search juste après l'indexation d'une sortie de 2 Mo (médiane de 5) | 5 719 ms | 945 ms | Il n'attend plus les passages qui ne pourraient pas avoir leur vecteur dans le délai (plus de 5) : ils sont trouvés par leurs mots en attendant, et la réponse le dit |
 
 Les vecteurs des textes en français, anglais, code, espagnol et allemand sont identiques à ceux du
 modèle complet (similarité cosinus 1,0000) ; ceux du russe, du chinois et de l'arabe tombent à

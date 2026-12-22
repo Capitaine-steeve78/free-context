@@ -116,6 +116,30 @@ describe("ctx_search with an embedder", () => {
 		expect(found.text).toContain("Garage");
 		expect(found.text).toContain("Semantic search unavailable");
 	});
+
+	it("does not wait for many passages still without a vector", async () => {
+		// Passages take 1 s each, queries are instant: waiting for 20 passages would take 20 s.
+		const slow: Embedder = {
+			model: "slow",
+			embed: (texts, kind) =>
+				kind === "query"
+					? fakeEmbedder().embed(texts)
+					: new Promise((done) =>
+							setTimeout(() => done(fakeEmbedder().embed(texts)), 1000),
+						),
+		};
+		const client = await connect(createServer({ ...deps(), embedder: slow }));
+		const sections = Array.from(
+			{ length: 20 },
+			(_, i) => `# Part ${i}
+The automobile number ${i}.`,
+		).join("\n\n");
+		await call(client, "ctx_index", { source: "doc", content: sections });
+		const started = Date.now();
+		const found = await call(client, "ctx_search", { query: "automobile" });
+		expect(Date.now() - started).toBeLessThan(1000);
+		expect(found.text).toContain("still being read for their meaning");
+	});
 });
 
 describe("Ollama embedder", () => {
