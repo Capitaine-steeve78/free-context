@@ -1,10 +1,8 @@
 name: Release binaries
 
-# Runs when a GitHub release is published: first the CI checks (see ci.yml), then, only if they
-# pass, the standalone binary of each system, tried once and attached to that release, where
-# install.sh and install.ps1 download it.
-# The macOS and Windows runners stay: Node builds a binary from the node it runs on, and each
-# binary is tried on its own system before it is published.
+# Runs when a GitHub release is published: the CI checks and the standalone binary of each
+# system, tried once (both in ci.yml), then attached to that release, where install.sh and
+# install.ps1 download it.
 # The version number comes from the release's tag (v0.6.0 -> 0.6.0): it is written into the
 # project before each binary is built, then pushed to main so that the repository follows.
 # It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
@@ -19,54 +17,16 @@ permissions:
   contents: read
 
 jobs:
+  # The CI checks, then the binary of every system with the release's version (see ci.yml).
   checks:
     uses: ./.github/workflows/ci.yml
-
-  binary:
-    needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Node builds a binary for the system it runs on only: one runner per system.
-          - { runner: ubuntu-latest, name: free-context-linux-x64 }
-          - { runner: ubuntu-24.04-arm, name: free-context-linux-arm64 }
-          - { runner: macos-latest, name: free-context-macos-arm64 }
-          - { runner: windows-latest, name: free-context-windows-x64.exe }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26 # node --build-sea needs Node 25.5 or newer
-          cache: npm
-      - run: npm ci
-      - if: github.event_name == 'release'
-        run: node scripts/set-version.mjs "${{ github.event.release.tag_name }}"
-      - run: npm run build:binary -- --out build/${{ matrix.name }}
-      # A quick try on its own system before attaching it: starts, finds its data folder,
-      # and answers as an MCP server.
-      - run: |
-          build/${{ matrix.name }} doctor
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
-            build/${{ matrix.name }} | grep -q '"serverInfo"'
-        shell: bash
-      # Its SHA-256, which `free-context update` checks before replacing the installed binary.
-      - run: |
-          cd build
-          { sha256sum "${{ matrix.name }}" 2>/dev/null || shasum -a 256 "${{ matrix.name }}"; } > "${{ matrix.name }}.sha256"
-          cat "${{ matrix.name }}.sha256"
-        shell: bash
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            build/${{ matrix.name }}
-            build/${{ matrix.name }}.sha256
+    with:
+      version: ${{ github.event.release.tag_name }}
+      all-systems: true
 
   # Once every binary is built: attach them to the release. No project code runs here.
   attach:
-    needs: binary
+    needs: checks
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:

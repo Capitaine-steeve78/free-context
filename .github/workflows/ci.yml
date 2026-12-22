@@ -1,8 +1,10 @@
 name: CI
 
 # Runs at each push to main and on each pull request (free: the repository is public and uses
-# the standard runners), by hand (Actions > CI > Run workflow), and from the release workflow,
-# which builds the binaries only once these checks pass.
+# the standard runners), by hand (Actions > CI > Run workflow), and from the release workflow.
+# Once the checks pass, the standalone binary is built and tried, so that a release never finds
+# out late that it does not compile: Linux and Windows at each run, every system for a release,
+# which then attaches these same binaries (nothing is built twice).
 # Linux does everything it can (lint, types, every test, build, two Node versions). Windows and
 # macOS only run what depends on the system, since their runners cost more and are slower.
 on:
@@ -12,6 +14,15 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        description: Version written into the binaries (the release's tag, e.g. v0.6.0).
+        type: string
+        default: ""
+      all-systems:
+        description: Build the binary of every system (a release), not only Linux and Windows.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,3 +81,41 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx vitest run test/escape.test.ts test/isolation.test.ts test/sandbox.test.ts
+
+  # The standalone binary, built from the node it runs on, so one runner per system. macOS and
+  # Linux arm64 only for a release; Windows each time, as its build is the one most likely to break.
+  binary:
+    needs: [linux, windows, macos]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.all-systems && '[{"runner":"ubuntu-latest","name":"free-context-linux-x64"},{"runner":"ubuntu-24.04-arm","name":"free-context-linux-arm64"},{"runner":"macos-latest","name":"free-context-macos-arm64"},{"runner":"windows-latest","name":"free-context-windows-x64.exe"}]' || '[{"runner":"ubuntu-latest","name":"free-context-linux-x64"},{"runner":"windows-latest","name":"free-context-windows-x64.exe"}]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26 # node --build-sea needs Node 25.5 or newer
+          cache: npm
+      - run: npm ci
+      - if: inputs.version != ''
+        run: node scripts/set-version.mjs "${{ inputs.version }}"
+      - run: npm run build:binary -- --out build/${{ matrix.name }}
+      # A quick try on its own system: starts, finds its data folder, and answers as an MCP server.
+      - run: |
+          build/${{ matrix.name }} doctor
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
+            build/${{ matrix.name }} | grep -q '"serverInfo"'
+        shell: bash
+      # Its SHA-256, which `free-context update` checks before replacing the installed binary.
+      - run: |
+          cd build
+          { sha256sum "${{ matrix.name }}" 2>/dev/null || shasum -a 256 "${{ matrix.name }}"; } > "${{ matrix.name }}.sha256"
+          cat "${{ matrix.name }}.sha256"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build/${{ matrix.name }}
+            build/${{ matrix.name }}.sha256
