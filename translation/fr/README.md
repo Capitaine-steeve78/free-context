@@ -2,6 +2,11 @@
 
 # Free-Context
 
+[![GitHub Release](https://img.shields.io/github/v/release/Capitaine-steeve78/free-context?include_prereleases&display_name=release&style=flat&link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context%2Freleases)](https://github.com/Capitaine-steeve78/free-context/releases)
+[![GitHub repo size](https://img.shields.io/github/repo-size/Capitaine-steeve78/free-context?link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context)](https://github.com/Capitaine-steeve78/free-context)
+[![GitHub License](https://img.shields.io/github/license/Capitaine-steeve78/free-context?link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context%3Ftab%3DApache-2.0-1-ov-file)](https://github.com/Capitaine-steeve78/free-context?tab=Apache-2.0-1-ov-file)
+[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Capitaine-steeve78/free-context/total?color=darkblue&link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context)](https://github.com/Capitaine-steeve78/free-context)
+
 Free-Context garde les grosses sorties d'outils hors de la fenêtre de contexte des agents de
 code comme Claude Code. L'agent lance ses commandes, lit ses logs et ses pages web à travers lui,
 et seuls les passages utiles arrivent dans son contexte. Libre (Apache-2.0), auto-hébergeable,
