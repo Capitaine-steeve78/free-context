@@ -90,7 +90,7 @@ Ce sur quoi reposent aujourd'hui une mise à jour ou un script d'installation :
 
 - Les binaires sont compilés par le workflow de release public de ce dépôt, à partir des sources
   du tag, pas sur la machine d'un développeur. Les actions qu'il utilise sont fixées à un commit.
-- À partir de la v0.7.0, chaque binaire a une attestation signée du workflow et du commit qui l'ont
+- À partir de la v0.7.0, chaque binaire a une attestation signée de l'exécution du workflow qui l'a
   compilé. Pour en vérifier un :
   `gh attestation verify <fichier> --repo Capitaine-steeve78/free-context`. Les mises à jour et les
   scripts d'installation ne la vérifient pas eux-mêmes.

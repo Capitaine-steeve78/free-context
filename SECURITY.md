@@ -86,7 +86,7 @@ What an update or an install script relies on today:
 
 - Binaries are built by the public release workflow of this repository, from the tag's source,
   not on a developer's machine. The actions it uses are pinned to a commit.
-- From v0.7.0, each binary has a signed attestation of the workflow and commit that built it. To
+- From v0.7.0, each binary has a signed attestation of the workflow run that built it. To
   check one: `gh attestation verify <file> --repo Capitaine-steeve78/free-context`. Updates and
   install scripts do not check it themselves.
 - They are downloaded over HTTPS from the GitHub release, and checked against the SHA-256 digest
