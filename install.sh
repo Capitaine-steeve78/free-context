@@ -154,9 +154,9 @@ install_binary() {
 	else
 		fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
 		expected=$(expected_sha256 "$name")
-	[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
-	[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
-		fail "the downloaded $name does not match its published SHA-256: nothing was installed."
+		[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
+		[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
+			fail "the downloaded $name does not match its published SHA-256: nothing was installed."
 	fi
 	step "Installing the standalone binary in $BIN_DIR"
 	mkdir -p "$BIN_DIR"
@@ -220,10 +220,8 @@ BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
 
 # With "curl | sh" the script itself is on stdin: questions are read from the terminal instead.
 # No terminal (CI, scripts): nothing is asked and the defaults apply.
-tty_in() {
-	if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then "$@" </dev/tty; else "$@" </dev/null; fi
-}
 has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
+tty_in() { if has_tty; then "$@" </dev/tty; else "$@" </dev/null; fi; }
 
 MODE=${FREE_CONTEXT_MODE:-}
 [ "$SERVER" -eq 1 ] && MODE=server
