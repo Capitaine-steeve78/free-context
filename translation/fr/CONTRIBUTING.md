@@ -45,9 +45,12 @@ sur `main`. Ce push arrive après le tag : le code du tag porte donc encore le n
 Pour compiler un tag toi-même, lance d'abord `node scripts/set-version.mjs vX.Y.Z` (voir
 [docs/install.md](docs/install.md#construire-depuis-le-code-source)).
 
-Une version de test prend un suffixe et se publie en pre-release : `v0.5.2-dev001`, puis
-`v0.5.2-dev002`, puis `v0.5.2`. Les mises à jour suivent cet ordre (semver : une version de test
-passe avant sa version finale), sur le canal `prerelease`. Seuls les tags qui commencent par `v`
+Une version à tester est une version normale publiée en pre-release (`v0.6.0`) ; ses corrections
+vont dans le numéro suivant (`v0.6.1`), et une version jugée bonne est ensuite marquée comme
+release finale. Pas de suffixe comme `-dev001` : GitHub les liste dans le désordre. Les mises à
+jour prennent la version la plus haute du canal (`prerelease` : pre-releases comprises ;
+`stable` : releases finales seulement, ou la pre-release la plus récente tant qu'il n'y en a
+aucune). Seuls les tags qui commencent par `v`
 et un chiffre sont des versions : une autre release n'a pas de binaires et n'est jamais proposée
 en mise à jour.
 
