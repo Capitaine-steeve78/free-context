@@ -88,6 +88,35 @@ describe("semantic search in the store", () => {
 	});
 });
 
+describe("vectors of command outputs", () => {
+	it("are computed for the first and last passages only", async () => {
+		const store = new Store(":memory:");
+		const parts = (name: string) =>
+			Array.from({ length: 60 }, (_, i) => `# ${name} ${i}\nline ${i}`).join(
+				"\n\n",
+			);
+		store.index("exec-1", parts("Out"), { meaningPassages: 10 });
+		store.index("doc", parts("Doc"));
+		const embedded: string[] = [];
+		const embedder = fakeEmbedder();
+		const spy: Embedder = {
+			model: "fake",
+			embed: (texts) => {
+				embedded.push(...texts.map((t) => t.split("\n")[0] as string));
+				return embedder.embed(texts);
+			},
+		};
+		expect(store.pendingVectors("fake")).toBe(70);
+		expect(await store.embedPending(spy)).toEqual({ embedded: 70 });
+		const out = embedded.filter((t) => t.startsWith("Out"));
+		expect(out).toEqual([
+			...[0, 1, 2, 3, 4].map((i) => `Out ${i}`),
+			...[55, 56, 57, 58, 59].map((i) => `Out ${i}`),
+		]);
+		expect(store.pendingVectors("fake")).toBe(0);
+	});
+});
+
 describe("ctx_search with an embedder", () => {
 	const deps = () => ({
 		stats: new Stats(),

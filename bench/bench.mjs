@@ -14,10 +14,8 @@ import { getEncoding } from "js-tiktoken";
 import { loadConfig } from "../dist/core/config.js";
 import { Stats } from "../dist/core/stats.js";
 import { Store } from "../dist/core/store.js";
-import {
-	DEFAULT_LOCAL_MODEL,
-	localEmbedder,
-} from "../dist/embeddings/local.js";
+import { DEFAULT_LOCAL_MODEL } from "../dist/embeddings/local.js";
+import { workerEmbedder } from "../dist/embeddings/worker.js";
 import { createServer } from "../dist/server.js";
 
 /**
@@ -311,7 +309,8 @@ if (
 	process.argv.includes("--semantic") &&
 	existsSync(join(modelsDir, DEFAULT_LOCAL_MODEL))
 ) {
-	const semanticClient = await connect(localEmbedder(modelsDir));
+	// In its own process, as the MCP server runs it: in this one it would hold up the commands.
+	const semanticClient = await connect(workerEmbedder(modelsDir));
 	semanticFidelity = await fidelityRun(semanticClient);
 	await semanticClient.close();
 }

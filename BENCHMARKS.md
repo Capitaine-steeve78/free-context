@@ -127,6 +127,7 @@ Same laptop. One change per line, each measured alone before and after.
 | One hook call, binary (median of 9) | 412 ms | 184 ms | The binary is bundled as CommonJS: a hook loads only its own code and the Node modules it uses |
 | MCP server start, binary (median of 9) | 389 ms | 426 ms | Same change; paid once per session, against every hook call |
 | ctx_search just after a 2 MB output was indexed (median of 5) | 5,719 ms | 945 ms | It no longer waits for passages that could not get their vector within the wait (more than 5): they are found by their words meanwhile, and the answer says so |
+| Processor time for the vectors of a 2 MB command output (1,060 passages, 0.8 s each) | about 14 min | 40 s | Only its first 25 and last 25 passages get a vector; the rest is found by its words. Hard cases with `--semantic`: 4 of 14 lost before and after (their logs have fewer than 50 passages) |
 
 Vectors of French, English, code, Spanish and German text are identical to those of the full model
 (cosine similarity 1.0000); Russian, Chinese and Arabic text drop to about 0.83, hence the

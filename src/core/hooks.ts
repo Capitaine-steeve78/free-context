@@ -13,7 +13,7 @@ import { problemLines } from "./output.js";
 import { buildProtectConfig, findRule, type ProtectConfig } from "./protect.js";
 import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
 import type { Stats } from "./stats.js";
-import type { Store } from "./store.js";
+import { OUTPUT_MEANING_PASSAGES, type Store } from "./store.js";
 
 export interface HookOptions {
 	/** Above this size, reading a whole file is redirected to the index. */
@@ -120,6 +120,7 @@ function keepShellOutput(
 	store.index(source, `$ ${action.command}\n${output}`, {
 		owner,
 		ttlMs: OUTPUT_TTL_MS,
+		meaningPassages: OUTPUT_MEANING_PASSAGES,
 	});
 	const problems = problemLines(output);
 	const text = [

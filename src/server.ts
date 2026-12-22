@@ -25,7 +25,7 @@ import {
 } from "./core/sandbox.js";
 import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
-import { type Embedder, Store } from "./core/store.js";
+import { type Embedder, OUTPUT_MEANING_PASSAGES, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { VERSION } from "./version.js";
 import { crawlSite } from "./web/crawl.js";
@@ -264,6 +264,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 				store.index(source, output, {
 					ttlMs: EXEC_OUTPUT_TTL_MS,
 					owner: deps.user,
+					meaningPassages: OUTPUT_MEANING_PASSAGES,
 				});
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
 				if (intent) {
@@ -363,6 +364,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					const { chunks } = store.index(`${batch}:${label}`, output, {
 						ttlMs: EXEC_OUTPUT_TTL_MS,
 						owner: deps.user,
+						meaningPassages: OUTPUT_MEANING_PASSAGES,
 					});
 					const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
 						0,

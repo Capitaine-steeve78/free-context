@@ -45,6 +45,9 @@ const SCHEMA = `
 		label       TEXT NOT NULL,
 		indexed_at  INTEGER NOT NULL,
 		expires_at  INTEGER,          -- NULL: never expires
+		-- Command outputs: only this many passages, half at the start and half at the end, get
+		-- a vector (see OUTPUT_MEANING_PASSAGES). NULL: all of them.
+		meaning_passages INTEGER,
 		UNIQUE (owner, label)
 	);
 
@@ -112,6 +115,34 @@ function addOwnerColumn(db: DatabaseSync): void {
 		PRAGMA foreign_keys = ON;`);
 }
 
+/** Indexes made before meaning_passages: the column is added (NULL, every passage as before). */
+function addMeaningColumn(db: DatabaseSync): void {
+	const columns = db.prepare("PRAGMA table_info(sources)").all() as {
+		name: string;
+	}[];
+	if (columns.length > 0 && !columns.some((c) => c.name === "meaning_passages"))
+		db.exec("ALTER TABLE sources ADD COLUMN meaning_passages INTEGER");
+}
+
+/**
+ * How many passages of a command output get a vector: the first and the last half. A 2 MB log
+ * is about 1,000 passages at about 0.7 s each, some 12 minutes of processor for search by
+ * meaning on a text deleted after a day. The rest is found by its words.
+ */
+export const OUTPUT_MEANING_PASSAGES = 50;
+
+/**
+ * The passages still without a vector for the model `?`: all of a source's, or for a command
+ * output only its first and last ones (meaning_passages).
+ */
+const WITHOUT_VECTOR = `SELECT id, title, body FROM (
+	SELECT c.id, c.title, c.body, v.chunk_id AS done, s.meaning_passages AS keep,
+		ROW_NUMBER() OVER (PARTITION BY c.source_id ORDER BY c.id) AS n,
+		COUNT(*) OVER (PARTITION BY c.source_id) AS total
+	FROM chunks c JOIN sources s ON s.id = c.source_id
+	LEFT JOIN chunk_vectors v ON v.chunk_id = c.id AND v.model = ?)
+WHERE done IS NULL AND (keep IS NULL OR n <= keep / 2 OR n > total - (keep + 1) / 2)`;
+
 /** RRF fusion constant: score = sum of 1 / (RRF_K + rank). 60 is the usual value. */
 const RRF_K = 60;
 
@@ -128,6 +159,7 @@ export class Store {
 		this.#db = new DatabaseSync(path);
 		try {
 			addOwnerColumn(this.#db);
+			addMeaningColumn(this.#db);
 			this.#db.exec(SCHEMA);
 		} catch (error) {
 			throw new Error(
@@ -139,11 +171,16 @@ export class Store {
 	/**
 	 * Indexes a text under a source name. Re-indexing the same source replaces the old version.
 	 * `owner`: on a team server, the member it belongs to; only they find it and can replace it.
+	 * `meaningPassages`: for a command output, how many passages get a vector (the default: all).
 	 */
 	index(
 		source: string,
 		text: string,
-		options: { ttlMs?: number; owner?: string | undefined } = {},
+		options: {
+			ttlMs?: number;
+			owner?: string | undefined;
+			meaningPassages?: number;
+		} = {},
 	): { chunks: number } {
 		const owner = options.owner ?? "";
 		const chunks = chunkText(text);
@@ -156,9 +193,9 @@ export class Store {
 				.run(source, owner);
 			const { lastInsertRowid: sourceId } = this.#db
 				.prepare(
-					"INSERT INTO sources (owner, label, indexed_at, expires_at) VALUES (?, ?, ?, ?)",
+					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages) VALUES (?, ?, ?, ?, ?)",
 				)
-				.run(owner, source, now, expiresAt);
+				.run(owner, source, now, expiresAt, options.meaningPassages ?? null);
 			const insertChunk = this.#db.prepare(
 				"INSERT INTO chunks (source_id, title, body) VALUES (?, ?, ?)",
 			);
@@ -286,9 +323,7 @@ export class Store {
 	pendingVectors(model: string): number {
 		return (
 			this.#db
-				.prepare(
-					"SELECT count(*) AS n FROM chunks c LEFT JOIN chunk_vectors v ON v.chunk_id = c.id AND v.model = ? WHERE v.chunk_id IS NULL",
-				)
+				.prepare(`SELECT count(*) AS n FROM (${WITHOUT_VECTOR})`)
 				.get(model) as { n: number }
 		).n;
 	}
@@ -330,11 +365,11 @@ export class Store {
 		this.#db
 			.prepare("DELETE FROM chunk_vectors WHERE model <> ?")
 			.run(embedder.model);
-		const pending = this.#db
-			.prepare(
-				"SELECT c.id, c.title, c.body FROM chunks c LEFT JOIN chunk_vectors v ON v.chunk_id = c.id WHERE v.chunk_id IS NULL",
-			)
-			.all() as { id: number; title: string; body: string }[];
+		const pending = this.#db.prepare(WITHOUT_VECTOR).all(embedder.model) as {
+			id: number;
+			title: string;
+			body: string;
+		}[];
 		const insert = this.#db.prepare(
 			"INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vector) VALUES (?, ?, ?)",
 		);
