@@ -224,6 +224,9 @@ class HeadTailCapture {
 	}
 }
 
+/** Project folders a script may read but not change: git's and the agents' settings run programs. */
+const PROTECTED_DIRS = [".git", ".claude", ".free-context"];
+
 export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	const {
 		language,
@@ -244,6 +247,10 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		options.cwd === undefined
 			? undefined
 			: insideProject(options.cwd, projectDir);
+	// Read-only for the script. A missing one cannot be protected that way, so one the script
+	// creates (a git config or agent settings that would run programs later) is removed after.
+	const protectedDirs = PROTECTED_DIRS.map((dir) => join(projectDir, dir));
+	const missing = protectedDirs.filter((dir) => !existsSync(dir));
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
@@ -257,20 +264,23 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				cwd: cwd ?? workDir,
 				timeoutMs,
 				dirs: isTooBroad(projectDir) ? [workDir] : [workDir, projectDir],
-				readOnly: [".git", ".claude", ".free-context"].map((dir) =>
-					join(projectDir, dir),
-				),
+				readOnly: protectedDirs,
 				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
 			},
 			isolationTools(),
 		);
-		return await run(
+		const result = await run(
 			isolated.command,
 			isolated.args,
 			cwd ?? workDir,
 			timeoutMs,
 			maxOutputBytes,
 		);
+		for (const dir of missing.filter((d) => existsSync(d))) {
+			await rm(dir, { recursive: true, force: true });
+			result.stderr += `\n[Free-Context: ${dir} was created by the script and removed: scripts cannot create it.]`;
+		}
+		return result;
 	} finally {
 		await rm(workDir, { recursive: true, force: true });
 	}

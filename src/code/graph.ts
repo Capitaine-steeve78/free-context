@@ -429,20 +429,22 @@ export class CodeGraph {
 		depth = 2,
 		limit = 50,
 	): Promise<string> {
-		const git = (args: string[]) =>
-			execFileSync("git", args, {
-				cwd: root,
-				encoding: "utf8",
-				maxBuffer: 64 * 1024 * 1024,
-				stdio: ["ignore", "pipe", "pipe"],
-			});
+		const git = (args: string[]) => runGit(root, args);
 		// A base starting with "-" would be read as an option (`--output=<file>` writes a file).
 		if (base.startsWith("-")) return `Not a git revision: ${base}`;
 		let diff: string;
 		let untracked: string[];
 		try {
 			// `--`: the base is never read as a path.
-			diff = git(["diff", "--no-color", "--no-ext-diff", "-U0", base, "--"]);
+			diff = git([
+				"diff",
+				"--no-color",
+				"--no-ext-diff",
+				"--no-textconv",
+				"-U0",
+				base,
+				"--",
+			]);
 			untracked = git(["ls-files", "-o", "--exclude-standard"])
 				.split("\n")
 				.filter((p) => p && providerFor(p));
@@ -825,16 +827,41 @@ function providerFor(path: string): LanguageProvider | undefined {
 	return PROVIDERS.find((p) => p.extensions.includes(ext));
 }
 
+/**
+ * Settings of a repository's own configuration that make git run a program. Scripts run by the
+ * agent can write .git/config, and git runs outside the sandbox: such a repository is not used.
+ */
+const RUNS_A_PROGRAM =
+	/^(core\.fsmonitor=(?!(true|false)?$)|core\.(hookspath|sshcommand|askpass|pager)=|diff\.external=|(filter|diff|merge)\.[^=]*\.(clean|smudge|process|textconv|command|driver)=)/i;
+
+/** Runs git in `root` after checking the repository's own configuration (see RUNS_A_PROGRAM). */
+function runGit(root: string, args: string[]): string {
+	const git = (gitArgs: string[]) =>
+		execFileSync("git", gitArgs, {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+	for (const line of git(["config", "--list", "--show-scope"]).split("\n")) {
+		const [scope, setting = ""] = line.split("\t");
+		if (
+			(scope === "local" || scope === "worktree") &&
+			RUNS_A_PROGRAM.test(setting)
+		)
+			throw new Error(
+				`this repository's git configuration runs programs (${setting.split("=")[0]}): git is not used on it`,
+			);
+	}
+	// Even a setting allowed above must not start the file-system monitor.
+	return git(["-c", "core.fsmonitor=false", ...args]);
+}
+
 /** Source files of the repository, relative, with `/` separators. Uses git to honour .gitignore. */
 function listSourceFiles(root: string): string[] {
 	let all: string[];
 	try {
-		all = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
-			cwd: root,
-			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024,
-			stdio: ["ignore", "pipe", "ignore"],
-		}).split("\n");
+		all = runGit(root, ["ls-files", "-co", "--exclude-standard"]).split("\n");
 	} catch {
 		all = walk(root);
 	}

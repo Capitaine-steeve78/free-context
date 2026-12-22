@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -182,6 +188,30 @@ describe("code graph", () => {
 			"Cannot read the changes with git",
 		);
 	}, 20_000); // git and several subprocesses: slow on a busy Windows machine
+
+	it("never runs a program named in the repository's git configuration", async () => {
+		const root = project();
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, stdio: "ignore" });
+		git("init", "-q");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "start");
+		// What a script could write into .git/config: programs git would run on diff or ls-files.
+		const marker = (name: string) =>
+			`node -e "require('fs').writeFileSync('${name}','ran')"`;
+		git("config", "core.fsmonitor", marker("FSMONITOR_RAN"));
+		git("config", "filter.evil.clean", marker("FILTER_RAN"));
+		git("config", "diff.evil.textconv", marker("TEXTCONV_RAN"));
+		writeFileSync(join(root, ".gitattributes"), "*.ts filter=evil diff=evil\n");
+		writeFileSync(join(root, "src", "util.ts"), "export const changed = 1;\n");
+
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		const answer = await graph.changes(root);
+		for (const name of ["FSMONITOR_RAN", "FILTER_RAN", "TEXTCONV_RAN"])
+			expect(existsSync(join(root, name)), name).toBe(false);
+		expect(answer).toContain("runs programs");
+	}, 20_000);
 
 	it("reads changed lines from a git diff", () => {
 		const diff = [

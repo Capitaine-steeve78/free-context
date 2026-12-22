@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { problemLines } from "../src/core/output.js";
 import { detectRuntimes, execute, isWslLauncher } from "../src/core/sandbox.js";
@@ -25,6 +28,19 @@ describe("sandbox", () => {
 			stdout: "42\n",
 			timedOut: false,
 		});
+	});
+
+	it("does not leave behind a .git, .claude or .free-context it created", async () => {
+		const project = mkdtempSync(join(tmpdir(), "fc-protected-"));
+		const result = await execute({
+			language: "javascript",
+			code: `import { mkdirSync } from "node:fs";\nfor (const d of [".git", ".claude", ".free-context"]) mkdirSync(d + "/hooks", { recursive: true });`,
+			cwd: project,
+			projectDir: project,
+		});
+		for (const dir of [".git", ".claude", ".free-context"])
+			expect(existsSync(join(project, dir)), dir).toBe(false);
+		expect(result.stderr).toContain("removed");
 	});
 
 	it("runs TypeScript", async () => {
