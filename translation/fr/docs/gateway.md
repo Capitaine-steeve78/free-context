@@ -21,7 +21,8 @@ données (dollars par million de tokens), ou colle-le dans l'onglet Settings du 
 « $ saved » du dashboard prend le prix d'entrée de son premier modèle. [prices.json](../../../docs/prices.json)
 contient les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
-5 minutes), et les prix de l'API OpenAI du
+5 minutes, cacheWrite1h = celle d'une heure ; sans cacheWrite1h, les deux sont comptées à
+cacheWrite), et les prix de l'API OpenAI du
 21/12/2026, pris sur <https://developers.openai.com/api/docs/pricing> (niveau Standard ;
 cacheRead = l'entrée en cache, et pas de cacheWrite : l'usage renvoyé par
 OpenAI ne compte pas les écritures dans le cache). Un modèle peut avoir `longPrompt` : d'autres prix, pour

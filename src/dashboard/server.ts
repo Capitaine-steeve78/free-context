@@ -70,6 +70,7 @@ export const CONFIG_FILES = {
 				output: z.number().nonnegative(),
 				cacheRead: z.number().nonnegative().optional(),
 				cacheWrite: z.number().nonnegative().optional(),
+				cacheWrite1h: z.number().nonnegative().optional(),
 				longPrompt: z
 					.object({
 						over: z.number().int().positive(),
@@ -77,6 +78,7 @@ export const CONFIG_FILES = {
 						output: z.number().nonnegative(),
 						cacheRead: z.number().nonnegative().optional(),
 						cacheWrite: z.number().nonnegative().optional(),
+						cacheWrite1h: z.number().nonnegative().optional(),
 					})
 					.optional(),
 			}),

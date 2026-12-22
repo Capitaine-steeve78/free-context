@@ -20,7 +20,8 @@ The log is in `gateway.sqlite`. To get costs, create `prices.json` in the data f
 million tokens), or paste it in the dashboard's Settings tab. The dashboard's "$ saved" card uses
 the input price of its first model. [prices.json](prices.json) holds the Claude API prices of
 2026-12-22, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
-5-minute cache write), and the OpenAI
+5-minute cache write, cacheWrite1h the 1-hour one; without cacheWrite1h, both are counted at
+cacheWrite), and the OpenAI
 API prices of 2026-12-21, from <https://developers.openai.com/api/docs/pricing> (Standard tier;
 cacheRead is the cached input, and no cacheWrite: OpenAI's usage
 does not report cache writes). A model may have `longPrompt`: other prices, for a request whose

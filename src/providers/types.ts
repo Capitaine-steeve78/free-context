@@ -7,6 +7,8 @@ export interface Usage {
 	cacheReadTokens: number;
 	/** Tokens written to the prompt cache. */
 	cacheWriteTokens: number;
+	/** Of cacheWriteTokens, those written to the 1-hour cache (dearer), when the API says so. */
+	cacheWrite1hTokens?: number;
 }
 
 /**

@@ -6,6 +6,8 @@ interface AnthropicUsage {
 	output_tokens?: number;
 	cache_read_input_tokens?: number;
 	cache_creation_input_tokens?: number;
+	/** The same cache writes, by how long they are kept. */
+	cache_creation?: { ephemeral_1h_input_tokens?: number };
 }
 
 function fromAnthropic(
@@ -18,6 +20,7 @@ function fromAnthropic(
 		outputTokens: usage.output_tokens ?? 0,
 		cacheReadTokens: usage.cache_read_input_tokens ?? 0,
 		cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+		cacheWrite1hTokens: usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
 	};
 }
 

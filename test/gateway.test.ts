@@ -242,11 +242,19 @@ describe("reading usage", () => {
 					output_tokens: 2,
 					cache_read_input_tokens: 50,
 					cache_creation_input_tokens: 8,
+					cache_creation: {
+						ephemeral_5m_input_tokens: 5,
+						ephemeral_1h_input_tokens: 3,
+					},
 				},
 			}),
 			"application/json",
 		);
-		expect(usage).toMatchObject({ cacheReadTokens: 50, cacheWriteTokens: 8 });
+		expect(usage).toMatchObject({
+			cacheReadTokens: 50,
+			cacheWriteTokens: 8,
+			cacheWrite1hTokens: 3,
+		});
 	});
 
 	it("without a known price, no cost is invented", () => {
@@ -262,6 +270,27 @@ describe("reading usage", () => {
 				{},
 			),
 		).toBeNull();
+	});
+
+	it("bills 1-hour cache writes at their own price", () => {
+		const usage = {
+			model: "m",
+			inputTokens: 0,
+			outputTokens: 0,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 1_000_000,
+			cacheWrite1hTokens: 400_000,
+		};
+		// 600,000 at the 5-minute price, 400,000 at the 1-hour one.
+		expect(
+			estimateCost(usage, {
+				m: { input: 4, output: 20, cacheWrite: 5, cacheWrite1h: 8 },
+			}),
+		).toBeCloseTo(0.6 * 5 + 0.4 * 8, 9);
+		// No 1-hour price: the 5-minute one, as before.
+		expect(
+			estimateCost(usage, { m: { input: 4, output: 20, cacheWrite: 5 } }),
+		).toBeCloseTo(5, 9);
 	});
 
 	it("bills a long prompt at its own prices, whole request, cache included", () => {

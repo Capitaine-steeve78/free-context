@@ -22,7 +22,10 @@ interface Prices {
 	input: number;
 	output: number;
 	cacheRead?: number;
+	/** Writing to the 5-minute cache. */
 	cacheWrite?: number;
+	/** Writing to the 1-hour cache (Anthropic: twice the input price). Missing: cacheWrite. */
+	cacheWrite1h?: number;
 }
 
 /**
@@ -73,7 +76,10 @@ export function estimateCost(
 		usage.inputTokens * perToken(rates.input) +
 		usage.outputTokens * perToken(rates.output) +
 		usage.cacheReadTokens * perToken(rates.cacheRead ?? rates.input) +
-		usage.cacheWriteTokens * perToken(rates.cacheWrite ?? rates.input)
+		(usage.cacheWriteTokens - (usage.cacheWrite1hTokens ?? 0)) *
+			perToken(rates.cacheWrite ?? rates.input) +
+		(usage.cacheWrite1hTokens ?? 0) *
+			perToken(rates.cacheWrite1h ?? rates.cacheWrite ?? rates.input)
 	);
 }
 
