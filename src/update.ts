@@ -1,6 +1,7 @@
 // Updates the standalone binary from GitHub Releases: `free-context update`, the dashboard's
 // Update button, and a check at most once a day when the MCP server starts.
 // The new binary must match the SHA-256 published next to it by the release workflow.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -27,6 +28,8 @@ export const updateFileSchema = z.object({
 	channel: z.enum(["stable", "prerelease", "main"]).default("stable"),
 	/** Check, and install, once a day. */
 	auto: z.boolean().default(true),
+	/** The agent may install the update itself (ctx_update). */
+	agent: z.boolean().default(true),
 });
 export type UpdateSettings = z.infer<typeof updateFileSchema>;
 export const UPDATE_FILE = "update.json";
@@ -142,6 +145,23 @@ export async function findRelease(
 	if (channel === "stable")
 		return versions.find((r) => !r.prerelease) ?? versions[0];
 	return versions[0];
+}
+
+/**
+ * The version of the binary on disk, which an update replaces while this process keeps running
+ * the old one. Without a standalone binary (npm), the version running.
+ */
+export function installedVersion(): string {
+	if (!isStandalone()) return VERSION;
+	try {
+		const out = execFileSync(process.execPath, ["--version"], {
+			encoding: "utf8",
+			timeout: 15_000,
+		});
+		return /Free-Context v?(\S+)/.exec(out)?.[1] ?? VERSION;
+	} catch {
+		return VERSION;
+	}
 }
 
 export interface UpdateResult {

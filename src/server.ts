@@ -27,6 +27,12 @@ import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, OUTPUT_MEANING_PASSAGES, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import {
+	installedVersion,
+	readUpdateSettings,
+	type UpdateResult,
+	update,
+} from "./update.js";
 import { VERSION } from "./version.js";
 import { crawlSite } from "./web/crawl.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
@@ -94,6 +100,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** ctx_update's updater (tests replace it: no network). */
+	update?: typeof update;
 	/** Code graph (code_* tools). Needs the project's files, so not on the shared server. */
 	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
@@ -157,8 +165,66 @@ export function createServer(
 			},
 			async () => reply(formatChecks(await runDoctor(deps.dataDir))),
 		);
+		// Not on a team server: a member must not replace the server's binary.
+		registerUpdateTool(server, deps.dataDir, deps.update ?? update);
 	}
 	return server;
+}
+
+/** What the agent must do once a newer binary is installed but the old one still runs. */
+const RESTART_NOTE =
+	"The agent's application (Claude Code or another) must be restarted to use it. Tell the user, " +
+	"finish the current work cleanly, then wait for their go-ahead before stopping: never stop or " +
+	"restart it yourself.";
+
+function registerUpdateTool(
+	server: McpServer,
+	dataDir: string,
+	runUpdate: typeof update,
+): void {
+	server.registerTool(
+		"ctx_update",
+		{
+			title: "Free-Context version and update",
+			description:
+				"Shows the Free-Context version running, the one installed and the newest one of the user's channel. " +
+				"With install: true, installs that newest official release (checked by SHA-256), if the user allows it.",
+			inputSchema: z.object({
+				install: z
+					.boolean()
+					.default(false)
+					.describe(
+						"Install the newest version. Only when the user asked for it.",
+					),
+			}),
+		},
+		async ({ install }) => {
+			const settings = readUpdateSettings(dataDir);
+			if (install && !settings.agent)
+				return failure(
+					"The user does not let the agent install updates (update.json, agent: false): they can run free-context update.",
+				);
+			let result: UpdateResult;
+			try {
+				result = await runUpdate(dataDir, { checkOnly: !install });
+			} catch (error) {
+				return failure(
+					`Update failed: ${error instanceof Error ? error.message : error}`,
+				);
+			}
+			const installed = result.updated
+				? (result.latest?.replace(/^v/, "") ?? installedVersion())
+				: installedVersion();
+			const lines = [
+				`Running: ${VERSION}`,
+				`Installed: ${installed}`,
+				`Channel: ${settings.channel}, newest: ${result.latest ?? "unknown"}`,
+				result.message,
+			];
+			if (installed !== VERSION) lines.push(RESTART_NOTE);
+			return reply(lines.join("\n"));
+		},
+	);
 }
 
 /** What running one command gave: its output, a Protect refusal, or a failure to start it. */

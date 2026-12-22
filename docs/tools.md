@@ -12,6 +12,7 @@
 | `ctx_search`          | Finds the relevant passages (SQLite FTS5, words + trigrams, RRF fusion; optionally meaning). |
 | `ctx_stats`           | Shows how many bytes were kept out of the context.                                    |
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
+| `ctx_update`          | The version running, the one installed and the newest of the user's channel; with `install: true`, installs that official release (SHA-256 checked). No address or version to choose. Off with `"agent": false` in `update.json`, and not offered by a team server. After an install, it tells the agent to ask the user before restarting its application. |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
 | `code_context`        | Where a function, class or method is defined, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |

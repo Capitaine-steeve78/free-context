@@ -202,6 +202,9 @@ export const FR: Record<string, string> = {
 	// Settings: field names
 	Channel: "Canal",
 	"Update automatically": "Mettre à jour automatiquement",
+	"Let the agent update": "Laisser l'agent mettre à jour",
+	"The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.":
+		"L'agent peut installer la dernière version avec ctx_update, quand tu le lui demandes. Il te demande ensuite avant de redémarrer.",
 	Engine: "Moteur",
 	"Ollama address": "Adresse d'Ollama",
 	"Network access": "Accès au réseau",

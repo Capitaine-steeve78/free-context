@@ -430,6 +430,7 @@ const CONFIGS = {
 const LABELS = {
 	"update.channel": "Channel",
 	"update.auto": "Update automatically",
+	"update.agent": "Let the agent update",
 	"embeddings.provider": "Engine",
 	"embeddings.url": "Ollama address",
 	"embeddings.model": "Model",
@@ -475,6 +476,7 @@ const HELP = {
 	"prices.value.longPrompt": "Other prices for a request whose prompt, input and cache together, is over this many tokens: the whole request takes them. Empty: one price for every request.",
 	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
 	"update.auto": "Once a day, when the MCP server starts, a newer version is installed.",
+	"update.agent": "The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.",
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
 	"embeddings.url": "Only for ollama.",
 	"embeddings.model": "Empty: the engine's default model.",
