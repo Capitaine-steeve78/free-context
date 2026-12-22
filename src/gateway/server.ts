@@ -94,12 +94,10 @@ async function handle(
 	// it sends an Origin, and cannot send JSON without asking first (CORS, never granted here).
 	// Its Host, for a site whose name points to 127.0.0.1 (DNS rebinding), is not this machine.
 	if (req.headers.origin !== undefined) {
-		sendError(res, 403, "Requests from web pages are refused.");
-		return;
+		return sendError(res, 403, "Requests from web pages are refused.");
 	}
 	if (options.localOnly && !isLoopback(hostname(req.headers.host))) {
-		sendError(res, 403, "Unexpected Host header.");
-		return;
+		return sendError(res, 403, "Unexpected Host header.");
 	}
 
 	const codec = (options.providers ?? defaultProviders).find(
@@ -107,16 +105,14 @@ async function handle(
 		(p) => url.pathname.startsWith(p.path),
 	);
 	if (!codec || req.method !== "POST") {
-		sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
-		return;
+		return sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
 	}
 	if (!req.headers["content-type"]?.includes("application/json")) {
-		sendError(
+		return sendError(
 			res,
 			415,
 			"The body must be JSON (content-type: application/json).",
 		);
-		return;
 	}
 
 	const token = req.headers[TOKEN_HEADER];
@@ -124,12 +120,11 @@ async function handle(
 		options.knownToken &&
 		!(typeof token === "string" && options.knownToken(token))
 	) {
-		sendError(
+		return sendError(
 			res,
 			401,
 			`Missing or unknown gateway token (header ${TOKEN_HEADER}).`,
 		);
-		return;
 	}
 
 	const started = Date.now();
