@@ -136,7 +136,7 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		const { dir, executable } = setup();
 		const old = await update(dir, {
 			executable,
-			fetchFn: fakeGitHub("v0.0.1", "x"),
+			fetchFn: fakeGitHub("v0.0.0", "x"),
 		});
 		expect(old.updated).toBe(false);
 		expect(old.message).toMatch(/up to date/);
