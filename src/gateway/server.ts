@@ -10,6 +10,7 @@ import type {
 	ServerResponse,
 } from "node:http";
 import type { Server as HttpsServer } from "node:https";
+import { hostname, isLoopback } from "../dashboard/server.js";
 import {
 	providers as defaultProviders,
 	type ProviderCodec,
@@ -32,6 +33,8 @@ export interface GatewayOptions {
 	upstreams?: Record<string, string>;
 	/** Certificate files: HTTPS instead of HTTP. */
 	tls?: TlsFiles | undefined;
+	/** Listening on this machine only: requests must name it in their Host header. */
+	localOnly?: boolean;
 }
 
 /** Maximum size of an agent request (a conversation with images can be large). */
@@ -80,12 +83,32 @@ async function handle(
 		return;
 	}
 
+	// Agents call the gateway directly. A web page open in the developer's browser could too:
+	// it sends an Origin, and cannot send JSON without asking first (CORS, never granted here).
+	// Its Host, for a site whose name points to 127.0.0.1 (DNS rebinding), is not this machine.
+	if (req.headers.origin !== undefined) {
+		sendError(res, 403, "Requests from web pages are refused.");
+		return;
+	}
+	if (options.localOnly && !isLoopback(hostname(req.headers.host))) {
+		sendError(res, 403, "Unexpected Host header.");
+		return;
+	}
+
 	const codec = (options.providers ?? defaultProviders).find(
 		// startsWith: also covers neighboring routes (e.g. /v1/messages/count_tokens at Anthropic).
 		(p) => url.pathname.startsWith(p.path),
 	);
 	if (!codec || req.method !== "POST") {
 		sendError(res, 404, `Unknown route: ${req.method} ${url.pathname}`);
+		return;
+	}
+	if (!req.headers["content-type"]?.includes("application/json")) {
+		sendError(
+			res,
+			415,
+			"The body must be JSON (content-type: application/json).",
+		);
 		return;
 	}
 

@@ -375,7 +375,8 @@ function header(req: IncomingMessage, name: string): string {
 	return (Array.isArray(value) ? value[0] : value) ?? "";
 }
 
-function hostname(host: string | undefined): string {
+/** The name in a Host header, without the port. */
+export function hostname(host: string | undefined): string {
 	if (!host) return "";
 	// "[::1]:8788" → "::1", "localhost:8788" → "localhost"
 	return host.startsWith("[")

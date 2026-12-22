@@ -277,22 +277,24 @@ function runGateway(host: string, port: number, tls?: TlsFiles): void {
 	setInterval(purge, 24 * 3_600_000).unref();
 
 	warnIfClear(host, tls, "gateway");
-	createGateway({ activity, upstreams, middlewares, tls }).listen(
-		port,
-		host,
-		() => {
-			const base = `${tls ? "https" : "http"}://${host}:${port}`;
-			console.log(`Free-Context gateway listening on ${base}`);
-			for (const provider of providers)
-				console.log(
-					`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
-				);
-			console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
+	createGateway({
+		activity,
+		upstreams,
+		middlewares,
+		tls,
+		localOnly: isLoopback(host),
+	}).listen(port, host, () => {
+		const base = `${tls ? "https" : "http"}://${host}:${port}`;
+		console.log(`Free-Context gateway listening on ${base}`);
+		for (const provider of providers)
 			console.log(
-				`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
+				`  ${provider.id.padEnd(10)} ${base}${provider.path} → ${upstreams[provider.id]}`,
 			);
-		},
-	);
+		console.log(`For Claude Code: ANTHROPIC_BASE_URL=${base}`);
+		console.log(
+			`Log: ${join(dataDir, "gateway.sqlite")} · Prices: ${pricesFile}`,
+		);
+	});
 }
 
 async function runUpdate(

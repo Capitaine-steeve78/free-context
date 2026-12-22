@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -92,6 +92,43 @@ const post = (body: unknown) =>
 	});
 
 describe("gateway", () => {
+	it("refuses what a web page in the developer's browser could send", async () => {
+		const send = (headers: Record<string, string>) =>
+			fetch(`${base}/v1/messages`, {
+				method: "POST",
+				headers: { "content-type": "application/json", ...headers },
+				body: "{}",
+			});
+		expect((await send({ origin: "https://evil.example" })).status).toBe(403);
+		expect((await send({ "content-type": "text/plain" })).status).toBe(415);
+
+		const local = createGateway({ activity, localOnly: true });
+		const port = await listen(local);
+		try {
+			const status = await new Promise<number>((done, fail) => {
+				// fetch cannot change Host: a raw request names another site, as after DNS rebinding.
+				const req = httpRequest(
+					{
+						port,
+						host: "127.0.0.1",
+						method: "POST",
+						path: "/v1/messages",
+						headers: {
+							host: "evil.example",
+							"content-type": "application/json",
+						},
+					},
+					(res) => done(res.statusCode ?? 0),
+				);
+				req.on("error", fail);
+				req.end("{}");
+			});
+			expect(status).toBe(403);
+		} finally {
+			local.close();
+		}
+	});
+
 	it("passes the request through with the developer's key and the middlewares applied", async () => {
 		const response = await post({ model: "test-model", messages: [] });
 		expect(response.status).toBe(200);
@@ -139,6 +176,7 @@ describe("gateway", () => {
 		const port = await listen(offline);
 		const response = await fetch(`http://127.0.0.1:${port}/v1/messages`, {
 			method: "POST",
+			headers: { "content-type": "application/json" },
 			body: "{}",
 		});
 		offline.close();
@@ -209,6 +247,7 @@ describe("neighboring routes", () => {
 	it("passes /v1/messages/count_tokens through", async () => {
 		const response = await fetch(`${base}/v1/messages/count_tokens`, {
 			method: "POST",
+			headers: { "content-type": "application/json" },
 			body: '{"model":"test-model"}',
 		});
 		expect(response.status).toBe(200);

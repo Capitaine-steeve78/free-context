@@ -63,7 +63,9 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
   applies the same address check and connects to the address it checked; service workers,
   downloads and pop-ups are refused.
 - The gateway only listens beyond this machine when accounts are required. Tokens are stored as
-  SHA-256 hashes and removed before the request is forwarded. API keys are never stored.
+  SHA-256 hashes and removed before the request is forwarded. API keys are never stored. A web
+  page cannot use it: requests with an `Origin` or without a JSON body are refused, and on this
+  machine the `Host` must be this machine (against DNS rebinding).
 - The dashboard only listens beyond this machine with a token, compared in constant time, and
   sends a strict Content Security Policy. Without a token it only answers requests whose `Host`
   is this machine (against DNS rebinding). Every change needs a write key generated at each start

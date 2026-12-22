@@ -66,7 +66,9 @@ qui lance lui-même `git push --force` n'est pas vérifié.
   vérifiée ; service workers, téléchargements et pop-ups refusés.
 - Le gateway n'écoute au-delà de cette machine que si les comptes sont obligatoires. Les jetons
   sont stockés sous forme d'empreinte SHA-256 et retirés avant la transmission de la requête. Les
-  clés d'API ne sont jamais stockées.
+  clés d'API ne sont jamais stockées. Une page web ne peut pas s'en servir : les requêtes avec un
+  `Origin` ou sans corps JSON sont refusées, et sur cette machine le `Host` doit être cette machine
+  (contre le DNS rebinding).
 - Le dashboard n'écoute au-delà de cette machine qu'avec un jeton, comparé en temps constant, et
   envoie une Content Security Policy stricte. Sans jeton, il ne répond qu'aux requêtes dont le
   `Host` est cette machine (contre le DNS rebinding). Chaque modification demande une clé
