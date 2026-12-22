@@ -10,6 +10,10 @@ export const FR: Record<string, string> = {
 	Code: "Code",
 	Skills: "Skills",
 	Settings: "Réglages",
+	// Settings sub-tabs
+	General: "Général",
+	"Search and web": "Recherche et web",
+	Security: "Sécurité",
 	"Data: {folder}": "Données : {folder}",
 	"Could not read: {files}": "Lecture impossible : {files}",
 	"Error {status}": "Erreur {status}",

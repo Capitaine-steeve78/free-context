@@ -32,6 +32,13 @@ function englishTexts(): Set<string> {
 			if (!block.slice((m.index ?? 0) + m[0].length).startsWith(":"))
 				texts.add(read(m));
 	}
+	// The names of the settings sub-tabs: the keys of their table.
+	const start = DASHBOARD_HTML.indexOf("const SETTING_GROUPS = {");
+	const groups = DASHBOARD_HTML.slice(
+		start,
+		DASHBOARD_HTML.indexOf("\n};", start),
+	);
+	for (const m of groups.matchAll(/^\t"([^"]+)":/gm)) texts.add(m[1] as string);
 	// What the server says about when a setting applies.
 	for (const config of Object.values(CONFIG_FILES))
 		texts.add(config.appliesWhen);

@@ -61,6 +61,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
 
 	/* Settings: one panel per file, a label column with its help, then the input. */
+	.subtabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 0; }
+	.subtabs button[aria-selected="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
 	.panel { border: 1px solid var(--line); padding: 1.4rem 1.6rem 1.2rem; margin: 1.6rem 0; }
 	.panel h3 { font-size: 1.1rem; font-weight: 600; color: var(--bright); margin: 0 0 .3rem; }
 	.panel h3::before { content: "> "; color: var(--accent); }
@@ -334,14 +336,23 @@ async function loadMemory() {
 	]);
 }
 
+/** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
+const SETTING_GROUPS = {
+	"General": ["language", "update"],
+	"Search and web": ["embeddings", "web"],
+	"Security": ["sandbox", "protect", "remote"],
+	"Gateway": ["gateway", "prices"],
+};
+let settingGroup = "General";
+
 /** The settings files, in the order shown: title, and one sentence on what they are for. */
 const CONFIGS = {
 	update: ["Updates", "How Free-Context keeps itself up to date."],
 	embeddings: ["Search by meaning", "Lets a search find text that says the same thing with other words, or in another language."],
 	sandbox: ["Sandbox", "What the code the agent runs with ctx_execute may reach on this machine."],
 	protect: ["Protect rules", "Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top."],
-	prices: ["Model prices", 'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.'],
 	gateway: ["Gateway", "The proxy between your agents and the model's API: accounts, limits, and shorter tool results."],
+	prices: ["Model prices", 'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.'],
 	remote: ["Remote access", "Whether Claude.ai and the mobile apps may use this server, through a connector."],
 	web: ["Web pages (team server)", "How the team server reads the web pages the agent asks for."],
 };
@@ -582,8 +593,16 @@ function languagePanel() {
 async function loadSettings() {
 	const target = document.getElementById("configs");
 	const info = await api("api/version");
-	const panels = [languagePanel()];
+	const shown = SETTING_GROUPS[settingGroup];
+	const tabs = el("div", { class: "subtabs", role: "tablist" }, ...Object.keys(SETTING_GROUPS).map((group) => {
+		const tab = el("button", { type: "button", role: "tab", "aria-selected": String(group === settingGroup) }, t(group));
+		tab.onclick = () => { settingGroup = group; loadSettings(); };
+		return tab;
+	}));
+	const panels = [tabs];
+	if (shown.includes("language")) panels.push(languagePanel());
 	for (const [name, [title, about]] of Object.entries(CONFIGS)) {
+		if (!shown.includes(name)) continue;
 		const data = await api("api/config/" + name);
 		const section = panel(t(title), t(about));
 		if (name === "update")
