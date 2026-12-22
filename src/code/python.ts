@@ -3,10 +3,12 @@
 import { posix } from "node:path";
 import type { Node } from "web-tree-sitter";
 import {
+	type CalledName,
 	type ExtractedImport,
 	extractWith,
 	type FileExtract,
 	type LanguageProvider,
+	memberName,
 } from "./typescript.js";
 
 export const pythonProvider: LanguageProvider = {
@@ -92,19 +94,9 @@ function classBodyOf(node: Node): boolean {
 }
 
 /** `f` → f; `a.b.f` → f on `a.b`. Other shapes (calls on calls, subscripts) are skipped. */
-function calledName(
-	node: Node,
-): { name: string; receiver: string | null } | null {
+function calledName(node: Node): CalledName | null {
 	if (node.type === "identifier") return { name: node.text, receiver: null };
-	if (node.type !== "attribute") return null;
-	const attribute = node.childForFieldName("attribute");
-	const object = node.childForFieldName("object");
-	if (!attribute || !object) return null;
-	const receiver = object.text.replace(/\s+/g, " ");
-	return {
-		name: attribute.text,
-		receiver: receiver.length > 40 ? `${receiver.slice(0, 39)}…` : receiver,
-	};
+	return node.type === "attribute" ? memberName(node, "attribute") : null;
 }
 
 function importsOf(node: Node): ExtractedImport[] {

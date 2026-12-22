@@ -4,15 +4,10 @@
 // stay "unresolved", never guessed.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	statSync,
-} from "node:fs";
-import { dirname, extname, join, posix, relative, sep } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join, relative, sep } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { openDatabase, transaction } from "../core/database.js";
 import { errorMessage } from "../core/errors.js";
 import { pythonProvider } from "./python.js";
 import {
@@ -94,6 +89,14 @@ CREATE TABLE IF NOT EXISTS code_imports (
 );
 `;
 
+/** SymbolRow, to complete with a WHERE. */
+const SYMBOL_ROWS = `SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
+	FROM code_symbols s JOIN code_files f ON f.id = s.file_id`;
+
+/** How many uses of a name could not be linked to a symbol; parameters: root, name. */
+const UNLINKED_USES = `SELECT count(*) AS n FROM code_refs r JOIN code_files f ON f.id = r.file_id
+	WHERE f.root = ? AND r.name = ? AND r.to_symbol IS NULL`;
+
 export interface IndexReport {
 	files: number;
 	changed: number;
@@ -121,13 +124,20 @@ export interface SymbolRow {
 	exported: number;
 }
 
+/** An indexed project, with when it was last brought up to date. */
+interface ProjectRow {
+	root: string;
+	indexedAt: number;
+	files: number;
+	symbols: number;
+}
+
 export class CodeGraph {
 	readonly #db: DatabaseSync;
 
 	/** @param path SQLite file (the search index file is fine), or ":memory:". */
 	constructor(path: string) {
-		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-		this.#db = new DatabaseSync(path);
+		this.#db = openDatabase(path);
 		this.#db.exec(SCHEMA);
 	}
 
@@ -211,7 +221,7 @@ export class CodeGraph {
 		const insertImport = db.prepare(
 			"INSERT INTO code_imports (file_id, local, imported, source, line) VALUES (?, ?, ?, ?, ?)",
 		);
-		this.#transaction(() => {
+		transaction(db, () => {
 			for (const { path, oldId, stat, hash, extract } of parsed) {
 				if (oldId !== undefined) removeFile.run(oldId);
 				const { lastInsertRowid: fileId } = insertFile.run(
@@ -264,19 +274,12 @@ export class CodeGraph {
 				"SELECT s.id, f.path, s.name, s.kind, s.container, s.exported FROM code_symbols s JOIN code_files f ON f.id = s.file_id WHERE f.root = ?",
 			)
 			.all(root) as unknown as SymbolRow[];
-		const byFileAndName = new Map<string, SymbolRow[]>();
-		const byId = new Map<number, SymbolRow>();
-		for (const s of symbols) {
-			const key = `${s.path}\0${s.name}`;
-			const same = byFileAndName.get(key);
-			if (same) same.push(s);
-			else byFileAndName.set(key, [s]);
-			byId.set(s.id, s);
-		}
+		const byFileAndName = Map.groupBy(symbols, (s) => `${s.path}\0${s.name}`);
+		const byId = new Map(symbols.map((s) => [s.id, s]));
 		const inFile = (path: string, name: string) =>
 			byFileAndName.get(`${path}\0${name}`) ?? [];
 
-		this.#transaction(() => {
+		transaction(db, () => {
 			// Imports: which file of the repository each one points to.
 			const imports = db
 				.prepare(
@@ -458,8 +461,7 @@ export class CodeGraph {
 		if (changed.size === 0) return `No changes against ${base}.`;
 
 		const symbolsOf = this.#db.prepare(
-			`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
-			FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+			`${SYMBOL_ROWS}
 			WHERE f.root = ? AND f.path = ? ORDER BY s.start_line`,
 		);
 		const touched: SymbolRow[] = [];
@@ -501,7 +503,7 @@ export class CodeGraph {
 						? " (deleted)"
 						: "";
 			lines.push(
-				`  ${path}${state}: ${innermost.length ? innermost.map((s) => (s.container ? `${s.container}.${s.name}` : s.name)).join(", ") : "no symbol (top level, imports or comments)"}`,
+				`  ${path}${state}: ${innermost.length ? innermost.map((s) => fullName(s.container, s.name)).join(", ") : "no symbol (top level, imports or comments)"}`,
 			);
 			touched.push(...innermost);
 		}
@@ -534,10 +536,7 @@ export class CodeGraph {
 			`SELECT DISTINCT f.path FROM code_refs r JOIN code_files f ON f.id = r.file_id
 			WHERE r.to_symbol = ? AND r.from_symbol IS NULL`,
 		);
-		const unlinked = this.#db.prepare(
-			`SELECT count(*) AS n FROM code_refs r JOIN code_files f ON f.id = r.file_id
-			WHERE f.root = ? AND r.name = ? AND r.to_symbol IS NULL`,
-		);
+		const unlinked = this.#db.prepare(UNLINKED_USES);
 
 		const seen = new Set(matches.map((m) => m.id));
 		const files = new Set(matches.map((m) => m.path));
@@ -606,33 +605,28 @@ export class CodeGraph {
 			.split(/[\s.,/]+/)
 			.filter(Boolean);
 		if (words.length === 0) return [];
-		const like = (w: string) => `%${w.replace(/[\\%_]/g, "\\$&")}%`;
+		const name = words.join("");
+		const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 		const haystack =
 			"lower(coalesce(s.container, '') || '.' || s.name || ' ' || f.path)";
 		return this.#db
 			.prepare(
-				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
-				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+				`${SYMBOL_ROWS}
 				WHERE f.root = ? ${words.map(() => `AND ${haystack} LIKE ? ESCAPE '\\'`).join(" ")}
 				ORDER BY lower(s.name) = ? DESC, lower(s.name) LIKE ? ESCAPE '\\' DESC, length(s.name), f.path
 				LIMIT ?`,
 			)
 			.all(
 				root,
-				...words.map(like),
-				words.join(""),
-				`${words.join("").replace(/[\\%_]/g, "\\$&")}%`,
+				...words.map((w) => `%${escapeLike(w)}%`),
+				name,
+				`${escapeLike(name)}%`,
 				limit,
 			) as unknown as SymbolRow[];
 	}
 
 	/** The indexed projects, with when they were last brought up to date. */
-	projects(): {
-		root: string;
-		indexedAt: number;
-		files: number;
-		symbols: number;
-	}[] {
+	projects(): ProjectRow[] {
 		return this.#db
 			.prepare(
 				`SELECT r.root, r.indexed_at AS indexedAt,
@@ -640,12 +634,7 @@ export class CodeGraph {
 					(SELECT count(*) FROM code_symbols s JOIN code_files f ON f.id = s.file_id WHERE f.root = r.root) AS symbols
 				FROM code_roots r ORDER BY r.indexed_at DESC`,
 			)
-			.all() as {
-			root: string;
-			indexedAt: number;
-			files: number;
-			symbols: number;
-		}[];
+			.all() as unknown as ProjectRow[];
 	}
 
 	/** Symbols named `name` or `Class.method`, or a message saying none exists. */
@@ -656,8 +645,7 @@ export class CodeGraph {
 			dot > 0 ? [query.slice(0, dot), query.slice(dot + 1)] : [null, query];
 		const matches = db
 			.prepare(
-				`SELECT s.id, f.path, s.name, s.kind, s.container, s.start_line, s.end_line, s.exported
-				FROM code_symbols s JOIN code_files f ON f.id = s.file_id
+				`${SYMBOL_ROWS}
 				WHERE f.root = ? AND s.name = ? AND (? IS NULL OR s.container = ?)
 				ORDER BY f.path, s.start_line`,
 			)
@@ -671,11 +659,7 @@ export class CodeGraph {
 
 	#describe(s: SymbolRow, root: string, limit: number): string {
 		const db = this.#db;
-		const label = (container: string | null, name: string) =>
-			container ? `${container}.${name}` : name;
-		const lines = [
-			`${s.kind} ${label(s.container, s.name)}${s.exported ? " (exported)" : ""} — ${s.path}:${s.start_line}-${s.end_line}`,
-		];
+		const lines = [describeShort(s)];
 
 		const callers = db
 			.prepare(
@@ -695,17 +679,14 @@ export class CodeGraph {
 				"Used by",
 				callers.map(
 					(c) =>
-						`${c.name ? label(c.container, c.name) : "(top level)"} — ${c.path}:${c.line}${c.kind === "call" ? "" : ` (${c.kind})`}`,
+						`${c.name ? fullName(c.container, c.name) : "(top level)"} — ${c.path}:${c.line}${c.kind === "call" ? "" : ` (${c.kind})`}`,
 				),
 				limit,
 			),
 		);
-		const { unresolved } = db
-			.prepare(
-				`SELECT count(*) AS unresolved FROM code_refs r JOIN code_files f ON f.id = r.file_id
-				WHERE f.root = ? AND r.name = ? AND r.to_symbol IS NULL`,
-			)
-			.get(root, s.name) as { unresolved: number };
+		const { n: unresolved } = db.prepare(UNLINKED_USES).get(root, s.name) as {
+			n: number;
+		};
 		if (unresolved > 0)
 			lines.push(
 				`  + ${unresolved} other use${unresolved > 1 ? "s" : ""} of a "${s.name}" could not be linked to a definition (method on a variable, dynamic or ambiguous): they may or may not be this one.`,
@@ -736,7 +717,7 @@ export class CodeGraph {
 					.filter((c) => c.target_path)
 					.map(
 						(c) =>
-							`${called(c)} line ${c.line} → ${label(c.target_container, c.target ?? c.name)} in ${c.target_path}:${c.start_line}`,
+							`${called(c)} line ${c.line} → ${fullName(c.target_container, c.target ?? c.name)} in ${c.target_path}:${c.start_line}`,
 					),
 				limit,
 			),
@@ -761,29 +742,21 @@ export class CodeGraph {
 		lines.push(
 			...section(
 				`Imports of ${s.path}`,
-				imports.map((i) => (i.target_path ? i.target_path : i.source)),
+				imports.map((i) => i.target_path ?? i.source),
 				limit,
 			),
 		);
 		return lines.join("\n");
 	}
-
-	#transaction(work: () => void): void {
-		this.#db.exec("BEGIN");
-		try {
-			work();
-			this.#db.exec("COMMIT");
-		} catch (error) {
-			this.#db.exec("ROLLBACK");
-			throw error;
-		}
-	}
 }
+
+/** `Store.index`, or the bare name outside a class. */
+const fullName = (container: string | null, name: string) =>
+	container ? `${container}.${name}` : name;
 
 /** `method Store.index (exported) — src/core/store.ts:82-118` */
 function describeShort(s: SymbolRow): string {
-	const name = s.container ? `${s.container}.${s.name}` : s.name;
-	return `${s.kind} ${name}${s.exported ? " (exported)" : ""} — ${s.path}:${s.start_line}-${s.end_line}`;
+	return `${s.kind} ${fullName(s.container, s.name)}${s.exported ? " (exported)" : ""} — ${s.path}:${s.start_line}-${s.end_line}`;
 }
 
 /** "Title (n):" then at most `limit` indented lines, and how many were left out. */
