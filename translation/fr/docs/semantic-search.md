@@ -25,7 +25,7 @@ alphabet devient des mots inconnus : choisis `all-languages` pour lui.
 
 Le modèle est téléchargé une fois, à la première recherche, vérifié avec des empreintes connues,
 et gardé dans `models/` du dossier de données : les modèles complets depuis une révision fixe sur
-Hugging Face, celui par défaut depuis la release `model-e5-latin-1` de ce dépôt, avec la notice MIT
+Hugging Face, celui par défaut depuis la release `v0.5.2-dev001` de ce dépôt, avec la notice MIT
 d'origine. Rien
 d'autre ne sort de la machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
 première recherche après son indexation. Changer de modèle recalcule les vecteurs, à la recherche

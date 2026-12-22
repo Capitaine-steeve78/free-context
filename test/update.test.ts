@@ -30,10 +30,10 @@ function fakeGitHub(tag: string, binary: string, published = binary) {
 	};
 	return (async (url: string | URL | Request) => {
 		const u = String(url);
-		// The newest release holds the embedding model: never taken for a version.
+		// The newest release is not a version: never taken for one.
 		if (u.endsWith("?per_page=30"))
 			return Response.json([
-				{ tag_name: "model-e5-latin-1", assets: [] },
+				{ tag_name: "other-files", assets: [] },
 				release,
 			]);
 		if (u === "https://x/bin") return new Response(binary);

@@ -27,9 +27,9 @@ export const LOCAL_MODELS: Record<string, LocalModel> = {
 	// The model below with only its vocabulary in Latin script (French, English, code, Spanish,
 	// German...): about 68 MB and 300 MB less memory, and the same vectors for those texts. Other
 	// scripts (Russian, Chinese, Arabic...) become unknown words. Built by scripts/latin-model.mjs,
-	// published with its MIT notice on a release of this repository made for it.
+	// published with its MIT notice on the v0.5.2-dev001 release of this repository.
 	"multilingual-e5-small-latin": {
-		url: "https://github.com/Capitaine-steeve78/free-context/releases/download/model-e5-latin-1/",
+		url: "https://github.com/Capitaine-steeve78/free-context/releases/download/v0.5.2-dev001/",
 		files: {
 			"tokenizer.json":
 				"368ff980951ad84ee782f5ec8908f1bccf299b287bc1415602ede3db92b0f6ec",

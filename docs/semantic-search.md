@@ -24,7 +24,7 @@ Latin script gets exactly the same vector as with the full model, with half the 
 
 The model is downloaded once, at the first search, checked against known hashes, and kept in
 `models/` in the data folder: the full models from a fixed revision on Hugging Face, the default
-one from the `model-e5-latin-1` release of this repository, with the original MIT notice. Nothing else leaves the machine.
+one from the `v0.5.2-dev001` release of this repository, with the original MIT notice. Nothing else leaves the machine.
 Each passage takes about 20 to 40 ms on a laptop, done at the first search after it was indexed.
 Changing the model computes the vectors again, at the next search. Without network at the first
 search, the search uses words only and says so.

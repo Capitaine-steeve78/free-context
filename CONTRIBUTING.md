@@ -48,8 +48,12 @@ build a tag yourself, run `node scripts/set-version.mjs vX.Y.Z` first (see
 A test version takes a suffix and is published as a pre-release: `v0.5.2-dev001`, then
 `v0.5.2-dev002`, then `v0.5.2`. Updates follow that order (semver: a test version comes before its
 final one), on the `prerelease` channel. Only tags starting with `v` and a digit are versions:
-another release, such as `model-e5-latin-1` for the embedding model, gets no binaries and is never
-offered as an update.
+another release gets no binaries and is never offered as an update.
+
+Never delete the `v0.5.2-dev001` release: the default embedding model is downloaded from its files
+(`model_quantized.onnx`, `tokenizer.json`, `tokenizer_config.json`, and its MIT notice), at that
+address, by every later version too. They are made by `scripts/latin-model.mjs`, and their SHA-256
+is checked in `src/embeddings/local.ts`.
 
 The install scripts look for an asset named `free-context.tgz` on the latest GitHub release.
 To make one: `npm pack`, rename the file to `free-context.tgz`, and attach it to the release.
