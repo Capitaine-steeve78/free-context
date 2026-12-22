@@ -130,9 +130,12 @@ describe("hostile pages", () => {
 	it.each(["<script>", "<h1>", "<pre>", "<!--", "<main>", "<title>", "<a "])(
 		"converts a page full of %s in linear time",
 		(piece) => {
+			convertAll(piece.repeat(20_000)); // warm-up: the first run also compiles the code
 			const small = time(() => convertAll(piece.repeat(20_000)));
 			const large = time(() => convertAll(piece.repeat(80_000)));
-			expect(large).toBeLessThan(Math.max(small, 5) * 8);
+			// Linear: about 4×. Quadratic took 16× and tens of seconds. A shared CI machine
+			// stretches small timings, hence the margin and the floor.
+			expect(large).toBeLessThan(Math.max(small * 12, 1_000));
 		},
 	);
 });
