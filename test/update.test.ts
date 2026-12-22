@@ -32,10 +32,7 @@ function fakeGitHub(tag: string, binary: string, published = binary) {
 		const u = String(url);
 		// The newest release is not a version: never taken for one.
 		if (u.endsWith("?per_page=30"))
-			return Response.json([
-				{ tag_name: "other-files", assets: [] },
-				release,
-			]);
+			return Response.json([{ tag_name: "other-files", assets: [] }, release]);
 		if (u === "https://x/bin") return new Response(binary);
 		if (u === "https://x/sum") return new Response(`${sha}  ${name}\n`);
 		return new Response("", { status: 404 });

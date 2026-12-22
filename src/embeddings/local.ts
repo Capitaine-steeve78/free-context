@@ -33,12 +33,12 @@ interface LocalModel {
 }
 
 /**
- * Where the made models can be downloaded ready, in a folder per version of the model (for
- * example https://example.org/models/e5-latin-1/), to save making them on each machine. Its
- * files are checked against the SHA-256 written below, never against anything it serves. Empty:
- * none yet, the model is made here.
+ * Where the made models can be downloaded ready (the project's CDN), in a folder per version of the
+ * model, to save making them on each machine. Its files are checked against the SHA-256 written
+ * below, never against anything it serves: a page or a wrong file means the model is made here.
  */
-const MODEL_MIRROR = "";
+const MODEL_MIRROR =
+	"https://cdn.nodesharehost.com/public/github/free-context/LLM/model-e5-latin-1/";
 
 /** The models Free-Context can run itself. */
 export const LOCAL_MODELS: Record<string, LocalModel> = {

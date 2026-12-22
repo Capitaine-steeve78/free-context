@@ -24,10 +24,11 @@ another script becomes unknown words: choose `all-languages` for it.
 
 The model is made ready at install (and by `free-context embeddings`), or else at the first search.
 It is downloaded once from a fixed revision on Hugging Face, checked against known hashes, and kept
-in `models/` in the data folder. The default model is made on the machine from the full one
-(`src/embeddings/latin.ts`, about 1.5 s and 500 MB of memory at its peak), checked against its own
-known hashes, then the full model is deleted, unless it was already there. Nothing else leaves the
-machine.
+in `models/` in the data folder. The default model comes ready from the project's CDN (68 MB),
+checked against its known hashes. If the CDN fails or serves anything else, it is made on the
+machine from the full model (`src/embeddings/latin.ts`, about 1.5 s and 500 MB of memory at its
+peak), checked the same way, then the full model is deleted, unless it was already there. Nothing
+else leaves the machine.
 Each passage takes about 20 to 40 ms on a laptop, done at the first search after it was indexed.
 Changing the model computes the vectors again, at the next search. Without network at the first
 search, the search uses words only and says so.

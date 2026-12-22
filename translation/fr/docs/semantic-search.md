@@ -25,10 +25,12 @@ choisis `all-languages` pour lui.
 
 Le modèle est préparé à l'installation (et par `free-context embeddings`), sinon à la première
 recherche. Il est téléchargé une fois depuis une révision fixe sur Hugging Face, vérifié avec des
-empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut est
-fabriqué sur la machine à partir du complet (`src/embeddings/latin.ts`, environ 1,5 s et 500 Mo de
-mémoire au plus haut), vérifié avec ses propres empreintes, puis le modèle complet est supprimé,
-sauf s'il était déjà là. Rien d'autre ne sort de la machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
+empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut arrive
+prêt depuis le CDN du projet (68 Mo), vérifié avec ses empreintes connues. Si le CDN échoue ou
+renvoie autre chose, il est fabriqué sur la machine à partir du modèle complet
+(`src/embeddings/latin.ts`, environ 1,5 s et 500 Mo de mémoire au plus haut), vérifié de la même
+façon, puis le modèle complet est supprimé, sauf s'il était déjà là. Rien d'autre ne sort de la
+machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
 première recherche après son indexation. Changer de modèle recalcule les vecteurs, à la recherche
 suivante. Sans réseau à la première recherche, la recherche se fait sur les mots seuls et le
 signale.
