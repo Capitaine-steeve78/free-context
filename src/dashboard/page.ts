@@ -117,15 +117,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.prices .actions-cell button + button { margin-left: .4rem; }
 	.long-fields { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
 	.long-fields label { display: flex; flex-direction: column; gap: .2rem; color: var(--dim); }
-	/* A name -> value table (prices, images): one line per entry, the column names once on top. */
+	/* A name -> value table (images): one line per entry. */
 	.record-table { display: grid; gap: .4rem; }
 	.record-row { display: grid; grid-template-columns: 16rem 1fr auto; gap: 1rem; align-items: center; }
-	.record-row > .fields { display: grid; gap: .8rem; }
-	.record-row .field { display: block; }
-	.record-row .field-label { display: none; }
-	.record-row input[type="number"] { width: 6.5rem; box-sizing: border-box; }
-	.record-head { color: var(--dim); font-size: .9rem; align-items: end; }
-	.record-head > .fields span { width: 6.5rem; }
 	.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px dashed var(--line); }
 	.actions .hint { font-size: .9rem; }
 	button.primary { color: var(--accent); border-color: var(--accent); }
@@ -475,18 +469,6 @@ const LABELS = {
 	"protect.rules.outsideProject": "Only outside the project",
 	"protect.rules.action": "Action",
 	"protect.rules.message": "Message for the agent",
-	"prices.value.input": "Input",
-	"prices.value.output": "Output",
-	"prices.value.cacheRead": "Cache read",
-	"prices.value.cacheWrite": "Cache write",
-	"prices.value.cacheWrite1h": "Cache write, 1 hour",
-	"prices.value.longPrompt": "Long prompts",
-	"prices.value.longPrompt.over": "Over (tokens)",
-	"prices.value.longPrompt.input": "Input",
-	"prices.value.longPrompt.output": "Output",
-	"prices.value.longPrompt.cacheRead": "Cache read",
-	"prices.value.longPrompt.cacheWrite": "Cache write",
-	"prices.value.longPrompt.cacheWrite1h": "Cache write, 1 hour",
 	"gateway.auth": "Accounts",
 	"gateway.quota": "Monthly quota",
 	"gateway.quota.monthlyRequests": "Requests per month",
@@ -637,55 +619,26 @@ function list(itemSchema, values, path) {
 	return box;
 }
 
-/**
- * A name -> value table (model prices, Docker images). For prices, the reference model of the
- * "$ saved" card is the first one: picked here, it is written first.
- */
+/** A name -> value table (Docker images); model prices have their own (priceTable). */
 function record(valueSchema, values, path) {
 	if (path === "prices") return priceTable(values);
 	const box = el("div", { class: "list" });
 	const rows = el("div", { class: "record-table" });
-	// Values that are objects (prices): their field names once, as column titles.
-	const keys = Object.keys(valueSchema.properties ?? {});
-	const columns = keys.length ? "repeat(" + keys.length + ", 6.5rem)" : "";
-	const head = keys.length ? el("div", { class: "record-row record-head" }, el("span", {}, t("Name")),
-		el("div", { class: "fields", style: "grid-template-columns: " + columns },
-			...keys.map((key) => el("span", {}, LABELS[path + ".value." + key] ? t(LABELS[path + ".value." + key]) : nameOf(key)))),
-		el("span")) : null;
-	const reference = path === "prices" ? el("select", { "aria-label": t('Model of the "$ saved" card') }) : null;
-	const refreshReference = () => {
-		if (!reference) return;
-		const current = reference.value || Object.keys(values)[0] || "";
-		reference.replaceChildren(...[...rows.children].filter((row) => row.key).map((row) => row.key.value).filter(Boolean)
-			.map((key) => el("option", { value: key }, key)));
-		reference.value = current;
-	};
 	const add = (key, value) => {
 		const name = el("input", { "aria-label": t("Name"), placeholder: t("name"), size: "22" });
 		name.value = key ?? "";
-		name.onchange = refreshReference;
 		const input = field(valueSchema, value, path + ".value", true);
 		const remove = el("button", { type: "button", class: "danger" }, t("Remove"));
 		const row = el("div", { class: "record-row" }, name, input, remove);
-		if (columns) input.style.gridTemplateColumns = columns;
-		remove.onclick = () => { row.remove(); refreshReference(); };
-		row.key = name;
-		row.read = input.read;
+		remove.onclick = () => row.remove();
+		row.read = () => [name.value, input.read()];
 		rows.append(row);
 	};
 	for (const [key, value] of Object.entries(values)) add(key, value);
 	const more = el("button", { type: "button" }, t("+ Add"));
 	more.onclick = () => add();
-	if (reference) box.append(el("div", { class: "field" },
-		el("span", { class: "field-label" }, t('Model of the "$ saved" card')), reference));
-	if (head) rows.prepend(head);
 	box.append(rows, more);
-	refreshReference();
-	box.read = () => {
-		const entries = [...rows.children].filter((row) => row.key?.value).map((row) => [row.key.value, row.read()]);
-		if (reference) entries.sort((a, b) => (b[0] === reference.value) - (a[0] === reference.value));
-		return Object.fromEntries(entries);
-	};
+	box.read = () => Object.fromEntries([...rows.children].map((row) => row.read()).filter(([key]) => key));
 	return box;
 }
 
@@ -746,11 +699,12 @@ function priceTable(values) {
 		const cells = Object.fromEntries(PRICE_KEYS.map((key) => [key, number(price?.[key], t(PRICE_COLUMNS[key]))]));
 		// The long-prompt tier, in a row of its own, opened on demand.
 		const longKeys = ["over", ...PRICE_KEYS];
-		const longCells = Object.fromEntries(longKeys.map((key) => [key, number(price?.longPrompt?.[key], t(key === "over" ? "Over (tokens)" : PRICE_COLUMNS[key]))]));
+		const longLabel = (key) => key === "over" ? t("Over (tokens)") : t(PRICE_COLUMNS[key]);
+		const longCells = Object.fromEntries(longKeys.map((key) => [key, number(price?.longPrompt?.[key], longLabel(key))]));
 		const long = el("tr", { class: "long" }, el("td", { colspan: String(PRICE_KEYS.length + 2) },
 			el("p", { class: "hint" }, t(HELP["prices.value.longPrompt"])),
 			el("div", { class: "long-fields" }, ...longKeys.map((key) => el("label", {},
-				el("span", {}, t(key === "over" ? "Over (tokens)" : PRICE_COLUMNS[key])), longCells[key])))));
+				el("span", {}, longLabel(key)), longCells[key])))));
 		long.hidden = true;
 		// Its own prices for long prompts: ● when it has some.
 		const longButton = el("button", { type: "button", "aria-expanded": "false", title: t("Long prompts"), "aria-label": t("Long prompts") },
@@ -773,7 +727,6 @@ function priceTable(values) {
 				return value;
 			},
 		};
-		if (model !== undefined && shipped) name.value = model;
 		// A shipped model: changed prices are marked, with a way back. One of yours: it can go.
 		if (shipped) {
 			const back = el("button", { type: "button", title: t("Back to the shipped price"), "aria-label": t("Back to the shipped price") }, "↺");
