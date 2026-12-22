@@ -10,7 +10,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
@@ -165,6 +165,9 @@ function indexInBackground(dataDir: string, source: string, text: string) {
 
 /** `free-context index-pending <file>`: indexes an output a hook left, then deletes it. */
 export function indexPending(dataDir: string, file: string): void {
+	// Only what a hook put aside: this command reads, then deletes, the file it is given.
+	if (dirname(resolve(file)) !== resolve(dataDir, "pending"))
+		throw new Error(`Not a pending output: ${file}`);
 	const content = readFileSync(file, "utf8");
 	const newline = content.indexOf("\n");
 	const store = new Store(join(dataDir, "index.sqlite"));

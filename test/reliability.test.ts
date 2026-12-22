@@ -234,3 +234,16 @@ describe("a very long shell output", () => {
 		store.close();
 	});
 });
+
+describe("index-pending", () => {
+	it("refuses a file outside the pending folder, and leaves it", async () => {
+		const { indexPending } = await import("../src/hook-runner.js");
+		const dir = mkdtempSync(join(tmpdir(), "fc-pending-"));
+		const other = join(dir, "notes.txt");
+		writeFileSync(other, "x\nkeep me");
+		expect(() => indexPending(join(dir, "data"), other)).toThrow(
+			"Not a pending output",
+		);
+		expect(existsSync(other)).toBe(true);
+	});
+});

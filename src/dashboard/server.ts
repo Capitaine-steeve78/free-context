@@ -68,8 +68,13 @@ export interface DashboardOptions {
 	token?: string;
 	/** A team server's dashboard: each person signs in with their own team token and its role. */
 	users?: UserStore;
-	/** This machine is a light client: the data shown is the team server's, read with its token. */
+	/**
+	 * This machine is a light client: the data shown is the team server's, read with its token.
+	 * Signing in is then needed: with that token, or the one-use link below.
+	 */
 	remote?: RemoteConfig;
+	/** A code that signs in once, as `/?token=<code>`: the link `free-context dashboard` opens. */
+	once?: string;
 	/** Certificate files: HTTPS instead of HTTP. */
 	tls?: TlsFiles | undefined;
 }
@@ -294,8 +299,10 @@ export function createDashboard(
 ): Server | HttpsServer {
 	// New at each start: only the page served by this process knows it.
 	const writeKey = randomBytes(24).toString("base64url");
-	const page = DASHBOARD_HTML.replace("{{WRITE_KEY}}", writeKey)
-		.replace("{{FONT}}", readAsset("jetbrains-mono.woff2").toString("base64"))
+	const page = DASHBOARD_HTML.replace(
+		"{{FONT}}",
+		readAsset("jetbrains-mono.woff2").toString("base64"),
+	)
 		// < escaped: a text can never close the script it sits in.
 		.replace(
 			"{{STRINGS}}",
@@ -335,30 +342,46 @@ function fail(res: ServerResponse, error: unknown): void {
 	send(res, error instanceof z.ZodError ? 400 : status, { error: message });
 }
 
-/** Who signed in, kept in a cookie for a while; wrong tokens slow down the address that sends them. */
+/**
+ * Who signed in, kept in a cookie for a while. Wrong tokens slow down the address that sends them;
+ * the long random team tokens cannot be guessed, so they still open (a whole team behind one proxy
+ * is not locked out by a few wrong tries).
+ */
 class SignIn {
-	/** Session id → the account's name, or null for the holder of the machine's token. */
+	/** Session id → the token it was opened with (its account is read again at each request), or null for the one-use link. */
 	readonly #sessions = new Map<
 		string,
-		{ name: string | null; expires: number }
+		{ token: string | null; expires: number }
 	>();
 	readonly #failures = new Map<string, { count: number; since: number }>();
+	#once: string | undefined;
 
-	constructor(private readonly options: DashboardOptions) {}
-
-	get required(): boolean {
-		return this.options.token !== undefined || this.options.users !== undefined;
+	constructor(private readonly options: DashboardOptions) {
+		this.#once = options.once;
 	}
 
-	/** The account a token opens: null for the machine's token, undefined for none. */
-	#open(token: string): string | null | undefined {
-		if (this.options.token && sameSecret(token, this.options.token))
+	get required(): boolean {
+		return (
+			this.options.token !== undefined ||
+			this.options.users !== undefined ||
+			this.options.remote !== undefined
+		);
+	}
+
+	/** The account a team token opens: null for a light client's own token, undefined for none. */
+	#team(token: string): string | null | undefined {
+		if (this.options.remote && sameSecret(token, this.options.remote.token))
 			return null;
 		return token ? this.options.users?.findByToken(token)?.name : undefined;
 	}
 
-	/** A new session for a token, or an error: wrong token, or too many tries from this address. */
-	start(req: IncomingMessage, token: string): string {
+	/**
+	 * The account a token opens (null: every right on this machine), or undefined. Wrong tokens
+	 * are counted per address: past a few, the hand-chosen token is refused for a while.
+	 */
+	#check(req: IncomingMessage, token: string): string | null | undefined {
+		const team = this.#team(token);
+		if (team !== undefined) return team;
 		const address = req.socket.remoteAddress ?? "";
 		const now = Date.now();
 		const failed = this.#failures.get(address);
@@ -369,16 +392,26 @@ class SignIn {
 				429,
 				"Too many wrong tokens: try again in 15 minutes.",
 			);
-		const name = this.#open(token);
-		if (name === undefined) {
-			const entry = this.#failures.get(address) ?? { count: 0, since: now };
-			entry.count++;
-			this.#failures.set(address, entry);
-			throw new HttpError(401, "Unknown token.");
+		if (this.options.token && sameSecret(token, this.options.token)) {
+			this.#failures.delete(address);
+			return null;
 		}
-		this.#failures.delete(address);
+		const entry = this.#failures.get(address) ?? { count: 0, since: now };
+		entry.count++;
+		this.#failures.set(address, entry);
+		return undefined;
+	}
+
+	/** A new session for a token or the one-use link, or an error: wrong token, or too many tries. */
+	start(req: IncomingMessage, token: string): string {
+		let kept: string | null = token;
+		if (this.#once !== undefined && sameSecret(token, this.#once)) {
+			this.#once = undefined;
+			kept = null;
+		} else if (this.#check(req, token) === undefined)
+			throw new HttpError(401, "Unknown token.");
 		const id = randomBytes(32).toString("base64url");
-		this.#sessions.set(id, { name, expires: now + SESSION_MS });
+		this.#sessions.set(id, { token: kept, expires: Date.now() + SESSION_MS });
 		return id;
 	}
 
@@ -387,22 +420,31 @@ class SignIn {
 	}
 
 	/**
-	 * Who is asking: the session's account (its role read now: a removed account is out at once),
-	 * a Bearer token's, or null for the machine's token holder. Undefined: not signed in.
+	 * Who is asking: the account of the session's or a Bearer token, read now (a removed or
+	 * renewed token is out at once), or null for every right on this machine. Undefined: not
+	 * signed in.
 	 */
 	who(req: IncomingMessage): Account | null | undefined {
 		const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, "");
 		let name: string | null | undefined;
-		if (bearer !== undefined) name = this.#open(bearer);
+		if (bearer !== undefined) name = this.#check(req, bearer);
 		else {
 			const id = cookie(req, SESSION_COOKIE);
 			const session = this.#sessions.get(id);
 			if (session && session.expires < Date.now()) this.#sessions.delete(id);
-			else name = session?.name;
+			else if (session)
+				name = session.token === null ? null : this.#open(session.token);
 		}
 		if (name === null || name === undefined) return name;
 		const user = this.options.users?.list().find((u) => u.name === name);
 		return user && { name: user.name, role: user.role };
+	}
+
+	/** What a token still opens, without counting it as a try (it opened a session already). */
+	#open(token: string): string | null | undefined {
+		if (this.options.token && sameSecret(token, this.options.token))
+			return null;
+		return this.#team(token);
 	}
 
 	cookie(id: string): string {
@@ -424,13 +466,17 @@ async function handle(
 		throw new HttpError(403, "Unexpected Host header.");
 
 	const method = req.method ?? "GET";
-	if (method !== "GET") {
+	const url = new URL(req.url ?? "/", "http://dashboard");
+	const path = url.pathname;
+	// Signing in needs no write key (the page has none before), but a website may not do it.
+	if (method === "POST" && path === "/api/sign-in") {
+		const origin = header(req, "origin");
+		if (origin && new URL(origin).host !== req.headers.host)
+			throw new HttpError(403, "Sign in from the dashboard's own page.");
+	} else if (method !== "GET") {
 		if (!sameSecret(header(req, WRITE_KEY_HEADER), writeKey))
 			throw new HttpError(403, "Missing or wrong write key: reload the page.");
 	}
-
-	const url = new URL(req.url ?? "/", "http://dashboard");
-	const path = url.pathname;
 
 	if (method === "GET" && path === "/") {
 		// An old link with ?token=: signed in, then the token leaves the address bar.
@@ -450,7 +496,14 @@ async function handle(
 					"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'",
 				"referrer-policy": "no-referrer",
 			})
-			.end(page);
+			// The write key only for who signed in: another program of this machine reading the
+			// page gets nothing it can use.
+			.end(
+				page.replace(
+					"{{WRITE_KEY}}",
+					!signIn.required || signIn.who(req) !== undefined ? writeKey : "",
+				),
+			);
 		return;
 	}
 	if (method === "POST" && path === "/api/sign-in") {

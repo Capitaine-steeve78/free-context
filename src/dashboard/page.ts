@@ -997,7 +997,7 @@ async function loadSkills() {
 		...(isMember()
 			? [{ title: "", html: (r) => button(t("Read"), 'data-read-skill="' + escape(r.name) + '"') }]
 			: [
-				{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
+				{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + escape(r.enabled) + '"') },
 				{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
 				{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
 			]),
