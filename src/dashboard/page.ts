@@ -107,13 +107,16 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
 	code.secret { user-select: all; color: var(--warn); border: 1px dashed var(--warn); padding: .1rem .4rem; }
-	/* Phone: the band goes on top, the tabs in one row that scrolls sideways. */
+	#menu { display: none; }
+	/* Phone: the band goes on top; the tabs open from a menu button that shows the current one. */
 	@media (max-width: 760px) {
 		body { display: block; }
-		aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem 0; }
-		nav { flex-direction: row; overflow-x: auto; margin: 1rem 0 0; gap: 0; }
-		nav button { border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; padding: .6rem .8rem; }
-		nav button.active { border-bottom-color: var(--accent); background: none; }
+		aside { position: relative; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem; }
+		#menu { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 3rem; margin-top: 1rem; padding: .5rem .8rem; color: var(--bright); border-color: var(--accent); }
+		#menu::before { content: "☰"; color: var(--accent); font-size: 1.2rem; }
+		nav { display: none; position: absolute; left: 1rem; right: 1rem; z-index: 10; margin: .3rem 0 0; background: var(--bg); border: 1px solid var(--line); }
+		aside.open nav { display: flex; }
+		nav button { min-height: 3rem; }
 		main { padding: 1.2rem 1rem 3rem; }
 		.card + .card { border-left: 0; padding-left: 0; }
 		.fields, .field, .item .field { grid-template-columns: minmax(0, 1fr); }
@@ -127,7 +130,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <h1>Free-Context Insight</h1>
 <p class="subtitle">v${VERSION}</p>
 <p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
-<nav>
+<button type="button" id="menu" aria-expanded="false" aria-controls="tabs"></button>
+<nav id="tabs">
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
@@ -713,6 +717,18 @@ setInterval(() => {
 	if (currentTab === "activity" && !document.hidden) loadActivity().catch((error) => status(error.message, false));
 }, 15000);
 
+// Phone: the tabs open from the menu button, and close on a choice, a touch elsewhere or Escape.
+const menu = document.getElementById("menu");
+function showMenu(open) {
+	menu.closest("aside").classList.toggle("open", open);
+	menu.setAttribute("aria-expanded", String(open));
+}
+menu.onclick = () => showMenu(menu.getAttribute("aria-expanded") !== "true");
+document.addEventListener("click", (event) => { if (!menu.closest("aside").contains(event.target)) showMenu(false); });
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") { showMenu(false); menu.focus(); }
+});
+
 const LOADERS = { activity: loadActivity, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
@@ -720,6 +736,8 @@ async function loadTab(tab) {
 	currentTab = tab;
 	for (const name of Object.keys(LOADERS)) document.getElementById("tab-" + name).hidden = name !== tab;
 	for (const b of document.querySelectorAll("nav button")) b.classList.toggle("active", b.dataset.tab === tab);
+	document.getElementById("menu").textContent = document.querySelector("nav button.active").textContent;
+	showMenu(false);
 	try { await LOADERS[tab](); } catch (error) { status(error.message, false); }
 }
 
