@@ -9,6 +9,7 @@ import { adapters, getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
 import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
+import { forgetOffline } from "./client/offline.js";
 import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
 import { openRepairable } from "./core/database.js";
@@ -155,6 +156,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 				);
 			if (command === "uninstall")
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
+			forgetOffline(loadConfig().dataDir);
 			await runInstall(command, values.agent, values.scope);
 			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
 			if (command === "install") {

@@ -56,7 +56,10 @@ export async function hookOutput(
 		const { processHook } = await import("../hook-runner.js");
 		// What a hook indexes now (a long output) is sent to the server once it is back.
 		if (remote.sendOffline !== false)
-			(await import("./offline.js")).markOffline(loadConfig().dataDir);
+			(await import("./offline.js")).markOffline(
+				loadConfig().dataDir,
+				remote.server,
+			);
 		return (
 			processHook(agent, input, {
 				dataDir: loadConfig().dataDir,
