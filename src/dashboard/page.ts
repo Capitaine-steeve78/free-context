@@ -16,8 +16,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	:root {
 		color-scheme: dark;
 		--bg: #000000; --text: #d6d6d6; --bright: #ffffff; --dim: #7c7c7c; --line: #222222;
-		/* The accent, turquoise; amber is kept for what needs attention (--warn). */
-		--accent: #2dd4bf; --warn: #e3b341; --ok: #7bc47f; --error: #f0706a;
+		/* One accent, turquoise; red only for errors and deletions. */
+		--accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, .12); --ok: #7bc47f; --error: #f0706a;
 		font: 16px/1.6 "JetBrains Mono", ui-monospace, Consolas, monospace;
 	}
 	/* The tabs in a band on the left, the content over the rest of the screen. */
@@ -109,8 +109,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.prices thead th.num { white-space: normal; max-width: 6.5rem; }
 	.prices td.model { white-space: nowrap; color: var(--bright); }
 	.prices tr.group th { text-align: left; color: var(--accent); padding: .9rem .6rem .3rem; }
-	.prices tr.changed td.model::before { content: "● "; color: var(--warn); }
-	.prices tr.changed input { border-color: var(--warn); }
+	/* A changed price: a turquoise mark, tint and bold figure, so it does not rest on color alone. */
+	.prices tr.changed td.model::before { content: "✎ "; color: var(--accent); }
+	.prices tr.changed { background: var(--accent-soft); }
+	.prices tr.changed input { border-color: var(--accent); font-weight: bold; }
 	.prices .actions-cell { white-space: nowrap; }
 	.prices .actions-cell button + button { margin-left: .4rem; }
 	.long-fields { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
@@ -139,7 +141,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.status.ok { color: var(--ok); }
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
-	code.secret { user-select: all; color: var(--warn); border: 1px dashed var(--warn); padding: .1rem .4rem; }
+	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
 	#menu { display: none; }
 	/* Phone: the band goes on top; the tabs open from a menu button that shows the current one. */
 	@media (max-width: 760px) {
