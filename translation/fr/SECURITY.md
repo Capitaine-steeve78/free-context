@@ -89,11 +89,16 @@ qui lance lui-même `git push --force` n'est pas vérifié.
 Ce sur quoi reposent aujourd'hui une mise à jour ou un script d'installation :
 
 - Les binaires sont compilés par le workflow de release public de ce dépôt, à partir des sources
-  du tag, pas sur la machine d'un développeur.
+  du tag, pas sur la machine d'un développeur. Les actions qu'il utilise sont fixées à un commit.
+- À partir de la v0.7.0, chaque binaire a une attestation signée du workflow et du commit qui l'ont
+  compilé. Pour en vérifier un :
+  `gh attestation verify <fichier> --repo Capitaine-steeve78/free-context`. Les mises à jour et les
+  scripts d'installation ne la vérifient pas eux-mêmes.
 - Ils sont téléchargés en HTTPS depuis la release GitHub, et vérifiés avec l'empreinte SHA-256 que
   GitHub calcule pour chaque fichier (le fichier `.sha256` à côté quand elle manque). Un binaire
   qui ne correspond pas n'est pas installé.
-- Les tags de version (`v*`) sont protégés : ils ne peuvent être ni déplacés ni supprimés.
+- Les tags de version (`v*`) sont protégés : ils ne peuvent être ni déplacés ni supprimés. À partir
+  de la v0.7.0, une release a tous ses fichiers avant d'être publiée, et rien ne les change ensuite.
 
-Les versions ne sont pas signées par une clé à part : la confiance repose sur ce dépôt GitHub et
+Les versions ne sont pas signées par une clé à part, gardée par une personne : la confiance repose sur ce dépôt GitHub et
 son workflow de release. Ce choix sera revu si le projet grandit.

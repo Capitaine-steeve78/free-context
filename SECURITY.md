@@ -85,11 +85,15 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
 What an update or an install script relies on today:
 
 - Binaries are built by the public release workflow of this repository, from the tag's source,
-  not on a developer's machine.
+  not on a developer's machine. The actions it uses are pinned to a commit.
+- From v0.7.0, each binary has a signed attestation of the workflow and commit that built it. To
+  check one: `gh attestation verify <file> --repo Capitaine-steeve78/free-context`. Updates and
+  install scripts do not check it themselves.
 - They are downloaded over HTTPS from the GitHub release, and checked against the SHA-256 digest
   GitHub computes for each file (the `.sha256` file beside it when there is none). A binary that
   does not match is not installed.
-- Release tags (`v*`) are protected: they cannot be moved or deleted.
+- Release tags (`v*`) are protected: they cannot be moved or deleted. From v0.7.0, a release has
+  all its files before it is published, and nothing changes them afterwards.
 
-Releases are not signed with a separate key: trust rests on this GitHub repository and its
+Releases are not signed with a separate key held by a person: trust rests on this GitHub repository and its
 release workflow. This choice will be looked at again if the project grows.

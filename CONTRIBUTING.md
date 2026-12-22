@@ -38,12 +38,23 @@ npm run bench   # if you touch search, chunking or the tools' output
 
 ## Publishing a release
 
-Do not change the version number by hand: it comes from the release's tag. Publish a release
-tagged `vX.Y.Z` (notes from `.github/RELEASE_TEMPLATE.md`); the release workflow runs the CI,
-builds the binaries with that number, attaches them, then pushes "Version X.Y.Z" to `main`.
-That push comes after the tag, so the tag's own source still carries the previous number; to
-build a tag yourself, run `node scripts/set-version.mjs vX.Y.Z` first (see
-[docs/install.md](docs/install.md#build-from-source)).
+Do not change the version number by hand, and do not create the release from GitHub's Releases
+page: it would have no binaries. Instead:
+
+1. **Actions > Release > Run workflow**: choose the branch (`main`) and give the version,
+   `vX.Y.Z`. The workflow writes the number in a "Version X.Y.Z" commit on its own branch
+   (`release/vX.Y.Z`), runs the CI on that commit, builds the binaries, signs a proof of where
+   they come from (an attestation), and puts them in a **draft** release.
+2. In **Releases**, open the draft, fill in its notes (already laid out from
+   `.github/RELEASE_TEMPLATE.md`), then **Publish release**. GitHub creates the tag on that commit,
+   so a tag's source carries its own number; the workflow then writes the number on `main` and
+   deletes the branch.
+
+To give up a draft, delete it: `main` has not changed, and the same number can be used again. To
+try the build without publishing anything, run the workflow with a number such as `v0.0.1-test`,
+then delete the draft and its `release/` branch. Do not delete the branch of a draft you still want
+to publish. Nothing changes in a release once it is published, so the repository can use
+[immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
 
 A version to test is a plain version published as a pre-release (`v0.6.0`); its fixes go in the
 next number (`v0.6.1`), and a version found good is then marked as a full release. No suffix such
@@ -51,10 +62,6 @@ as `-dev001`: GitHub lists those out of order. Updates take the highest version 
 (`prerelease`: pre-releases too; `stable`: full releases only, or the newest pre-release while
 there is none). Only tags starting with `v` and a digit are versions: another release gets no
 binaries and is never offered as an update.
-
-The install scripts look for an asset named `free-context.tgz` on the latest GitHub release.
-To make one: `npm pack`, rename the file to `free-context.tgz`, and attach it to the release.
-Without it, the scripts build from the release's source.
 
 ## Pull requests
 

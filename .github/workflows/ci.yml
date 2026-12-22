@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      version:
-        description: Version written into the binaries (the release's tag, e.g. v0.6.0).
+      ref:
+        description: Commit to check and build (a release's "Version X" commit), instead of the run's own.
         type: string
         default: ""
       all-systems:
@@ -41,8 +41,10 @@ jobs:
         node: [24, 26]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -62,20 +64,29 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
       - run: npm ci
+      # `irm | iex` compiles the whole script first: a syntax error in either PowerShell stops it.
+      - run: |
+          powershell -NoProfile -Command "[scriptblock]::Create((Get-Content -Raw install.ps1)) | Out-Null"
+          pwsh -NoProfile -Command "[scriptblock]::Create((Get-Content -Raw install.ps1)) | Out-Null"
+        shell: bash
       - run: npm test
 
   # The sandbox-exec isolation only: the rest is covered on Linux.
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -92,14 +103,14 @@ jobs:
         include: ${{ fromJSON(inputs.all-systems && '[{"runner":"ubuntu-latest","name":"free-context-linux-x64"},{"runner":"ubuntu-24.04-arm","name":"free-context-linux-arm64"},{"runner":"macos-latest","name":"free-context-macos-arm64"},{"runner":"windows-latest","name":"free-context-windows-x64.exe"}]' || '[{"runner":"ubuntu-latest","name":"free-context-linux-x64"},{"runner":"windows-latest","name":"free-context-windows-x64.exe"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26 # node --build-sea needs Node 25.5 or newer
           cache: npm
       - run: npm ci
-      - if: inputs.version != ''
-        run: node scripts/set-version.mjs "${{ inputs.version }}"
       - run: npm run build:binary -- --out build/${{ matrix.name }}
       # A quick try on its own system: starts, finds its data folder, and answers as an MCP server.
       - run: |
@@ -115,44 +126,27 @@ jobs:
           { sha256sum "${{ matrix.name }}" 2>/dev/null || shasum -a 256 "${{ matrix.name }}"; } > "${{ matrix.name }}.sha256"
           cat "${{ matrix.name }}.sha256"
         shell: bash
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
           path: |
             build/${{ matrix.name }}
             build/${{ matrix.name }}.sha256
 
-  # install.sh --server with the systemd service, on a real Linux machine: its own user without
-  # root rights, answering, restarted when its binary changes, then removed.
+  # install.sh --server with the systemd service, on a real Linux machine.
   service:
     needs: binary
     runs-on: ubuntu-latest
+    env:
+      FREE_CONTEXT_MODE: server
+      FREE_CONTEXT_SERVICE: "yes"
+      FREE_CONTEXT_CHANNEL: stable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: free-context-linux-x64
           path: build
-      - run: |
-          chmod +x build/free-context-linux-x64
-          FREE_CONTEXT_BINARY=$PWD/build/free-context-linux-x64 FREE_CONTEXT_MODE=server \
-            FREE_CONTEXT_SERVICE=yes FREE_CONTEXT_CHANNEL=stable sh install.sh </dev/null
-          # Started, as its own user, and answering.
-          systemctl is-active free-context
-          test "$(ps -o uid= -p "$(systemctl show -p MainPID --value free-context)" | tr -d ' ')" = "$(id -u free-context)"
-          for i in $(seq 30); do curl -fs http://127.0.0.1:8789/health && break; sleep 1; done
-          curl -fs http://127.0.0.1:8789/health
-          # A new binary (as an update writes it) restarts it.
-          before=$(systemctl show -p MainPID --value free-context)
-          sudo -u free-context cp /var/lib/free-context/bin/free-context /var/lib/free-context/bin/new
-          sudo -u free-context mv /var/lib/free-context/bin/new /var/lib/free-context/bin/free-context
-          for i in $(seq 30); do
-            now=$(systemctl show -p MainPID --value free-context)
-            [ "$now" != 0 ] && [ "$now" != "$before" ] && break; sleep 1
-          done
-          test "$now" != "$before"
-          # Removed: service and user gone, data kept.
-          sh install.sh --uninstall-service
-          if systemctl is-active free-context; then exit 1; fi
-          if id free-context; then exit 1; fi
-          test -d /var/lib/free-context
+      - run: sh scripts/test-service.sh build/free-context-linux-x64
