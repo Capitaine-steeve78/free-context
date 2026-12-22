@@ -17,14 +17,24 @@ export interface ActivityEntry {
 	usage: Usage | undefined;
 }
 
+/** Dollars per million tokens. */
+interface Prices {
+	input: number;
+	output: number;
+	cacheRead?: number;
+	cacheWrite?: number;
+}
+
 /**
  * Price in dollars per million tokens, per model. The prices.json file is user-editable,
  * for example: { "claude-sonnet-x": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } }
+ * `longPrompt`: other prices for a request whose prompt (input, cache reads and writes together)
+ * is over `over` tokens; as Anthropic and OpenAI bill it, the whole request then takes them.
  * Free-Context ships no default prices: they change too often to be hard-coded.
  */
 export type PriceTable = Record<
 	string,
-	{ input: number; output: number; cacheRead?: number; cacheWrite?: number }
+	Prices & { longPrompt?: Prices & { over: number } }
 >;
 
 export function loadPrices(file: string): PriceTable {
@@ -52,12 +62,18 @@ export function estimateCost(
 	const price =
 		usage?.model === undefined ? undefined : priceOf(usage.model, prices);
 	if (!usage || !price) return null;
+	const prompt =
+		usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+	const rates: Prices =
+		price.longPrompt && prompt > price.longPrompt.over
+			? price.longPrompt
+			: price;
 	const perToken = (dollarsPerMillion: number) => dollarsPerMillion / 1_000_000;
 	return (
-		usage.inputTokens * perToken(price.input) +
-		usage.outputTokens * perToken(price.output) +
-		usage.cacheReadTokens * perToken(price.cacheRead ?? price.input) +
-		usage.cacheWriteTokens * perToken(price.cacheWrite ?? price.input)
+		usage.inputTokens * perToken(rates.input) +
+		usage.outputTokens * perToken(rates.output) +
+		usage.cacheReadTokens * perToken(rates.cacheRead ?? rates.input) +
+		usage.cacheWriteTokens * perToken(rates.cacheWrite ?? rates.input)
 	);
 }
 

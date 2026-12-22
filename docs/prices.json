@@ -27,7 +27,14 @@
 		"input": 0.1,
 		"output": 0.5,
 		"cacheRead": 0.01,
-		"cacheWrite": 0.125
+		"cacheWrite": 0.125,
+		"longPrompt": {
+			"over": 100000,
+			"input": 0.5,
+			"output": 2.5,
+			"cacheRead": 0.05,
+			"cacheWrite": 0.625
+		}
 	},
 	"claude-fable-5-2": {
 		"input": 8,
@@ -98,75 +105,163 @@
 	"gpt-6.3-astra": {
 		"input": 8,
 		"output": 40,
-		"cacheRead": 0.4
+		"cacheRead": 0.4,
+		"longPrompt": {
+			"over": 272000,
+			"input": 16,
+			"output": 60,
+			"cacheRead": 0.8
+		}
 	},
 	"gpt-6.2-astra": {
 		"input": 8,
 		"output": 40,
-		"cacheRead": 0.4
+		"cacheRead": 0.4,
+		"longPrompt": {
+			"over": 272000,
+			"input": 16,
+			"output": 60,
+			"cacheRead": 0.8
+		}
 	},
 	"gpt-6-astra": {
 		"input": 10,
 		"output": 50,
-		"cacheRead": 1
+		"cacheRead": 1,
+		"longPrompt": {
+			"over": 272000,
+			"input": 20,
+			"output": 75,
+			"cacheRead": 2
+		}
 	},
 	"gpt-6.2-sol": {
 		"input": 2,
 		"output": 10,
-		"cacheRead": 0.1
+		"cacheRead": 0.1,
+		"longPrompt": {
+			"over": 272000,
+			"input": 4,
+			"output": 15,
+			"cacheRead": 0.2
+		}
 	},
 	"gpt-6.1-sol": {
 		"input": 2,
 		"output": 10,
-		"cacheRead": 0.1
+		"cacheRead": 0.1,
+		"longPrompt": {
+			"over": 272000,
+			"input": 4,
+			"output": 15,
+			"cacheRead": 0.2
+		}
 	},
 	"gpt-6-sol": {
 		"input": 2,
 		"output": 10,
-		"cacheRead": 0.2
+		"cacheRead": 0.2,
+		"longPrompt": {
+			"over": 272000,
+			"input": 4,
+			"output": 15,
+			"cacheRead": 0.4
+		}
 	},
 	"gpt-6.1-terra": {
 		"input": 1,
 		"output": 5,
-		"cacheRead": 0.05
+		"cacheRead": 0.05,
+		"longPrompt": {
+			"over": 272000,
+			"input": 2,
+			"output": 7.5,
+			"cacheRead": 0.1
+		}
 	},
 	"gpt-6-luna": {
 		"input": 0.1,
 		"output": 0.5,
-		"cacheRead": 0.01
+		"cacheRead": 0.01,
+		"longPrompt": {
+			"over": 272000,
+			"input": 0.2,
+			"output": 0.75,
+			"cacheRead": 0.02
+		}
 	},
 	"gpt-5.6-sol": {
 		"input": 5,
 		"output": 30,
-		"cacheRead": 0.5
+		"cacheRead": 0.5,
+		"longPrompt": {
+			"over": 272000,
+			"input": 10,
+			"output": 45,
+			"cacheRead": 1
+		}
 	},
 	"gpt-5.6-terra": {
 		"input": 2,
 		"output": 12,
-		"cacheRead": 0.2
+		"cacheRead": 0.2,
+		"longPrompt": {
+			"over": 272000,
+			"input": 4,
+			"output": 18,
+			"cacheRead": 0.4
+		}
 	},
 	"gpt-5.6-luna": {
 		"input": 0.2,
 		"output": 1.2,
-		"cacheRead": 0.02
+		"cacheRead": 0.02,
+		"longPrompt": {
+			"over": 272000,
+			"input": 0.4,
+			"output": 1.8,
+			"cacheRead": 0.04
+		}
 	},
 	"gpt-5.5": {
 		"input": 5,
 		"output": 30,
-		"cacheRead": 0.5
+		"cacheRead": 0.5,
+		"longPrompt": {
+			"over": 272000,
+			"input": 10,
+			"output": 45,
+			"cacheRead": 1
+		}
 	},
 	"gpt-5.5-pro": {
 		"input": 30,
-		"output": 180
+		"output": 180,
+		"longPrompt": {
+			"over": 272000,
+			"input": 60,
+			"output": 270
+		}
 	},
 	"gpt-5.4": {
 		"input": 2.5,
 		"output": 15,
-		"cacheRead": 0.25
+		"cacheRead": 0.25,
+		"longPrompt": {
+			"over": 272000,
+			"input": 5,
+			"output": 22.5,
+			"cacheRead": 0.5
+		}
 	},
 	"gpt-5.4-pro": {
 		"input": 30,
-		"output": 180
+		"output": 180,
+		"longPrompt": {
+			"over": 272000,
+			"input": 60,
+			"output": 270
+		}
 	},
 	"gpt-5.4-mini": {
 		"input": 0.75,

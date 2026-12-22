@@ -403,6 +403,12 @@ const LABELS = {
 	"prices.value.output": "Output",
 	"prices.value.cacheRead": "Cache read",
 	"prices.value.cacheWrite": "Cache write",
+	"prices.value.longPrompt": "Long prompts",
+	"prices.value.longPrompt.over": "Over (tokens)",
+	"prices.value.longPrompt.input": "Input",
+	"prices.value.longPrompt.output": "Output",
+	"prices.value.longPrompt.cacheRead": "Cache read",
+	"prices.value.longPrompt.cacheWrite": "Cache write",
 	"gateway.auth": "Accounts",
 	"gateway.quota": "Monthly quota",
 	"gateway.quota.monthlyRequests": "Requests per month",
@@ -417,6 +423,7 @@ const LABELS = {
 
 /** Help under a field's name, in plain words. */
 const HELP = {
+	"prices.value.longPrompt": "Other prices for a request whose prompt, input and cache together, is over this many tokens: the whole request takes them. Empty: one price for every request.",
 	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
 	"update.auto": "Once a day, when the MCP server starts, a newer version is installed.",
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",

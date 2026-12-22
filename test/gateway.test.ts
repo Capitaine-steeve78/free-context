@@ -263,6 +263,36 @@ describe("reading usage", () => {
 			),
 		).toBeNull();
 	});
+
+	it("bills a long prompt at its own prices, whole request, cache included", () => {
+		const prices = {
+			m: {
+				input: 1,
+				output: 10,
+				cacheRead: 0.1,
+				longPrompt: { over: 100, input: 2, output: 20, cacheRead: 0.2 },
+			},
+		};
+		// 60 input + 40 cache read: the prompt counts both.
+		const cost = (input: number) =>
+			estimateCost(
+				{
+					model: "m",
+					inputTokens: input,
+					outputTokens: 1_000_000,
+					cacheReadTokens: 40,
+					cacheWriteTokens: 0,
+				},
+				prices,
+			);
+		const short = (input: number) =>
+			(input * 1 + 1_000_000 * 10 + 40 * 0.1) / 1e6;
+		const long = (input: number) =>
+			(input * 2 + 1_000_000 * 20 + 40 * 0.2) / 1e6;
+		expect(cost(59)).toBeCloseTo(short(59), 9); // 99 tokens: under
+		expect(cost(60)).toBeCloseTo(short(60), 9); // 100: at the threshold, still short
+		expect(cost(61)).toBeCloseTo(long(61), 9); // 101: over, every token at the long prices
+	});
 });
 
 describe("neighboring routes", () => {

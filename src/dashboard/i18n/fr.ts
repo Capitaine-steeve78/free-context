@@ -202,6 +202,10 @@ export const FR: Record<string, string> = {
 	Output: "Sortie",
 	"Cache read": "Lecture du cache",
 	"Cache write": "Écriture du cache",
+	"Long prompts": "Prompts longs",
+	"Over (tokens)": "Au-delà de (tokens)",
+	"Other prices for a request whose prompt, input and cache together, is over this many tokens: the whole request takes them. Empty: one price for every request.":
+		"Autres prix pour une requête dont le prompt, entrée et cache ensemble, dépasse ce nombre de tokens : toute la requête les prend. Vide : un seul prix pour toutes les requêtes.",
 	Accounts: "Comptes",
 	"Monthly quota": "Quota mensuel",
 	"Requests per month": "Requêtes par mois",

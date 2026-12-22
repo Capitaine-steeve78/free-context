@@ -20,10 +20,13 @@ The log is in `gateway.sqlite`. To get costs, create `prices.json` in the data f
 million tokens), or paste it in the dashboard's Settings tab. The dashboard's "$ saved" card uses
 the input price of its first model. [prices.json](prices.json) holds the Claude API prices of
 2026-12-22, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the
-5-minute cache write; Haiku 5.5 at its price for prompts up to 100,000 tokens), and the OpenAI
-API prices of 2026-12-21, from <https://developers.openai.com/api/docs/pricing> (Standard tier,
-prompts up to 272,000 tokens; cacheRead is the cached input, and no cacheWrite: OpenAI's usage
-does not report cache writes). Prices change: check those pages before relying on them. A model
+5-minute cache write), and the OpenAI
+API prices of 2026-12-21, from <https://developers.openai.com/api/docs/pricing> (Standard tier;
+cacheRead is the cached input, and no cacheWrite: OpenAI's usage
+does not report cache writes). A model may have `longPrompt`: other prices, for a request whose
+prompt (input, cache reads and cache writes together) is over `over` tokens; the whole request then
+takes them, as both companies bill it (Claude Haiku 5.5 over 100,000 tokens, several OpenAI models
+over 272,000). Prices change: check those pages before relying on them. A model
 name with a date after it (`gpt-5.4-2026-03-05`) takes the price of its name without the date.
 Each entry:
 

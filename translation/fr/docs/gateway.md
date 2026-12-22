@@ -21,10 +21,13 @@ données (dollars par million de tokens), ou colle-le dans l'onglet Settings du 
 « $ saved » du dashboard prend le prix d'entrée de son premier modèle. [prices.json](../../../docs/prices.json)
 contient les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
-5 minutes ; Haiku 5.5 au prix des prompts jusqu'à 100 000 tokens), et les prix de l'API OpenAI du
-21/12/2026, pris sur <https://developers.openai.com/api/docs/pricing> (niveau Standard, prompts
-jusqu'à 272 000 tokens ; cacheRead = l'entrée en cache, et pas de cacheWrite : l'usage renvoyé par
-OpenAI ne compte pas les écritures dans le cache). Les prix changent : vérifie ces pages avant de
+5 minutes), et les prix de l'API OpenAI du
+21/12/2026, pris sur <https://developers.openai.com/api/docs/pricing> (niveau Standard ;
+cacheRead = l'entrée en cache, et pas de cacheWrite : l'usage renvoyé par
+OpenAI ne compte pas les écritures dans le cache). Un modèle peut avoir `longPrompt` : d'autres prix, pour
+une requête dont le prompt (entrée, lectures et écritures du cache ensemble) dépasse `over` tokens ;
+toute la requête les prend alors, comme les deux entreprises le facturent (Claude Haiku 5.5
+au-delà de 100 000 tokens, plusieurs modèles OpenAI au-delà de 272 000). Les prix changent : vérifie ces pages avant de
 t'y fier. Un nom de modèle suivi d'une date (`gpt-5.4-2026-03-05`) prend le prix de son nom sans la
 date. Chaque entrée :
 
