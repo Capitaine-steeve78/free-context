@@ -371,12 +371,14 @@ const isMember = () => who.role === "member";
 function showSignIn() {
 	document.getElementById("sign-in").hidden = false;
 	for (const section of document.querySelectorAll("main > section:not(#sign-in)")) section.hidden = true;
-	document.getElementById("tabs").hidden = true;
+	// The menu, the place and the update box wait for the sign-in.
+	for (const id of ["tabs", "menu", "where", "update-box"]) document.getElementById(id).style.display = "none";
 }
 
 /** What the page shows depends on who is looking, but the server checks every request anyway. */
 async function start() {
-	try { who = await api("api/whoami"); } catch (error) { status(error.message, false); return; }
+	try { who = await api("api/whoami"); }
+	catch (error) { if (document.getElementById("sign-in").hidden) status(error.message, false); return; }
 	document.body.dataset.role = who.role ?? "owner";
 	document.body.dataset.place = who.place;
 	const role = who.role === "admin" ? t("admin") : t("member");
@@ -412,7 +414,7 @@ const button = (label, attrs) => "<button " + attrs + ">" + escape(label) + "</b
 async function loadActivity() {
 	const data = await api("api/overview");
 	if (data.errors.length) status(t("Could not read: {files}", { files: data.errors.join("; ") }), false);
-	document.getElementById("data-dir").textContent = t("Data: {folder}", { folder: data.dataDir });
+	document.getElementById("data-dir").textContent = data.dataDir ? t("Data: {folder}", { folder: data.dataDir }) : "";
 
 	const raw = data.savingsByTool.reduce((sum, r) => sum + r.rawBytes, 0);
 	const returned = data.savingsByTool.reduce((sum, r) => sum + r.returnedBytes, 0);

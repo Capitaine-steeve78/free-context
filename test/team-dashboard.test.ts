@@ -120,6 +120,7 @@ describe("team server API", () => {
 			{ user: "alice", requests: 1, costUsd: null },
 		]);
 		expect(overview.recentSessions).toEqual([]);
+		expect(overview.dataDir).toBe("");
 		const memory = await (await asAccount(alice, "GET", "/api/memory")).json();
 		expect(memory.map((n: { text: string }) => n.text)).toEqual([
 			"alice's own note",
