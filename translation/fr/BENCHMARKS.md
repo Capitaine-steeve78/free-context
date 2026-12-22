@@ -123,7 +123,7 @@ Même portable. Un changement par ligne, chacun mesuré seul avant et après.
 
 | Quoi | Avant | Après | Pourquoi |
 | ---- | ----- | ----- | -------- |
-| Modèle d'embeddings par défaut : téléchargement | 135 Mo | 68 Mo | Seul le vocabulaire en alphabet latin est gardé (`scripts/latin-model.mjs`) |
+| Modèle d'embeddings par défaut : place sur le disque | 135 Mo | 68 Mo | Seul le vocabulaire en alphabet latin est gardé, fabriqué sur la machine (`src/embeddings/latin.ts`, 1,5 s, pic de 500 Mo) |
 | Modèle d'embeddings par défaut : mémoire de son processus | 839 Mo | 516 Mo | Idem |
 | Modèle d'embeddings par défaut : chargement | 3,0 s | 1,8 s | Idem |
 | Un vecteur, passage d'environ 300 mots | 749 ms | 716 ms | Idem ; l'encodeur lui-même ne change pas |

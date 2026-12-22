@@ -128,11 +128,14 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
 			await runInstall(command, values.agent, values.scope);
 			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
-			if (command === "install")
+			if (command === "install") {
 				await chooseEmbeddings(loadConfig().dataDir, values.embeddings, true);
+				await prepareEmbeddingModel(loadConfig().dataDir);
+			}
 			break;
 		case "embeddings":
 			await chooseEmbeddings(loadConfig().dataDir, positionals[1]);
+			await prepareEmbeddingModel(loadConfig().dataDir);
 			break;
 		case "update":
 			await runUpdate(positionals[1], positionals[2], values.check);
@@ -527,4 +530,27 @@ export function localDeps(): Deps {
 		),
 		embedder: embedderFromEnv(process.env, dataDir),
 	};
+}
+
+/**
+ * Gets the built-in search model ready now, so that the first search does not wait for it.
+ * Nothing is done when it is already there; a failure only delays it to the first search.
+ */
+async function prepareEmbeddingModel(dataDir: string): Promise<void> {
+	// Loaded here only: ONNX Runtime is heavy, and the other commands do not need it.
+	const { downloadModel, LOCAL_MODELS } = await import("./embeddings/local.js");
+	const name = embedderFromEnv(process.env, dataDir)?.model.replace(
+		/:\d+$/,
+		"",
+	);
+	if (!name || !(name in LOCAL_MODELS)) return;
+	console.error("Getting the semantic search model ready (once)...");
+	try {
+		await downloadModel(join(dataDir, "models"), name);
+		console.error("Semantic search model ready.");
+	} catch (error) {
+		console.error(
+			`The semantic search model is not ready (${(error as Error).message}). Searches use words only until it is: it is tried again at the first search.`,
+		);
+	}
 }

@@ -12,22 +12,23 @@ rien n'est demandé et le choix par défaut s'applique) :
 
 | Choix | Modèle | Taille | Langues |
 | --- | --- | --- | --- |
-| `multilingual` (par défaut) | multilingual-e5-small, vocabulaire en alphabet latin seulement | environ 68 Mo | français, anglais, code, espagnol, allemand et les autres langues en alphabet latin, aussi de l'une à l'autre |
+| `multilingual` (par défaut) | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT), vocabulaire en alphabet latin seulement | environ 68 Mo | français, anglais, code, espagnol, allemand et les autres langues en alphabet latin, aussi de l'une à l'autre |
 | `all-languages` | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) | environ 135 Mo | aussi le russe, le chinois, l'arabe et une centaine d'autres |
 | `light` | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache-2.0) | environ 23 Mo | surtout l'anglais |
 | `off` | aucun | | les mots seuls |
 
 Le modèle par défaut est multilingual-e5-small réduit aux morceaux de mots en alphabet latin
-(110 000 sur 250 000), fabriqué par `scripts/latin-model.mjs`. Le reste du modèle ne change pas :
-un texte en alphabet latin reçoit exactement le même vecteur qu'avec le modèle complet, pour deux
-fois moins de téléchargement et environ 300 Mo de mémoire en moins. Un texte dans un autre
-alphabet devient des mots inconnus : choisis `all-languages` pour lui.
+(110 000 sur 250 000). Le reste du modèle ne change pas : un texte en alphabet latin reçoit
+exactement le même vecteur qu'avec le modèle complet, pour deux fois moins de place sur le disque
+et environ 300 Mo de mémoire en moins. Un texte dans un autre alphabet devient des mots inconnus :
+choisis `all-languages` pour lui.
 
-Le modèle est téléchargé une fois, à la première recherche, vérifié avec des empreintes connues,
-et gardé dans `models/` du dossier de données : les modèles complets depuis une révision fixe sur
-Hugging Face, celui par défaut depuis la release `v0.5.2-dev001` de ce dépôt, avec la notice MIT
-d'origine. Rien
-d'autre ne sort de la machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
+Le modèle est préparé à l'installation (et par `free-context embeddings`), sinon à la première
+recherche. Il est téléchargé une fois depuis une révision fixe sur Hugging Face, vérifié avec des
+empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut est
+fabriqué sur la machine à partir du complet (`src/embeddings/latin.ts`, environ 1,5 s et 500 Mo de
+mémoire au plus haut), vérifié avec ses propres empreintes, puis le modèle complet est supprimé,
+sauf s'il était déjà là. Rien d'autre ne sort de la machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
 première recherche après son indexation. Changer de modèle recalcule les vecteurs, à la recherche
 suivante. Sans réseau à la première recherche, la recherche se fait sur les mots seuls et le
 signale.

@@ -1,10 +1,17 @@
 // Built-in semantic search: a small embedding model run inside Free-Context itself, with no
 // other program. The model, in ONNX form, is run by ONNX Runtime compiled to WebAssembly
 // (onnxruntime-web, MIT), so it works the same in Node, in the standalone binary and on every
-// system. Its files are downloaded once, on first use, from a fixed revision on Hugging Face,
-// checked against known hashes, and kept in the data folder.
+// system. Its files are downloaded once, at install or on first use, from a fixed revision on
+// Hugging Face, checked against known hashes, and kept in the data folder.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { Tokenizer } from "@huggingface/tokenizers";
 // The "wasm" build has its JavaScript glue built in, so nothing is loaded from disk at run time
@@ -12,30 +19,43 @@ import { Tokenizer } from "@huggingface/tokenizers";
 import * as ort from "onnxruntime-web/wasm";
 import { isStandalone, readAsset } from "../assets.js";
 import type { Embedder } from "../core/store.js";
+import { reduceToLatin } from "./latin.js";
 
 interface LocalModel {
 	/** Hugging Face address, at a fixed revision: what is downloaded never changes under our feet. */
-	url: string;
+	url?: string | undefined;
+	/** Not downloaded: made on this machine from this other model (see latin.ts). */
+	madeFrom?: string;
 	/** File → its SHA-256, checked after download. The one ending in .onnx is the model. */
 	files: Record<string, string>;
 	/** Text put before a search query and before an indexed passage, as the model was trained. */
 	prefix: { query: string; passage: string };
 }
 
+/**
+ * Where the made models can be downloaded ready, in a folder per version of the model (for
+ * example https://example.org/models/e5-latin-1/), to save making them on each machine. Its
+ * files are checked against the SHA-256 written below, never against anything it serves. Empty:
+ * none yet, the model is made here.
+ */
+const MODEL_MIRROR = "";
+
 /** The models Free-Context can run itself. */
 export const LOCAL_MODELS: Record<string, LocalModel> = {
 	// The model below with only its vocabulary in Latin script (French, English, code, Spanish,
 	// German...): about 68 MB and 300 MB less memory, and the same vectors for those texts. Other
-	// scripts (Russian, Chinese, Arabic...) become unknown words. Built by scripts/latin-model.mjs,
-	// published with its MIT notice on the v0.5.2-dev001 release of this repository.
+	// scripts (Russian, Chinese, Arabic...) become unknown words. Downloaded from MODEL_MIRROR when
+	// it is set; otherwise, or when it fails, made on this machine from the full model (latin.ts),
+	// which is then deleted unless it was already there.
 	"multilingual-e5-small-latin": {
-		url: "https://github.com/Capitaine-steeve78/free-context/releases/download/v0.5.2-dev001/",
+		url: MODEL_MIRROR || undefined,
+		madeFrom: "multilingual-e5-small",
 		files: {
 			"tokenizer.json":
 				"368ff980951ad84ee782f5ec8908f1bccf299b287bc1415602ede3db92b0f6ec",
 			"tokenizer_config.json":
 				"a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
-			"model_quantized.onnx":
+			"onnx/model_quantized.onnx":
 				"3edcac7fa51532ef6837b74c3754baf97ec5d383891807f349eafacd2d73fb40",
 		},
 		prefix: { query: "query: ", passage: "passage: " },
@@ -74,39 +94,104 @@ const MAX_TOKENS = 512;
 /** Stored with each vector: changing what the model reads must recompute the old ones. */
 export const modelId = (name: string) => `${name}:${MAX_TOKENS}`;
 
-/** Downloads the model files once, into `dir`, checking each one. */
+const sha256Of = (data: Buffer) =>
+	createHash("sha256").update(data).digest("hex");
+const cachePath = (dir: string, file: string) =>
+	join(dir, file.replace("/", "_"));
+
+/**
+ * The files of the model `name`, kept in `cacheDir/name` and checked. A file already there with
+ * the right SHA-256 is kept; a missing or different one (another version of the model) is
+ * downloaded again, or the whole model made again from the model it comes from.
+ */
 async function modelFiles(
-	model: LocalModel,
-	dir: string,
+	cacheDir: string,
+	name: string,
 ): Promise<Record<string, Buffer>> {
+	const model = LOCAL_MODELS[name] as LocalModel;
+	const dir = join(cacheDir, name);
 	const files: Record<string, Buffer> = {};
-	for (const [name, sha256] of Object.entries(model.files)) {
-		const path = join(dir, name.replace("/", "_"));
-		let data: Buffer;
-		try {
-			data = readFileSync(path);
-		} catch {
-			const response = await fetch(model.url + name, {
-				signal: AbortSignal.timeout(300_000),
-			});
-			if (!response.ok)
+	const missing: string[] = [];
+	for (const [file, sha256] of Object.entries(model.files)) {
+		const path = cachePath(dir, file);
+		const data = existsSync(path) ? readFileSync(path) : undefined;
+		if (data && sha256Of(data) === sha256) files[file] = data;
+		else missing.push(file);
+	}
+	if (missing.length === 0) return files;
+
+	const downloadAll = async () => {
+		const got: Record<string, Buffer> = {};
+		for (const file of missing) {
+			const data = await download(model, file);
+			if (sha256Of(data) !== model.files[file])
 				throw new Error(
-					`Could not download the embedding model (${name}): HTTP ${response.status}.`,
+					`The embedding model file ${file} downloaded is not the expected one.`,
 				);
-			data = Buffer.from(await response.arrayBuffer());
-			mkdirSync(dir, { recursive: true });
-			// Written aside then renamed: an interrupted download never leaves a half file.
-			writeFileSync(`${path}.part`, data);
-			renameSync(`${path}.part`, path);
+			got[file] = data;
 		}
-		const actual = createHash("sha256").update(data).digest("hex");
-		if (actual !== sha256)
+		return got;
+	};
+	let made: Record<string, Buffer>;
+	if (!model.madeFrom) made = await downloadAll();
+	else if (!model.url) made = await makeFrom(cacheDir, model.madeFrom);
+	// A mirror of the made files first; if it fails or gives other bytes, made here.
+	else
+		made = await downloadAll().catch(() =>
+			makeFrom(cacheDir, model.madeFrom as string),
+		);
+	for (const file of missing) {
+		const data = made[file];
+		if (!data || sha256Of(data) !== model.files[file])
 			throw new Error(
-				`The embedding model file ${path} is not the expected one: delete it to download it again.`,
+				`The embedding model file ${file} is not the expected one once made.`,
 			);
-		files[name] = data;
+		mkdirSync(dir, { recursive: true });
+		// Written aside then renamed: an interrupted write never leaves a half file.
+		const path = cachePath(dir, file);
+		writeFileSync(`${path}.part`, data);
+		renameSync(`${path}.part`, path);
+		files[file] = data;
 	}
 	return files;
+}
+
+async function download(model: LocalModel, file: string): Promise<Buffer> {
+	const response = await fetch(`${model.url}${file}`, {
+		// A mirror that does not answer quickly is skipped for making the model here.
+		signal: AbortSignal.timeout(model.madeFrom ? 120_000 : 300_000),
+	});
+	if (!response.ok)
+		throw new Error(
+			`Could not download the embedding model (${file}): HTTP ${response.status}.`,
+		);
+	return Buffer.from(await response.arrayBuffer());
+}
+
+/** The Latin-script model, made from the full one (downloaded if needed, then deleted). */
+async function makeFrom(cacheDir: string, source: string) {
+	const hadIt = existsSync(join(cacheDir, source));
+	const full = await modelFiles(cacheDir, source);
+	const small = reduceToLatin({
+		tokenizer: full["tokenizer.json"] as Buffer,
+		tokenizerConfig: full["tokenizer_config.json"] as Buffer,
+		onnx: full["onnx/model_quantized.onnx"] as Buffer,
+	});
+	// Kept when it was already there: the person may use it too (the all-languages choice).
+	if (!hadIt) rmSync(join(cacheDir, source), { recursive: true, force: true });
+	return {
+		"tokenizer.json": small.tokenizer,
+		"tokenizer_config.json": small.tokenizerConfig,
+		"onnx/model_quantized.onnx": small.onnx,
+	};
+}
+
+/**
+ * Downloads the built-in model `name` now, if it is not already there: done at install, so that
+ * the first search does not wait for it. Throws when it cannot be downloaded.
+ */
+export async function downloadModel(cacheDir: string, name: string) {
+	if (LOCAL_MODELS[name]) await modelFiles(cacheDir, name);
 }
 
 /**
@@ -126,9 +211,9 @@ export function localEmbedder(
 		| Promise<{ tokenizer: Tokenizer; session: ort.InferenceSession }>
 		| undefined;
 	const load = async () => {
-		const files = await modelFiles(model, join(cacheDir, name));
-		const text = (name: string) =>
-			JSON.parse((files[name] as Buffer).toString("utf8"));
+		const files = await modelFiles(cacheDir, name);
+		const text = (file: string) =>
+			JSON.parse((files[file] as Buffer).toString("utf8"));
 		// One thread: no worker files to find, and the agent's machine stays responsive.
 		ort.env.wasm.numThreads = 1;
 		// In the binary, ONNX Runtime's WebAssembly file is an embedded asset.
@@ -140,9 +225,7 @@ export function localEmbedder(
 				text("tokenizer_config.json"),
 			),
 			session: await ort.InferenceSession.create(
-				files[
-					Object.keys(model.files).find((f) => f.endsWith(".onnx")) as string
-				] as Buffer,
+				files["onnx/model_quantized.onnx"] as Buffer,
 			),
 		};
 	};

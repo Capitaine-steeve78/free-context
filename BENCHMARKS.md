@@ -120,7 +120,7 @@ Same laptop. One change per line, each measured alone before and after.
 
 | What | Before | After | Why it changed |
 | ---- | ------ | ----- | -------------- |
-| Default embedding model: download | 135 MB | 68 MB | Only the vocabulary in Latin script is kept (`scripts/latin-model.mjs`) |
+| Default embedding model: size on disk | 135 MB | 68 MB | Only the vocabulary in Latin script is kept, made on the machine (`src/embeddings/latin.ts`, 1.5 s, 500 MB peak) |
 | Default embedding model: memory of its process | 839 MB | 516 MB | Same |
 | Default embedding model: loading | 3.0 s | 1.8 s | Same |
 | One vector, passage of about 300 words | 749 ms | 716 ms | Same; the encoder itself did not change |
