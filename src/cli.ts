@@ -18,6 +18,7 @@ async function run(argv: string[]): Promise<void> {
 		await (await import("./embeddings/worker.js")).runEmbedWorker(
 			argv[1] as string,
 			argv[2],
+			argv[3] === "make",
 		);
 	else if (command === "hook")
 		await (await import("./hook-runner.js")).runHookCommand(

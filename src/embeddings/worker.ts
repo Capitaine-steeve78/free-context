@@ -24,6 +24,7 @@ type Reply =
 export function workerEmbedder(
 	cacheDir: string,
 	name = DEFAULT_LOCAL_MODEL,
+	allowMaking = false,
 ): Embedder {
 	const model = modelId(name);
 	let child: ChildProcess | undefined;
@@ -57,7 +58,13 @@ export function workerEmbedder(
 			: [fileURLToPath(new URL("../cli.js", import.meta.url))];
 		const started = spawn(
 			process.execPath,
-			[...args, "embed-worker", cacheDir, name],
+			[
+				...args,
+				"embed-worker",
+				cacheDir,
+				name,
+				allowMaking ? "make" : "no-make",
+			],
 			{ stdio: ["pipe", "pipe", "inherit"], windowsHide: true },
 		);
 		createInterface({ input: started.stdout as NodeJS.ReadableStream }).on(
@@ -116,12 +123,16 @@ export function workerEmbedder(
 	};
 }
 
-/** `free-context embed-worker <cacheDir> [model]`: the process side, one request at a time. */
+/**
+ * `free-context embed-worker <cacheDir> [model] [make|no-make]`: the process side, one request at
+ * a time.
+ */
 export async function runEmbedWorker(
 	cacheDir: string,
 	name = DEFAULT_LOCAL_MODEL,
+	allowMaking = false,
 ): Promise<void> {
-	const embedder = localEmbedder(cacheDir, name);
+	const embedder = localEmbedder(cacheDir, name, allowMaking);
 	for await (const line of createInterface({ input: process.stdin })) {
 		const { id, texts, kind } = JSON.parse(line) as Request;
 		let reply: Reply;

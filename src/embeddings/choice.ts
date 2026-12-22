@@ -1,6 +1,6 @@
 // The semantic search model, chosen at install time (`free-context install`) or later
 // (`free-context embeddings`). The choice is saved in embeddings.json, also editable in the dashboard.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 
@@ -56,6 +56,41 @@ export async function chooseEmbeddings(
 		`${JSON.stringify(EMBEDDING_CHOICES[choice].settings, null, "\t")}\n`,
 	);
 	console.error(`Semantic search: ${EMBEDDING_CHOICES[choice].label}.`);
+}
+
+/**
+ * Asks whether the search model may be made on this machine, when the CDN does not have it: a
+ * second time after a no, since without it there is no search by meaning. Saves the answer in
+ * embeddings.json. Without a terminal to ask in, nothing is asked or saved: undefined.
+ */
+export async function askToMakeHere(
+	dataDir: string,
+): Promise<boolean | undefined> {
+	if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	const yes = async (question: string) =>
+		/^(y|yes|o|oui)$/i.test((await rl.question(question)).trim());
+	let allowed: boolean;
+	try {
+		console.log(
+			"The search model is not on the Free-Context CDN right now. It can be made on this machine: 135 MB downloaded from Hugging Face, about a minute, 500 MB of memory while it is made.",
+		);
+		allowed =
+			(await yes("Make it here? [y/N] ")) ||
+			(await yes(
+				"Without it, search by meaning is not available: searches use words only. Make it here after all? [y/N] ",
+			));
+	} finally {
+		rl.close();
+	}
+	const file = join(dataDir, "embeddings.json");
+	const saved = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+	mkdirSync(dataDir, { recursive: true });
+	writeFileSync(
+		file,
+		`${JSON.stringify({ ...saved, makeHere: allowed }, null, "\t")}\n`,
+	);
+	return allowed;
 }
 
 async function ask(): Promise<EmbeddingChoice> {

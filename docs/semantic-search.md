@@ -25,8 +25,11 @@ another script becomes unknown words: choose `all-languages` for it.
 The model is made ready at install (and by `free-context embeddings`), or else at the first search.
 It is downloaded once from a fixed revision on Hugging Face, checked against known hashes, and kept
 in `models/` in the data folder. The default model comes ready from the project's CDN (68 MB),
-checked against its known hashes. If the CDN fails or serves anything else, it is made on the
-machine from the full model (`src/embeddings/latin.ts`, about 1.5 s and 500 MB of memory at its
+checked against its known hashes. If the CDN fails or serves anything else, it can be made on the
+machine instead, once you allow it: `free-context install` and `free-context embeddings` ask (a
+second time after a no), and the dashboard has the box "Make the model on this machine" (Settings,
+Search and web; `"makeHere": true` in `embeddings.json`). Without a terminal to ask in, nothing is
+made and searches use words only. The model is made from the full model (`src/embeddings/latin.ts`, about 1.5 s and 500 MB of memory at its
 peak), checked the same way, then the full model is deleted, unless it was already there. Nothing
 else leaves the machine.
 Each passage takes about 20 to 40 ms on a laptop, done at the first search after it was indexed.

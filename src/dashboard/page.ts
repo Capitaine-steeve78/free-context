@@ -364,6 +364,7 @@ const LABELS = {
 	"embeddings.provider": "Engine",
 	"embeddings.url": "Ollama address",
 	"embeddings.model": "Model",
+	"embeddings.makeHere": "Make the model on this machine",
 	"sandbox.network": "Network access",
 	"sandbox.isolation": "Isolation",
 	"sandbox.images": "Docker images",
@@ -399,6 +400,7 @@ const HELP = {
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
 	"embeddings.url": "Only for ollama.",
 	"embeddings.model": "Empty: the engine's default model.",
+	"embeddings.makeHere": "Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.",
 	"sandbox.network": "Let that code use the internet and local servers.",
 	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
 	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
@@ -455,6 +457,12 @@ function field(schema, value, path, required) {
 		const box = el("input", { type: "checkbox", "aria-label": path });
 		box.checked = value === true;
 		box.read = () => box.checked || (optional ? undefined : false);
+		// Same two questions as the command line: without it, no search by meaning.
+		if (path === "embeddings.makeHere")
+			box.onchange = () => {
+				if (box.checked && !confirm(t("Make the search model on this machine when the Free-Context CDN does not have it? 135 MB downloaded from Hugging Face, about a minute.")))
+					box.checked = confirm(t("Without it, search by meaning is not available: searches use words only. Make it here after all?"));
+			};
 		return box;
 	}
 	if (schema.type === "number" || schema.type === "integer") {

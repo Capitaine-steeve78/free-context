@@ -27,7 +27,11 @@ Le modèle est préparé à l'installation (et par `free-context embeddings`), s
 recherche. Il est téléchargé une fois depuis une révision fixe sur Hugging Face, vérifié avec des
 empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut arrive
 prêt depuis le CDN du projet (68 Mo), vérifié avec ses empreintes connues. Si le CDN échoue ou
-renvoie autre chose, il est fabriqué sur la machine à partir du modèle complet
+renvoie autre chose, il peut être fabriqué sur la machine à la place, une fois que vous l'avez
+permis : `free-context install` et `free-context embeddings` le demandent (une seconde fois après
+un non), et le dashboard a la case « Fabriquer le modèle sur cette machine » (Réglages, Recherche et
+web ; `"makeHere": true` dans `embeddings.json`). Sans terminal pour poser la question, rien n'est
+fabriqué et les recherches se font sur les mots seuls. Il est fabriqué à partir du modèle complet
 (`src/embeddings/latin.ts`, environ 1,5 s et 500 Mo de mémoire au plus haut), vérifié de la même
 façon, puis le modèle complet est supprimé, sauf s'il était déjà là. Rien d'autre ne sort de la
 machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la

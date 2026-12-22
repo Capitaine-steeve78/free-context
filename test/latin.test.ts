@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { reduceToLatin } from "../src/embeddings/latin.js";
 
 // A tiny model in the same shape as multilingual-e5-small: a tokenizer, and an ONNX file whose
@@ -100,5 +103,33 @@ describe("Latin-script model", () => {
 				onnx: field(7, field(5, field(8, Buffer.from("other")))),
 			}),
 		).toThrow(/no embeddings.word_embeddings/);
+	});
+});
+
+describe("getting the light model ready", () => {
+	it("does not make it here when the CDN fails and that is not allowed", async () => {
+		const { downloadModel, MakingNotAllowed } = await import(
+			"../src/embeddings/local.js"
+		);
+		const said: string[] = [];
+		const fetch = vi
+			.spyOn(globalThis, "fetch")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			await expect(
+				downloadModel(
+					mkdtempSync(join(tmpdir(), "fc-model-")),
+					"multilingual-e5-small-latin",
+					{ report: (m) => said.push(m) },
+				),
+			).rejects.toBeInstanceOf(MakingNotAllowed);
+			expect(said.join(" ")).toContain("CDN does not have it");
+			// Only the CDN was tried: nothing downloaded from Hugging Face.
+			expect(
+				fetch.mock.calls.every(([url]) => `${url}`.includes("nodesharehost")),
+			).toBe(true);
+		} finally {
+			fetch.mockRestore();
+		}
 	});
 });

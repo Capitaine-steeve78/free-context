@@ -1,7 +1,7 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
@@ -23,8 +23,8 @@ import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { createDashboard, isLoopback } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
-import { chooseEmbeddings } from "./embeddings/choice.js";
-import { embedderFromEnv } from "./embeddings/ollama.js";
+import { askToMakeHere, chooseEmbeddings } from "./embeddings/choice.js";
+import { embedderFromEnv, embeddingsFileSchema } from "./embeddings/ollama.js";
 import { ActivityLog, loadPrices } from "./gateway/activity.js";
 import { compressionMiddleware } from "./gateway/compress.js";
 import { createGateway } from "./gateway/server.js";
@@ -538,19 +538,39 @@ export function localDeps(): Deps {
  */
 async function prepareEmbeddingModel(dataDir: string): Promise<void> {
 	// Loaded here only: ONNX Runtime is heavy, and the other commands do not need it.
-	const { downloadModel, LOCAL_MODELS } = await import("./embeddings/local.js");
+	const { downloadModel, LOCAL_MODELS, MakingNotAllowed } = await import(
+		"./embeddings/local.js"
+	);
 	const name = embedderFromEnv(process.env, dataDir)?.model.replace(
 		/:\d+$/,
 		"",
 	);
 	if (!name || !(name in LOCAL_MODELS)) return;
-	console.error("Getting the semantic search model ready (once)...");
+	const file = join(dataDir, "embeddings.json");
+	const saved = existsSync(file)
+		? embeddingsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")))
+		: undefined;
+	const get = (allowMaking: boolean) =>
+		downloadModel(join(dataDir, "models"), name, {
+			allowMaking,
+			report: (message) => console.error(message),
+		});
 	try {
-		await downloadModel(join(dataDir, "models"), name);
+		try {
+			await get(saved?.makeHere === true);
+		} catch (error) {
+			// Asked only when making it here is the one way left, and not refused already.
+			if (!(error instanceof MakingNotAllowed) || saved?.makeHere === false)
+				throw error;
+			if (!(await askToMakeHere(dataDir))) throw error;
+			await get(true);
+		}
 		console.error("Semantic search model ready.");
 	} catch (error) {
 		console.error(
-			`The semantic search model is not ready (${(error as Error).message}). Searches use words only until it is: it is tried again at the first search.`,
+			error instanceof MakingNotAllowed
+				? error.message
+				: `The semantic search model is not ready (${(error as Error).message}). Searches use words only until it is: it is tried again at the first search.`,
 		);
 	}
 }

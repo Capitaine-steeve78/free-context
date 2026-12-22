@@ -209,6 +209,13 @@ export const FR: Record<string, string> = {
 	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
 		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
 	"Only for ollama.": "Seulement pour ollama.",
+	"Make the model on this machine": "Fabriquer le modèle sur cette machine",
+	"Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.":
+		"Non coché : l'option n'est pas activée. Le modèle arrive prêt depuis le CDN de Free-Context ; quand le CDN ne l'a pas, il peut être fabriqué ici à la place (135 Mo depuis Hugging Face, environ une minute), sinon les recherches se font sur les mots seuls.",
+	"Make the search model on this machine when the Free-Context CDN does not have it? 135 MB downloaded from Hugging Face, about a minute.":
+		"Fabriquer le modèle de recherche sur cette machine quand le CDN de Free-Context ne l'a pas ? 135 Mo téléchargés depuis Hugging Face, environ une minute.",
+	"Without it, search by meaning is not available: searches use words only. Make it here after all?":
+		"Sans lui, la recherche par le sens n'est pas disponible : les recherches se font sur les mots seuls. Le fabriquer ici quand même ?",
 	"Empty: the engine's default model.":
 		"Vide : le modèle par défaut du moteur.",
 	"Let that code use the internet and local servers.":

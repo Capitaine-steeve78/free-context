@@ -99,6 +99,25 @@ const sha256Of = (data: Buffer) =>
 const cachePath = (dir: string, file: string) =>
 	join(dir, file.replace("/", "_"));
 
+export interface PrepareOptions {
+	/**
+	 * May a model that is not on the CDN be made on this machine (a 135 MB download from Hugging
+	 * Face, about a minute)? The person says so once (embeddings.json, "makeHere").
+	 */
+	allowMaking?: boolean | undefined;
+	/** Told where the model comes from, in a sentence for a person. */
+	report?: ((message: string) => void) | undefined;
+}
+
+/** Thrown when the model could only be made here and the person has not allowed it. */
+export class MakingNotAllowed extends Error {
+	constructor() {
+		super(
+			"The search model is not on the Free-Context CDN right now, and making it on this machine is not enabled: enable it in the dashboard (Settings, Search and web) or with free-context embeddings. Until then, searches use words only.",
+		);
+	}
+}
+
 /**
  * The files of the model `name`, kept in `cacheDir/name` and checked. A file already there with
  * the right SHA-256 is kept; a missing or different one (another version of the model) is
@@ -107,6 +126,7 @@ const cachePath = (dir: string, file: string) =>
 async function modelFiles(
 	cacheDir: string,
 	name: string,
+	options: PrepareOptions = {},
 ): Promise<Record<string, Buffer>> {
 	const model = LOCAL_MODELS[name] as LocalModel;
 	const dir = join(cacheDir, name);
@@ -132,14 +152,27 @@ async function modelFiles(
 		}
 		return got;
 	};
-	let made: Record<string, Buffer>;
-	if (!model.madeFrom) made = await downloadAll();
-	else if (!model.url) made = await makeFrom(cacheDir, model.madeFrom);
-	// A mirror of the made files first; if it fails or gives other bytes, made here.
-	else
-		made = await downloadAll().catch(() =>
-			makeFrom(cacheDir, model.madeFrom as string),
+	const report = options.report ?? (() => {});
+	const makeHere = (source: string) => {
+		if (!options.allowMaking) throw new MakingNotAllowed();
+		report(
+			`Making the search model on this machine, from ${source} downloaded from Hugging Face...`,
 		);
+		return makeFrom(cacheDir, source);
+	};
+	let made: Record<string, Buffer>;
+	if (!model.madeFrom) {
+		report(`Downloading the search model ${name} from Hugging Face...`);
+		made = await downloadAll();
+	} else if (!model.url) made = await makeHere(model.madeFrom);
+	else {
+		// The CDN first; if it fails or gives other bytes, made here.
+		report("Downloading the search model from the Free-Context CDN...");
+		made = await downloadAll().catch(() => {
+			report("The Free-Context CDN does not have it right now.");
+			return makeHere(model.madeFrom as string);
+		});
+	}
 	for (const file of missing) {
 		const data = made[file];
 		if (!data || sha256Of(data) !== model.files[file])
@@ -171,7 +204,7 @@ async function download(model: LocalModel, file: string): Promise<Buffer> {
 /** The Latin-script model, made from the full one (downloaded if needed, then deleted). */
 async function makeFrom(cacheDir: string, source: string) {
 	const hadIt = existsSync(join(cacheDir, source));
-	const full = await modelFiles(cacheDir, source);
+	const full = await modelFiles(cacheDir, source, { allowMaking: true });
 	const small = reduceToLatin({
 		tokenizer: full["tokenizer.json"] as Buffer,
 		tokenizerConfig: full["tokenizer_config.json"] as Buffer,
@@ -187,12 +220,23 @@ async function makeFrom(cacheDir: string, source: string) {
 }
 
 /**
- * Downloads the built-in model `name` now, if it is not already there: done at install, so that
- * the first search does not wait for it. Throws when it cannot be downloaded.
+ * Gets the built-in model `name` ready now, if it is not already there: done at install, so that
+ * the first search does not wait for it. Throws when it cannot be had (MakingNotAllowed when it
+ * could only be made here and that is not allowed).
  */
-export async function downloadModel(cacheDir: string, name: string) {
-	if (LOCAL_MODELS[name]) await modelFiles(cacheDir, name);
+export async function downloadModel(
+	cacheDir: string,
+	name: string,
+	options: PrepareOptions = {},
+) {
+	if (LOCAL_MODELS[name]) await modelFiles(cacheDir, name, options);
 }
+
+/** Whether every file of the model `name` is already on this machine. */
+export const modelPresent = (cacheDir: string, name: string) =>
+	Object.keys(LOCAL_MODELS[name]?.files ?? {}).every((file) =>
+		existsSync(cachePath(join(cacheDir, name), file)),
+	);
 
 /**
  * Embedder that runs `name` (a key of LOCAL_MODELS) on this machine. Nothing is sent anywhere;
@@ -201,6 +245,7 @@ export async function downloadModel(cacheDir: string, name: string) {
 export function localEmbedder(
 	cacheDir: string,
 	name = DEFAULT_LOCAL_MODEL,
+	allowMaking = false,
 ): Embedder {
 	const model = LOCAL_MODELS[name];
 	if (!model)
@@ -211,7 +256,7 @@ export function localEmbedder(
 		| Promise<{ tokenizer: Tokenizer; session: ort.InferenceSession }>
 		| undefined;
 	const load = async () => {
-		const files = await modelFiles(cacheDir, name);
+		const files = await modelFiles(cacheDir, name, { allowMaking });
 		const text = (file: string) =>
 			JSON.parse((files[file] as Buffer).toString("utf8"));
 		// One thread: no worker files to find, and the agent's machine stays responsive.

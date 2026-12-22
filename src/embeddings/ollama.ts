@@ -49,6 +49,11 @@ export const embeddingsFileSchema = z.object({
 	provider: z.enum(["local", "ollama", "off"]).default("local"),
 	url: z.string().url().optional(),
 	model: z.string().min(1).optional(),
+	/**
+	 * The default model comes ready from the Free-Context CDN. When the CDN does not have it, may
+	 * it be made on this machine (135 MB downloaded from Hugging Face, about a minute)? Asked once.
+	 */
+	makeHere: z.boolean().optional(),
 });
 
 /**
@@ -77,6 +82,7 @@ export function embedderFromEnv(
 		return workerEmbedder(
 			join(dataDir, "models"),
 			env.FREE_CONTEXT_EMBEDDING_MODEL || saved?.model,
+			saved?.makeHere === true,
 		);
 	if (kind !== "ollama")
 		throw new Error(
