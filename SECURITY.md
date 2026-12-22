@@ -55,8 +55,9 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
 **What is designed to resist attacks:**
 
 - `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and multicast addresses, checks
-  each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). Known gap: a DNS
-  answer can change between the check and the connection (DNS rebinding).
+  each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). The connection is made
+  to the address that was checked, so a DNS answer that changes in between (DNS rebinding) cannot
+  redirect it.
 - Browser rendering (team server, off by default) runs the site's scripts in a headless browser:
   every connection they make (redirects and WebSockets included) goes through a local proxy that
   applies the same address check and connects to the address it checked; service workers,

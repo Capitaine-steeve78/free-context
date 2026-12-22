@@ -3,7 +3,10 @@
 // - redirects followed by hand (at most 5), each one checked again;
 // - robots.txt respected, clear User-Agent, size and content-type limits.
 import { lookup } from "node:dns/promises";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 
 // Generic name on purpose: no information about the user or their project leaves the machine.
 export const USER_AGENT = "Free-Context/0.0 (local documentation indexer)";
@@ -29,7 +32,9 @@ for (const [network, prefix] of [
 	["127.0.0.0", 8], // loopback
 	["169.254.0.0", 16], // link-local, including cloud metadata (169.254.169.254)
 	["172.16.0.0", 12], // private
+	["192.0.0.0", 24], // protocol assignments (some reach this machine)
 	["192.168.0.0", 16], // private
+	["198.18.0.0", 15], // benchmarking, used inside networks
 	["224.0.0.0", 4], // multicast
 	["240.0.0.0", 4], // reserved
 ] as const) {
@@ -38,6 +43,8 @@ for (const [network, prefix] of [
 for (const [network, prefix] of [
 	["::", 128], // unspecified
 	["::1", 128], // loopback
+	["64:ff9b::", 96], // NAT64: an IPv4 address behind, private ones included
+	["64:ff9b:1::", 48], // local NAT64
 	["fc00::", 7], // unique local (private)
 	["fe80::", 10], // link-local
 	["ff00::", 8], // multicast
@@ -48,9 +55,25 @@ for (const [network, prefix] of [
 export function isBlockedAddress(address: string): boolean {
 	const family = isIP(address);
 	if (family === 0) return true;
-	// IPv4 written as IPv6 (::ffff:127.0.0.1) must be judged as IPv4.
-	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+	// IPv4 written as IPv6 must be judged as IPv4: ::ffff:127.0.0.1, or ::ffff:7f00:1 as URLs
+	// write it, and the deprecated ::127.0.0.1.
+	const mapped = /^::(ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[2];
 	if (mapped) return BLOCKED.check(mapped, "ipv4");
+	const hex = /^::(ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
+	if (hex) {
+		const [high, low] = [hex[2], hex[3]].map((h) =>
+			Number.parseInt(h ?? "0", 16),
+		);
+		return BLOCKED.check(
+			[
+				(high ?? 0) >> 8,
+				(high ?? 0) & 255,
+				(low ?? 0) >> 8,
+				(low ?? 0) & 255,
+			].join("."),
+			"ipv4",
+		);
+	}
 	return BLOCKED.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
@@ -60,8 +83,6 @@ export async function assertPublicUrl(url: URL): Promise<void> {
 		throw new Error(`Only http and https URLs are allowed (${url.protocol}).`);
 	if (url.username || url.password)
 		throw new Error("URLs with credentials are not allowed.");
-	// shortcut: the address is checked here and resolved again by fetch (DNS rebinding window).
-	// Pin the checked address with a custom connect lookup if this tool is exposed to untrusted users.
 	await publicAddress(url.hostname);
 }
 
@@ -124,11 +145,55 @@ export function robotsCrawlDelay(robotsTxt: string): number | undefined {
 
 async function fetchChecked(url: URL): Promise<Response> {
 	await assertPublicUrl(url);
-	return fetch(url, {
-		redirect: "manual",
-		headers: { "user-agent": USER_AGENT, accept: TEXT_TYPES.join(", ") },
-		signal: AbortSignal.timeout(TIMEOUT_MS),
+	return getAt(url, await publicAddress(url.hostname));
+}
+
+/**
+ * GET `url` from `address`, the one that was checked: the name is not resolved again, so a DNS
+ * answer that changes in between (DNS rebinding) cannot send the request elsewhere. Redirects
+ * are not followed.
+ */
+export function getAt(url: URL, address: string): Promise<Response> {
+	const family = isIP(address);
+	const get = url.protocol === "https:" ? httpsRequest : httpRequest;
+	return new Promise((resolve, reject) => {
+		const req = get(
+			url,
+			{
+				headers: { "user-agent": USER_AGENT, accept: TEXT_TYPES.join(", ") },
+				lookup: (_host, options, done) =>
+					options.all
+						? (
+								done as (
+									e: null,
+									a: { address: string; family: number }[],
+								) => void
+							)(null, [{ address, family }])
+						: done(null, address, family),
+				signal: AbortSignal.timeout(TIMEOUT_MS),
+			},
+			(res) => {
+				const status = res.statusCode ?? 502;
+				const empty = [204, 205, 304].includes(status);
+				if (empty) res.resume();
+				resolve(
+					new Response(
+						empty ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>),
+						{ status, headers: toHeaders(res.headers) },
+					),
+				);
+			},
+		);
+		req.on("error", reject);
+		req.end();
 	});
+}
+
+function toHeaders(raw: IncomingHttpHeaders): Headers {
+	const headers = new Headers();
+	for (const [name, value] of Object.entries(raw))
+		for (const one of [value ?? []].flat()) headers.append(name, one);
+	return headers;
 }
 
 /** robots.txt per site for 10 minutes, so a crawl reads it once and not before each page. */
@@ -139,7 +204,7 @@ async function robotsTxt(origin: string): Promise<string> {
 	const cached = robotsCache.get(origin);
 	if (cached && Date.now() - cached.at < ROBOTS_CACHE_MS) return cached.text;
 	const response = await fetchChecked(new URL("/robots.txt", origin));
-	const text = response.ok ? await response.text() : "";
+	const text = response.ok ? await readLimited(response) : "";
 	robotsCache.set(origin, { text, at: Date.now() });
 	return text;
 }

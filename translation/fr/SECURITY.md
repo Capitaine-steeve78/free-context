@@ -57,8 +57,9 @@ qui lance lui-même `git push --force` n'est pas vérifié.
 **Ce qui est conçu pour résister aux attaques :**
 
 - `ctx_fetch_and_index` et chaque page de `ctx_crawl` refusent les adresses privées, de bouclage, link-local et multicast, vérifie
-  chaque redirection, respectent `robots.txt` et limitent le temps (20 s) et la taille (5 Mo). Faille
-  connue : une réponse DNS peut changer entre la vérification et la connexion (DNS rebinding).
+  chaque redirection, respectent `robots.txt` et limitent le temps (20 s) et la taille (5 Mo). La
+  connexion se fait à l'adresse vérifiée : une réponse DNS qui change entre-temps (DNS rebinding)
+  ne peut pas la détourner.
 - Le rendu par navigateur (serveur d'équipe, désactivé par défaut) exécute les scripts du site dans
   un navigateur sans fenêtre : chacune de leurs connexions (redirections et WebSockets compris)
   passe par un proxy local qui applique la même vérification d'adresse et se connecte à l'adresse

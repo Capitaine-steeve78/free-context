@@ -1,9 +1,16 @@
+import { createServer as createHttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
-import { fetchPage, isBlockedAddress, robotsAllows } from "../src/web/fetch.js";
+import {
+	fetchPage,
+	getAt,
+	isBlockedAddress,
+	robotsAllows,
+} from "../src/web/fetch.js";
 import { extractTitle, htmlToText } from "../src/web/html.js";
 import { call, connect } from "./helpers.js";
 
@@ -17,6 +24,12 @@ describe("SSRF protection", () => {
 		"::1",
 		"fd00::1",
 		"::ffff:127.0.0.1",
+		"::ffff:7f00:1",
+		"::ffff:a9fe:a9fe",
+		"::127.0.0.1",
+		"64:ff9b::7f00:1",
+		"192.0.0.170",
+		"198.18.0.1",
 		"0.0.0.0",
 	])("blocks %s", (address) => {
 		expect(isBlockedAddress(address)).toBe(true);
@@ -39,6 +52,26 @@ describe("SSRF protection", () => {
 		await expect(fetchPage(url)).rejects.toThrow(
 			/Refused|Only http|credentials/,
 		);
+	});
+});
+
+describe("connection to the checked address", () => {
+	it("connects to the address it was given, without resolving the name again", async () => {
+		const server = createHttpServer((req, res) =>
+			res.end(`host ${req.headers.host}`),
+		);
+		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			// This name exists in no DNS: only the given address can be reached.
+			const response = await getAt(
+				new URL(`http://rebinding.invalid:${port}/`),
+				"127.0.0.1",
+			);
+			expect(await response.text()).toBe(`host rebinding.invalid:${port}`);
+		} finally {
+			server.close();
+		}
 	});
 });
 
