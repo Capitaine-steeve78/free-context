@@ -18,6 +18,7 @@ import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
+import { SESSION_FILE, sessionFileSchema } from "../core/session-settings.js";
 import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
@@ -51,6 +52,7 @@ import {
 import { updateAlert } from "../update-watch.js";
 import { VERSION } from "../version.js";
 import { WEB_FILE, webFileSchema } from "../web/browser.js";
+import { readContextUse } from "./context-use.js";
 import { readOverview } from "./data.js";
 import { FR } from "./i18n/fr.js";
 import { DASHBOARD_HTML } from "./page.js";
@@ -88,8 +90,8 @@ const MEMBER_ROUTES: [string, RegExp][] = [
 	["GET", /^\/api\/skills(\/.+)?$/],
 ];
 
-/** On a light client, what stays this machine's own: its binary's version and update, its code index. */
-const CLIENT_LOCAL = /^\/api\/(update|version|code)(\/|$)/;
+/** On a light client, what stays this machine's own: its version and update, code index and sessions. */
+const CLIENT_LOCAL = /^\/api\/(update|version|code|context)(\/|$)/;
 
 const SESSION_COOKIE = "fc_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -137,6 +139,11 @@ export const CONFIG_FILES = {
 			}),
 		),
 		appliesWhen: "At the next gateway start.",
+	},
+	session: {
+		file: SESSION_FILE,
+		schema: sessionFileSchema,
+		appliesWhen: "At your next message to the agent.",
 	},
 	sandbox: {
 		file: SANDBOX_FILE,
@@ -604,6 +611,10 @@ async function api(
 		const query = url.searchParams.get("q") ?? "";
 		return send(res, 200, codeGraph(dataDir).searchSymbols(root, query, 50));
 	}
+
+	// --- What fills the context: this person's own sessions, so never on a team server ---
+	if (method === "GET" && path === "/api/context" && !team)
+		return send(res, 200, await readContextUse());
 
 	// --- Settings files ---
 	const config = /^\/api\/config\/(\w+)$/.exec(path)?.[1];

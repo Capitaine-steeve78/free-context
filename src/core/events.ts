@@ -52,5 +52,7 @@ export type Decision =
 	| { type: "rewrite"; args: Record<string, unknown> }
 	/** Add text to the agent's context. */
 	| { type: "inject"; text: string }
+	/** Show text to the person, without adding it to the agent's context. */
+	| { type: "notify_user"; text: string }
 	/** After a tool ran: what the agent sees instead of its output. */
 	| { type: "replace_output"; text: string };

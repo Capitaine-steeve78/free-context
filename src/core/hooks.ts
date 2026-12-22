@@ -16,7 +16,13 @@ import {
 	type ProtectConfig,
 	ruleMessage,
 } from "./protect.js";
-import { buildSessionGuide, recordEvent, type SessionLog } from "./session.js";
+import {
+	buildSessionGuide,
+	KEEP_WHEN_COMPACTING,
+	recordEvent,
+	type SessionLog,
+	sessionAlert,
+} from "./session.js";
 import type { Stats } from "./stats.js";
 import type { Store } from "./store.js";
 
@@ -33,6 +39,12 @@ export interface HookOptions {
 	/** Above this size, a shell command's output goes to the index instead of the context. */
 	maxShellOutputBytes: number;
 	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
+	/** Tokens the session holds now, when the agent tells. */
+	contextTokens?: number | undefined;
+	/** Above this many tokens, the person is advised to compact the session. 0: never. */
+	alertTokens: number;
+	/** The project has a code graph, and the agent the tools to ask it. */
+	codeGraph?: boolean;
 	outputs?: {
 		store: Store;
 		stats: Stats;
@@ -56,8 +68,15 @@ export interface HookOptions {
 export const DEFAULT_HOOK_OPTIONS: HookOptions = {
 	maxReadBytes: 50_000,
 	maxShellOutputBytes: 10_000,
+	alertTokens: 120_000,
 	protect: buildProtectConfig(undefined, undefined),
 };
+
+/** Said once per session start: about 60 tokens, against thousands for a file read for one function. */
+const USE_CODE_GRAPH =
+	"This project has a Free-Context code graph. When you need one function or class, code_context or code_search " +
+	"gives its file and lines: read those lines (offset, limit) rather than the whole file. " +
+	"Read the whole file whenever you need it.";
 
 /** Shell commands that display a whole file: cat, type, more, less, Get-Content (gc), with a single file. */
 const DUMP_FILE_COMMAND =
@@ -78,12 +97,28 @@ export function handleEvent(
 	switch (event.type) {
 		case "session_start": {
 			// Project memory on every start; the Session Guide only after a compaction.
-			const parts = [options.memory?.summary()];
+			const parts = [
+				options.memory?.summary(),
+				options.codeGraph ? USE_CODE_GRAPH : undefined,
+			];
 			if (event.source === "compact" && log)
 				parts.push(buildSessionGuide(log.entries(event.sessionId)));
 			const text = parts.filter((p) => p !== undefined).join("\n\n");
 			return text ? { type: "inject", text } : { type: "allow" };
 		}
+		case "user_prompt": {
+			const text =
+				log &&
+				sessionAlert(
+					log,
+					event.sessionId,
+					options.contextTokens,
+					options.alertTokens,
+				);
+			return text ? { type: "notify_user", text } : { type: "allow" };
+		}
+		case "pre_compact":
+			return { type: "inject", text: KEEP_WHEN_COMPACTING };
 		case "pre_tool_use": {
 			// Protect rules run first: safety takes precedence over context savings.
 			const protect = checkProtect(event.action, event.cwd, options);
@@ -98,6 +133,12 @@ export function handleEvent(
 						event.result,
 						options.maxShellOutputBytes,
 						options.outputs,
+						(source, command) =>
+							log?.record(event.sessionId, {
+								kind: "long_output",
+								source,
+								command: command.slice(0, 200),
+							}),
 					)
 				: { type: "allow" };
 		default:
@@ -122,6 +163,7 @@ function keepShellOutput(
 	result: unknown,
 	maxBytes: number,
 	{ store, stats, owner, indexLater }: NonNullable<HookOptions["outputs"]>,
+	onKept: (source: string, command: string) => void,
 ): Decision {
 	if (action.kind !== "shell" || !result || typeof result !== "object")
 		return { type: "allow" };
@@ -137,6 +179,7 @@ function keepShellOutput(
 	const later = indexLater && bytes > INDEX_NOW_BYTES;
 	if (later) indexLater(source, full);
 	else store.indexOutput(source, full, owner);
+	onKept(source, action.command);
 	const problems = problemLines(output);
 	const text = [
 		output.slice(0, KEPT_CHARS),

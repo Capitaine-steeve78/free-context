@@ -39,6 +39,7 @@ describe("installation in Claude Code", () => {
 			"PreToolUse",
 			"UserPromptSubmit",
 			"PostToolUse",
+			"PreCompact",
 			"SessionStart",
 		]);
 	});

@@ -116,6 +116,8 @@ function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
 
 function renderDecision(event: Event, decision: Decision): string | undefined {
 	if (decision.type === "allow") return undefined;
+	// before_compaction only observes: OpenClaw takes no instructions for its summary.
+	if (event.type === "pre_compact") return undefined;
 	const json = (value: unknown) => JSON.stringify(value);
 
 	if (event.type === "pre_tool_use") {

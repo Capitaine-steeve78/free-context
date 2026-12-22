@@ -3,7 +3,7 @@
 # Ce que l'installation change
 
 Pour Claude Code, `install` déclare le serveur MCP (via `claude mcp add`) et ajoute des hooks (`PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `SessionStart`) dans `~/.claude/settings.json` ; tes autres
+`PostToolUse`, `UserPromptSubmit`, `PreCompact`, `SessionStart`) dans `~/.claude/settings.json` ; tes autres
 hooks ne sont pas touchés. Une copie de l'original est gardée dans `settings.json.free-context.bak`.
 Le hook bloque la lecture complète d'un fichier de plus de 50 Ko (outil Read, `cat`, `type`,
 `Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis `ctx_search` à la place. Quand
@@ -13,8 +13,27 @@ chercher (`ctx_search` avec `source`). Les octets gardés hors du contexte sont 
 stats sous « Bash (hook) ».
 
 D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
-Quand Claude Code compacte son contexte, un « Session Guide » court lui est réinjecté pour qu'il
-reprenne sans perdre le fil. Ce journal reste local et s'efface au bout de 7 jours.
+Quand Claude Code compacte son contexte, il reçoit la liste de ce que son résumé doit garder (ton but,
+tes décisions et tes règles, ce qui est fait et vérifié, l'étape suivante), puis un « Session Guide »
+(6 000 caractères au plus) lui est réinjecté : ta première demande et les dernières, les longues sorties
+encore consultables, les fichiers modifiés, les commandes lancées. Ce journal reste local et s'efface au
+bout de 7 jours.
+
+À chaque étape, le modèle relit toute la session : une longue session coûte donc bien plus que
+n'importe quelle sortie de commande. Quand la tienne dépasse 120 000 tokens, Free-Context te prévient,
+toi et pas l'agent, que c'est le bon moment pour `/compact` : une fois, puis une fois par tranche de
+120 000 en plus. La taille vient de la dernière réponse notée dans le journal de Claude Code, sur ta
+machine ; seul ce nombre part vers un serveur d'équipe. Ce conseil se règle ou se coupe dans le
+dashboard (Réglages, « Sessions trop lourdes ») ou dans `session.json` : `{ "alertTokens": 0 }`.
+Free-Context ne compacte jamais à ta place : pour que Claude Code le fasse plus tôt tout seul, voir son
+propre réglage `autoCompactWindow`.
+
+Quand le projet a un [graphe de code](tools.md), l'agent apprend une fois par début de session (environ
+60 tokens) qu'il peut y trouver les lignes d'une fonction au lieu de lire tout un fichier. C'est un
+conseil : rien n'est bloqué. Les clients légers d'un serveur d'équipe n'ont pas le graphe de code.
+
+Si tu as installé une version précédente, relance `free-context install` pour ajouter le hook
+`PreCompact`.
 
 ## En plugin Claude Code
 

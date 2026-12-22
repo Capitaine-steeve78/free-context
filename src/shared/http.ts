@@ -51,6 +51,8 @@ const hookBody = z.object({
 	teamProtect: z.string().optional(),
 	/** Sizes of the files the action may read, measured on the developer's machine. */
 	fileSizes: z.record(z.string(), z.number()).default({}),
+	/** Tokens the session holds, measured there too. */
+	contextTokens: z.number().optional(),
 });
 
 const protectBody = z.object({
@@ -142,6 +144,7 @@ export function createSharedServer(
 					memory: () => memoryOf(user.name),
 					teamProtect: parseTeamProtect(body.teamProtect),
 					fileSize: (path) => body.fileSizes[path],
+					contextTokens: body.contextTokens,
 					outputFiles: {
 						index: "shared-index.sqlite",
 						stats: "shared-stats.sqlite",

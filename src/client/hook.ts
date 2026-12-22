@@ -4,6 +4,7 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { text } from "node:stream/consumers";
+import { contextTokens } from "../adapters/claude-code-transcript.js";
 import { loadConfig } from "../core/config.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
@@ -41,17 +42,24 @@ export async function hookOutput(
 		typeof (input as { cwd?: unknown }).cwd === "string"
 			? (input as { cwd: string }).cwd
 			: process.cwd();
+	const tokens = contextTokens(input);
 	try {
 		return await forward(remote, {
 			agent,
 			input,
 			teamProtect: readTeamProtect(cwd),
 			fileSizes: fileSizes(input, cwd),
+			...(tokens === undefined ? {} : { contextTokens: tokens }),
 		});
 	} catch {
 		// Server down: same decision as the all-local mode, from this machine's data.
 		const { processHook } = await import("../hook-runner.js");
-		return processHook(agent, input, { dataDir: loadConfig().dataDir }) ?? null;
+		return (
+			processHook(agent, input, {
+				dataDir: loadConfig().dataDir,
+				contextTokens: tokens,
+			}) ?? null
+		);
 	}
 }
 

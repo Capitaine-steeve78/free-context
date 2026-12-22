@@ -48,6 +48,17 @@
 				"matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit"
 			}
 		],
+		"PreCompact": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "free-context hook --agent claude-code",
+						"timeout": 10
+					}
+				]
+			}
+		],
 		"SessionStart": [
 			{
 				"hooks": [

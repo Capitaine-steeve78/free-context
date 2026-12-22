@@ -185,6 +185,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <nav id="tabs">
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
 	<button data-tab="charts" data-i18n>Charts</button>
+	<button data-tab="context" data-i18n>Context</button>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
 	<button data-tab="code" data-i18n>Code</button>
@@ -219,6 +220,18 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Saved per tool</h2><div id="chart-tools"></div>
 	<h2 data-i18n>Gateway cost per model</h2><div id="chart-models"></div>
 	<h2 data-i18n>Gateway cost per team member</h2><div id="chart-members"></div>
+</section>
+
+<section id="tab-context" hidden>
+	<p class="hint" data-i18n>At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.</p>
+	<div class="cards" id="context-cards"></div>
+	<h2 data-i18n>What the model reads</h2><div id="context-parts"></div>
+	<h2 data-i18n>What the latest session starts with</h2>
+	<p class="hint" data-i18n>Read again at every step. A plugin or MCP server you do not use here can be turned off for this project: <code>/plugin</code>, <code>/mcp</code>.</p>
+	<div id="context-start"></div>
+	<h2 data-i18n>Latest sessions</h2>
+	<p class="hint" data-i18n>The lighter a session, the less each step reads. <code>/compact</code> at a good stopping point, <code>/clear</code> for another subject, or the <code>autoCompactWindow</code> setting of Claude Code to compact earlier by itself.</p>
+	<div id="context-sessions"></div>
 </section>
 
 <section id="tab-team" hidden>
@@ -396,6 +409,7 @@ async function start() {
 	// A member: no team accounts, no settings but the language; the code index is the server's.
 	document.querySelector('nav button[data-tab="team"]').hidden = isMember();
 	document.querySelector('nav button[data-tab="code"]').hidden = isMember() && who.place === "server";
+	document.querySelector('nav button[data-tab="context"]').hidden = who.place === "server";
 	loadTab("activity");
 	// The update box: this machine's binary, or on the server the server's, for its admins.
 	if (!(isMember() && who.place === "server")) api("api/update").then(showUpdate, () => {});
@@ -493,7 +507,7 @@ async function loadMemory() {
 
 /** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
 const SETTING_GROUPS = {
-	"General": ["language", "update"],
+	"General": ["language", "update", "session"],
 	"Search and web": ["embeddings", "web"],
 	"Security": ["sandbox", "protect", "remote"],
 	"Gateway": ["gateway", "prices"],
@@ -503,6 +517,7 @@ let settingGroup = "General";
 /** The settings files, in the order shown: title, and one sentence on what they are for. */
 const CONFIGS = {
 	update: ["Updates", "How Free-Context keeps itself up to date."],
+	session: ["Heavy sessions", "Tells you, not the agent, when a session has become so large that compacting it would save a lot."],
 	embeddings: ["Search by meaning", "Lets a search find text that says the same thing with other words, or in another language."],
 	sandbox: ["Sandbox", "What the code the agent runs with ctx_execute may reach on this machine."],
 	protect: ["Protect rules", "Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top."],
@@ -517,6 +532,7 @@ const LABELS = {
 	"update.channel": "Channel",
 	"update.auto": "Update automatically",
 	"update.agent": "Let the agent update",
+	"session.alertTokens": "Advise to compact from (tokens)",
 	"embeddings.provider": "Engine",
 	"embeddings.url": "Ollama address",
 	"embeddings.model": "Model",
@@ -552,6 +568,7 @@ const HELP = {
 	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
 	"update.auto": "While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.",
 	"update.agent": "The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.",
+	"session.alertTokens": "Said once past this size, then once for each time this size again. 0: never.",
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
 	"embeddings.url": "Only for ollama.",
 	"embeddings.model": "Empty: the engine's default model.",
@@ -1033,6 +1050,46 @@ async function loadCharts() {
 	rows("chart-members", data.costByMember.map((r) => ({ label: r.user ?? t("no account"), ...cost(r) })), money);
 }
 
+// --- What fills the context ---
+const PARTS = {
+	start: "Start of the session, and what is kept after a compaction",
+	replies: "The agent's own answers and tool calls",
+	messages: "Messages and reminders",
+	shell: "Shell outputs",
+	files: "Files read",
+	freeContext: "Free-Context",
+	otherTools: "Other tools",
+};
+
+async function loadContext() {
+	const sessions = await api("api/context");
+	const read = {};
+	for (const s of sessions)
+		for (const [part, n] of Object.entries(s.read)) read[part] = (read[part] ?? 0) + n;
+	const total = Object.values(read).reduce((a, b) => a + b, 0);
+	const calls = sessions.reduce((sum, s) => sum + s.calls, 0);
+	const count = (n) => Math.round(n).toLocaleString(language);
+	const largest = (sizes, name) => Object.entries(sizes).filter(([, n]) => n >= 1)
+		.map(([key, value]) => ({ label: name(key), value })).sort((a, b) => b.value - a.value);
+	document.getElementById("context-cards").innerHTML =
+		card(calls ? count(total / calls) : "–", t("tokens read per step, on average")) +
+		card(count(Math.max(0, ...sessions.map((s) => s.peak))), t("tokens in the fullest session")) +
+		card(count(total), t("tokens read in all, most of them from the cache"));
+	rows("context-parts", largest(read, (part) => t(PARTS[part])),
+		(n) => (100 * n / total).toLocaleString(language, { maximumFractionDigits: 1 }) + " %");
+	rows("context-start", largest(sessions[0]?.start ?? {}, (owner) =>
+		owner === "" ? t("Claude Code, your instructions and the first messages") : owner === "hooks" ? t("Texts added by hooks") : owner),
+		(n) => t("about {tokens} tokens", { tokens: count(n) }));
+	table("context-sessions", sessions, [
+		{ title: t("Project"), value: (r) => r.project },
+		{ title: t("Last activity"), value: (r) => date(r.lastAt) },
+		{ title: t("Steps"), num: true, value: (r) => count(r.calls) },
+		{ title: t("Compactions"), num: true, value: (r) => r.compactions },
+		{ title: t("Tokens now"), num: true, value: (r) => count(r.now) },
+		{ title: t("At its fullest"), num: true, value: (r) => count(r.peak) },
+	]);
+}
+
 // --- The update, shown at the bottom of every tab ---
 async function showUpdate(job) {
 	const box = document.getElementById("update-box");
@@ -1074,7 +1131,7 @@ function updateAction(kind) {
 		.then((job) => showUpdate({ ...job, shown: true }), (error) => showUpdate({ error: error.message }));
 }
 
-const LOADERS = { activity: loadActivity, charts: loadCharts, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
+const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
