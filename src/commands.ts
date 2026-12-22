@@ -1,5 +1,7 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -128,6 +130,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 
 	const dashboardToken =
 		values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN;
+	// It gives every right on the dashboard: it must not be guessable.
+	if (dashboardToken !== undefined && dashboardToken.length < 16) {
+		console.error(
+			"The dashboard token must have at least 16 characters (letters and digits, chosen at random).",
+		);
+		process.exit(2);
+	}
 
 	switch (command) {
 		case "serve": {
@@ -388,19 +397,56 @@ function runDashboard(
 	const { dataDir } = loadConfig();
 	// A light client shows its team server's data, read with its own token.
 	const remote = readClientConfig();
+	// It acts with the team token: only whoever opens this link, once, may use it.
+	const once = remote ? randomBytes(24).toString("base64url") : undefined;
 	watchUpdates(dataDir);
-	startDashboard(host, port, {
-		dataDir,
-		...(token ? { token } : {}),
-		...(remote ? { remote } : {}),
-		tls,
+	startDashboard(
+		host,
+		port,
+		{
+			dataDir,
+			...(token ? { token } : {}),
+			...(remote ? { remote } : {}),
+			...(once ? { once } : {}),
+			tls,
+		},
+		once === undefined
+			? undefined
+			: () =>
+					openSignInLink(
+						`${tls ? "https" : "http"}://${isLoopback(host) ? host : "127.0.0.1"}:${port}/?token=${once}`,
+					),
+	);
+}
+
+/**
+ * Opens the one-use link in the browser, so the link is not written where an agent running this
+ * command would read it. Written only if no browser opens.
+ */
+function openSignInLink(link: string): void {
+	const [program, args] =
+		process.platform === "win32"
+			? ["rundll32", ["url.dll,FileProtocolHandler", link]]
+			: [process.platform === "darwin" ? "open" : "xdg-open", [link]];
+	const shown = () =>
+		console.log(`Open this link to sign in (it works once): ${link}`);
+	const child = spawn(program, args, { stdio: "ignore", detached: true });
+	child.on("error", shown);
+	child.on("exit", (code) => {
+		if (code === 0)
+			console.log(
+				"Opened in your browser, already signed in. Another browser: sign in with your team token.",
+			);
+		else shown();
 	});
+	child.unref();
 }
 
 function startDashboard(
 	host: string,
 	port: number,
 	options: DashboardOptions,
+	ready?: () => void,
 ): void {
 	const { dataDir, tls } = options;
 	warnIfClear(host, tls, "dashboard");
@@ -422,6 +468,7 @@ function startDashboard(
 					? `Data: the team server ${options.remote.server}`
 					: `Data folder: ${dataDir}`,
 			);
+			ready?.();
 		});
 }
 

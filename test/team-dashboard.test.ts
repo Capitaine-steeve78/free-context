@@ -212,11 +212,11 @@ describe("team server API", () => {
 	});
 });
 
-/** A browser: keeps the cookie, sends the page's write key with changes. */
+/** A browser: keeps the cookie, sends the page's write key with changes (the page has it once signed in). */
 async function browser(base: string) {
 	let cookie = "";
 	const page = await (await fetch(base)).text();
-	const key = /name="write-key" content="([^"]+)"/.exec(page)?.[1] ?? "";
+	let key = /name="write-key" content="([^"]*)"/.exec(page)?.[1] ?? "";
 	const call = async (method: string, path: string, body?: unknown) => {
 		const response = await fetch(`${base}${path}`, {
 			method,
@@ -229,7 +229,13 @@ async function browser(base: string) {
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
 		});
 		const set = response.headers.get("set-cookie");
-		if (set) cookie = set.split(";")[0] ?? "";
+		if (set) {
+			cookie = set.split(";")[0] ?? "";
+			const signedIn = await (
+				await fetch(base, { headers: { cookie } })
+			).text();
+			key = /name="write-key" content="([^"]*)"/.exec(signedIn)?.[1] ?? "";
+		}
 		return response;
 	};
 	return { call, page };
@@ -282,29 +288,86 @@ describe("team server dashboard", () => {
 		expect((await call("GET", "/api/overview")).status).toBe(401);
 	});
 
-	it("limits wrong tokens: after 5, even the right one waits", async () => {
-		const base = await listen(createDashboard({ dataDir, users }) as Server);
+	it("limits wrong tokens: after 5, even the right hand-chosen one waits, but team tokens still open", async () => {
+		const secret = "a-hand-chosen-secret-0123";
+		const base = await listen(
+			createDashboard({ dataDir, users, token: secret }) as Server,
+		);
 		const { call } = await browser(base);
 		for (let i = 0; i < 5; i++)
 			expect(
 				(await call("POST", "/api/sign-in", { token: `fc_guess${i}` })).status,
 			).toBe(401);
-		const blocked = await call("POST", "/api/sign-in", { token: bobToken });
+		const blocked = await call("POST", "/api/sign-in", { token: secret });
 		expect(blocked.status).toBe(429);
 		expect((await blocked.json()).error).toContain("15 minutes");
+		// A team behind one proxy is not locked out: its long random tokens cannot be guessed.
+		expect(
+			(await call("POST", "/api/sign-in", { token: bobToken })).status,
+		).toBe(200);
+	});
+
+	it("counts wrong Bearer tokens too", async () => {
+		const secret = "another-hand-chosen-secret";
+		const base = await listen(
+			createDashboard({ dataDir, users, token: secret }) as Server,
+		);
+		const bearer = (token: string) =>
+			fetch(`${base}/api/overview`, {
+				headers: { authorization: `Bearer ${token}` },
+			});
+		for (let i = 0; i < 5; i++)
+			expect((await bearer(`guess-${i}`)).status).toBe(401);
+		expect((await bearer(`guess-6`)).status).toBe(429);
+		expect((await bearer(secret)).status).toBe(429);
+	});
+
+	it("ends a session when its token is renewed (account removed, then made again)", async () => {
+		const base = await listen(createDashboard({ dataDir, users }) as Server);
+		const { call } = await browser(base);
+		const ann = users.add("ann", "member");
+		await call("POST", "/api/sign-in", { token: ann });
+		expect((await call("GET", "/api/overview")).status).toBe(200);
+		users.remove("ann");
+		users.add("ann", "admin");
+		expect((await call("GET", "/api/team")).status).toBe(401);
+	});
+
+	it("refuses a sign-in sent by another website", async () => {
+		const base = await listen(createDashboard({ dataDir, users }) as Server);
+		const response = await fetch(`${base}/api/sign-in`, {
+			method: "POST",
+			headers: {
+				origin: "https://evil.example",
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ token: bobToken }),
+		});
+		expect(response.status).toBe(403);
 	});
 });
 
 describe("light client dashboard", () => {
 	it("shows the team server's data, as the client's account may see it", async () => {
 		const clientDir = mkdtempSync(join(tmpdir(), "free-context-client-dash-"));
+		const once = "a-one-use-code-for-this-test";
 		const base = await listen(
 			createDashboard({
 				dataDir: clientDir,
 				remote: { server: teamServer, token: bobToken },
+				once,
 			}) as Server,
 		);
-		const { call } = await browser(base);
+		const { call, page } = await browser(base);
+		// Another program of this machine: no write key, nothing relayed with the team token.
+		expect(page).toContain('name="write-key" content=""');
+		expect((await call("GET", "/api/overview")).status).toBe(401);
+		expect((await call("POST", "/api/team", { name: "eve" })).status).toBe(403);
+		// The link the command opens signs in, once.
+		expect((await call("GET", `/?token=${once}`)).status).toBe(303);
+		expect(
+			(await fetch(`${base}/?token=${once}`, { redirect: "manual" })).status,
+		).toBe(401);
 		expect(await (await call("GET", "/api/whoami")).json()).toMatchObject({
 			place: "client",
 			server: teamServer,
@@ -329,7 +392,10 @@ describe("light client dashboard", () => {
 				remote: { server: "http://127.0.0.1:9", token: bobToken },
 			}) as Server,
 		);
-		const response = await fetch(`${base}/api/overview`);
+		const { call } = await browser(base);
+		// The client's own team token signs in too (another browser).
+		await call("POST", "/api/sign-in", { token: bobToken });
+		const response = await call("GET", "/api/overview");
 		expect(response.status).toBe(502);
 		expect((await response.json()).error).toContain("does not answer");
 	});
