@@ -3,11 +3,23 @@
 // widen what the sandbox opens or what Free-Context reads (pentest of 2026-12-21, findings 1, 3, 5).
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** The project folder: CLAUDE_PROJECT_DIR when the agent sets it, else the server's folder. */
 export function projectRoot(): string {
 	return realpathSync(resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd()));
+}
+
+/**
+ * The project's team Protect rules. They are the project's, not those of the folder worked in:
+ * `cwd` only counts when the agent does not say where the project is.
+ */
+export function teamProtectFile(cwd = process.cwd()): string {
+	return join(
+		process.env.CLAUDE_PROJECT_DIR ?? cwd,
+		".free-context",
+		"protect.json",
+	);
 }
 
 /** `path` with its links followed, or as it is when it does not exist. */

@@ -18,6 +18,7 @@ import {
 	loadProtectFile,
 	type ProtectFile,
 	protectFileSchema,
+	readRefusal,
 	scriptRefusal,
 } from "../core/protect.js";
 import { LANGUAGES } from "../core/sandbox.js";
@@ -54,6 +55,8 @@ const protectBody = z.object({
 	commands: z.array(
 		z.object({ language: z.enum(LANGUAGES), code: z.string() }),
 	),
+	/** A file to read for ctx_index, on the developer's machine. */
+	path: z.string().optional(),
 	cwd: z.string(),
 	teamProtect: z.string().optional(),
 });
@@ -152,6 +155,10 @@ export function createSharedServer(
 					refusals: body.commands.map(
 						(c) => scriptRefusal(c, body.cwd, protect) ?? null,
 					),
+					pathRefusal:
+						body.path === undefined
+							? undefined
+							: readRefusal(body.path, body.cwd, protect),
 				});
 			}
 			return reply(404, { error: "Not found." });

@@ -302,8 +302,8 @@ const SERVER_TEXTS = {
 };
 function serverText(message) {
 	for (const english of Object.values(SERVER_TEXTS)) {
-		const names = [...english.matchAll(/{(w+)}/g)].map((m) => m[1]);
-		const pattern = english.replace(/[.*+?^$()|[]\\]/g, "\\$&").replace(/\\?{w+\\?}/g, "(.+?)");
+		const names = [...english.matchAll(/{(\\w+)}/g)].map((m) => m[1]);
+		const pattern = english.replace(/[.*+?^$()|[\\]\\\\]/g, "\\\\$&").replace(/{\\w+}/g, "(.+?)");
 		const found = message.match(new RegExp("^" + pattern + "$"));
 		if (found) return t(english, Object.fromEntries(names.map((name, i) => [name, found[i + 1]])));
 	}
@@ -653,7 +653,7 @@ const PRICE_COLUMNS = {
 	cacheWrite1h: "Cache write 1 h",
 };
 const PRICE_KEYS = Object.keys(PRICE_COLUMNS);
-const providerOf = (model) => /^claude/.test(model) ? "Anthropic" : /^(gpt|o\d|chatgpt)/.test(model) ? "OpenAI" : t("Other");
+const providerOf = (model) => /^claude/.test(model) ? "Anthropic" : /^(gpt|o\\d|chatgpt)/.test(model) ? "OpenAI" : t("Other");
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function priceTable(values) {

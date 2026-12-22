@@ -16,10 +16,16 @@ import {
 import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { mapWithConcurrency, withTimeout } from "../core/concurrency.js";
+import { loadConfig } from "../core/config.js";
 import { errorMessage } from "../core/errors.js";
-import { insideProject, projectRoot } from "../core/project.js";
+import {
+	insideProject,
+	projectRoot,
+	teamProtectFile,
+} from "../core/project.js";
 import {
 	buildProtectConfig,
+	loadProtectFile,
 	loadTeamProtectFile,
 	readRefusal,
 	scriptRefusal,
@@ -46,6 +52,8 @@ interface Backend {
 	client: Client;
 	/** Protect verdict for each command: a refusal message, or null to run it. */
 	check(commands: Command[], cwd: string): Promise<(string | null)[]>;
+	/** Why the server's rules refuse reading this file, or undefined. This machine's are checked apart. */
+	checkRead(path: string): Promise<string | undefined>;
 	remote: boolean;
 }
 
@@ -103,20 +111,12 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 			const { name, arguments: args = {} } = request.params;
 			if (name === "ctx_index" && typeof args.path === "string") {
 				const { path, ...rest } = args;
-				// The project's team rules and the default ones (a .env asks for confirmation).
-				const refusal = readRefusal(
-					path,
-					projectRoot(),
-					buildProtectConfig(
-						loadTeamProtectFile(
-							join(projectRoot(), ".free-context", "protect.json"),
-						),
-						undefined,
-					),
-				);
-				if (refusal) return failure(refusal) as never;
 				let content: string;
 				try {
+					const refusal =
+						ownReadRefusal(path) ??
+						(await withFallback((b) => b.checkRead(path)));
+					if (refusal) return failure(refusal) as never;
 					// Only files of the project, as the local server does.
 					content = await readFile(insideProject(path), "utf8");
 				} catch (error) {
@@ -159,6 +159,16 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 	};
 }
 
+/** The rules of this machine: the project's, this user's and the default ones (a .env…). */
+function ownReadRefusal(path: string): string | undefined {
+	const personal = loadProtectFile(join(loadConfig().dataDir, "protect.json"));
+	return readRefusal(
+		path,
+		projectRoot(),
+		buildProtectConfig(loadTeamProtectFile(teamProtectFile()), personal),
+	);
+}
+
 function failure(text: string) {
 	return { content: [{ type: "text", text }], isError: true };
 }
@@ -174,24 +184,31 @@ async function connectRemote(remote: RemoteConfig): Promise<Backend> {
 			requestInit: { headers },
 		}),
 	);
+	const protectCheck = async (body: {
+		commands: Command[];
+		cwd: string;
+		path?: string;
+	}) => {
+		const response = await fetch(`${remote.server}/protect-check`, {
+			method: "POST",
+			headers: { ...headers, "content-type": "application/json" },
+			body: JSON.stringify({ ...body, teamProtect: readTeamProtect() }),
+		});
+		if (!response.ok)
+			throw new Error(`Protect check failed (${response.status})`);
+		return (await response.json()) as {
+			refusals: (string | null)[];
+			pathRefusal?: string;
+		};
+	};
 	return {
 		client,
 		remote: true,
-		async check(commands, cwd) {
-			const response = await fetch(`${remote.server}/protect-check`, {
-				method: "POST",
-				headers: { ...headers, "content-type": "application/json" },
-				body: JSON.stringify({
-					commands,
-					cwd,
-					teamProtect: readTeamProtect(cwd),
-				}),
-			});
-			if (!response.ok)
-				throw new Error(`Protect check failed (${response.status})`);
-			return ((await response.json()) as { refusals: (string | null)[] })
-				.refusals;
-		},
+		check: async (commands, cwd) =>
+			(await protectCheck({ commands, cwd })).refusals,
+		checkRead: async (path) =>
+			(await protectCheck({ commands: [], cwd: projectRoot(), path }))
+				.pathRefusal,
 	};
 }
 
@@ -219,5 +236,6 @@ async function connectLocal(reason: unknown): Promise<Backend> {
 			const protect = deps.protect;
 			return commands.map((c) => scriptRefusal(c, cwd, protect) ?? null);
 		},
+		checkRead: async () => undefined,
 	};
 }
