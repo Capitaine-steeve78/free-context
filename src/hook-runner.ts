@@ -26,6 +26,8 @@ export interface HookSources {
 	fileSize?: (path: string, cwd: string) => number | undefined;
 	/** Index and stats files in dataDir where long shell outputs go. Default: the local server's. */
 	outputFiles?: { index: string; stats: string };
+	/** Team server: the member whose shell outputs these are, the only one to find them. */
+	owner?: string;
 }
 
 export function processHook(
@@ -53,6 +55,7 @@ export function processHook(
 			? {
 					store: new Store(join(dataDir, files.index)),
 					stats: new Stats(join(dataDir, files.stats)),
+					owner: sources.owner,
 				}
 			: undefined;
 	try {

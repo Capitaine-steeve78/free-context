@@ -28,7 +28,7 @@ export interface HookOptions {
 	/** Above this size, a shell command's output goes to the index instead of the context. */
 	maxShellOutputBytes: number;
 	/** Where long shell outputs go, and where the savings are counted. Absent: outputs are left alone. */
-	outputs?: { store: Store; stats: Stats };
+	outputs?: { store: Store; stats: Stats; owner?: string | undefined };
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
 	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
@@ -105,7 +105,7 @@ function keepShellOutput(
 	action: ToolAction,
 	result: unknown,
 	maxBytes: number,
-	{ store, stats }: { store: Store; stats: Stats },
+	{ store, stats, owner }: NonNullable<HookOptions["outputs"]>,
 ): Decision {
 	if (action.kind !== "shell" || !result || typeof result !== "object")
 		return { type: "allow" };
@@ -118,6 +118,7 @@ function keepShellOutput(
 
 	const source = `shell-${new Date().toISOString()}`;
 	store.index(source, `$ ${action.command}\n${output}`, {
+		owner,
 		ttlMs: OUTPUT_TTL_MS,
 	});
 	const problems = problemLines(output);

@@ -103,6 +103,17 @@ describe("shared team server", () => {
 		}
 	});
 
+	it("does not read its own files for ctx_index", async () => {
+		const client = await connectAs(aliceToken);
+		const answer = await call(client, "ctx_index", {
+			source: "server-file",
+			path: join(dataDir, "gateway.sqlite"),
+		});
+		expect(answer.isError).toBe(true);
+		expect(answer.text).toContain("cannot read files");
+		await client.close();
+	});
+
 	it("only offers the tools that do not need the developer's files", async () => {
 		const client = await connectAs(aliceToken);
 		const names = (await client.listTools()).tools.map((t) => t.name);
@@ -115,12 +126,15 @@ describe("shared team server", () => {
 		await client.close();
 	});
 
-	it("shares the index and the team memory between developers", async () => {
+	it("keeps what a member indexes to them; web pages and team notes are shared", async () => {
 		const alice = await connectAs(aliceToken);
 		await call(alice, "ctx_index", {
 			source: "runbook",
 			content: "# Deploy\nRun the blue-green switch with make deploy-prod.",
 		});
+		expect(
+			(await call(alice, "ctx_search", { query: "deploy" })).text,
+		).toContain("blue-green");
 		const saved = await call(alice, "memory_save", {
 			text: "Releases go out on Tuesdays",
 		});
@@ -133,9 +147,20 @@ describe("shared team server", () => {
 		await alice.close();
 
 		const bob = await connectAs(bobToken);
-		expect((await call(bob, "ctx_search", { query: "deploy" })).text).toContain(
-			"blue-green",
-		);
+		expect(
+			(await call(bob, "ctx_search", { query: "deploy" })).text,
+		).not.toContain("blue-green");
+		// Same name, Bob's own text: Alice's stays as she wrote it.
+		await call(bob, "ctx_index", {
+			source: "runbook",
+			content: "# Deploy\nPush straight to production on Fridays.",
+		});
+		const again = await connectAs(aliceToken);
+		const aliceSees = (await call(again, "ctx_search", { query: "deploy" }))
+			.text;
+		expect(aliceSees).toContain("blue-green");
+		expect(aliceSees).not.toContain("Fridays");
+		await again.close();
 		const bobNotes = (await call(bob, "memory_list")).text;
 		expect(bobNotes).toContain("Tuesdays");
 		expect(bobNotes).not.toContain("Alice's own reminder");

@@ -89,6 +89,7 @@ export function createSharedServer(
 				...base,
 				memory: memoryOf(ctx.authInfo?.clientId ?? ""),
 				shared: true,
+				user: ctx.authInfo?.clientId ?? "",
 				thinClient: ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER) === "thin",
 			}),
 		{ maxRequestBodySize: MAX_BODY_BYTES },
@@ -140,6 +141,7 @@ export function createSharedServer(
 						index: "shared-index.sqlite",
 						stats: "shared-stats.sqlite",
 					},
+					owner: user.name,
 				});
 				return reply(200, { output: output ?? null });
 			}

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { hookOutput } from "../src/client/hook.js";
 import { thinServerFactory } from "../src/client/thin.js";
 import { Stats } from "../src/core/stats.js";
@@ -75,6 +75,31 @@ describe("thin client connected to a shared server", () => {
 		expect(answer.text).toMatch(/indexed under/);
 		// The output lives in the server's index, not on this machine.
 		expect(store.search("line of output").length).toBeGreaterThan(0);
+	});
+
+	it("keeps a member's command outputs to that member", () => {
+		expect(
+			store.search("line of output", 5, undefined, "", "alice").length,
+		).toBeGreaterThan(0);
+		expect(store.search("line of output", 5, undefined, "", "bob")).toEqual([]);
+	});
+
+	it("reads a file to index on this machine, not on the server", async () => {
+		writeFileSync(join(project, "notes.txt"), "the local flamingo notes");
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
+		try {
+			const client = await connect(thinServerFactory(remote)() as never);
+			const answer = await call(client, "ctx_index", {
+				source: "notes",
+				path: join(project, "notes.txt"),
+			});
+			expect(answer.isError).toBeFalsy();
+			expect(
+				store.search("flamingo", 1, undefined, "", "alice")[0]?.body,
+			).toContain("local flamingo");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("applies the project's team rules before running anything", async () => {

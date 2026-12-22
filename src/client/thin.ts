@@ -2,8 +2,11 @@
 // is connected to a shared server. It holds no index and no business logic:
 //   - tool lists and calls are relayed to the shared server;
 //   - ctx_execute / ctx_batch_execute: the commands run here (that is where the project is),
-//     after the server's Protect verdict, and only their raw outcome is sent to the server.
+//     after the server's Protect verdict, and only their raw outcome is sent to the server;
+//   - ctx_index with a file: the file is read here and its content sent.
 // If the server cannot be reached, it switches to the all-local mode for the rest of the session.
+
+import { readFile } from "node:fs/promises";
 import {
 	Client,
 	InMemoryTransport,
@@ -11,6 +14,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { insideProject } from "../core/project.js";
 import { execute, type Language } from "../core/sandbox.js";
 import type { Outcome } from "../server.js";
 import { VERSION } from "../version.js";
@@ -92,6 +96,27 @@ export function thinServerFactory(remote: RemoteConfig): () => Server {
 		});
 		server.setRequestHandler("tools/call", async (request) => {
 			const { name, arguments: args = {} } = request.params;
+			if (name === "ctx_index" && typeof args.path === "string") {
+				const { path, ...rest } = args;
+				let content: string;
+				try {
+					// Only files of the project, as the local server does.
+					content = await readFile(insideProject(path), "utf8");
+				} catch (error) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Read failed: ${error instanceof Error ? error.message : error}`,
+							},
+						],
+						isError: true,
+					} as never;
+				}
+				return withFallback((b) =>
+					b.client.callTool({ name, arguments: { ...rest, content } }),
+				) as never;
+			}
 			if (!EXECUTION_TOOLS.has(name))
 				return withFallback((b) =>
 					b.client.callTool({ name, arguments: args }),

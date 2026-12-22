@@ -79,6 +79,11 @@ export interface Deps {
 	 */
 	shared?: boolean;
 	/**
+	 * Team server: the member making the request. Command outputs and texts they index are
+	 * theirs alone; web pages are everyone's.
+	 */
+	user?: string;
+	/**
 	 * With `shared`: the caller is a Free-Context thin client. It runs the commands on the
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
@@ -250,10 +255,19 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			let answer = output;
 			if (outputBytes > INLINE_LIMIT_BYTES) {
 				const source = `exec-${new Date().toISOString()}`;
-				store.index(source, output, { ttlMs: EXEC_OUTPUT_TTL_MS });
+				store.index(source, output, {
+					ttlMs: EXEC_OUTPUT_TTL_MS,
+					owner: deps.user,
+				});
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
 				if (intent) {
-					const passages = store.search(intent, 3, undefined, source);
+					const passages = store.search(
+						intent,
+						3,
+						undefined,
+						source,
+						deps.user,
+					);
 					if (passages.length > 0)
 						answer += `\n\nPassages related to '${intent}':\n\n${passages.map((p) => p.body).join("\n\n---\n\n")}`;
 				}
@@ -342,6 +356,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					const output = formatOutput(result);
 					const { chunks } = store.index(`${batch}:${label}`, output, {
 						ttlMs: EXEC_OUTPUT_TTL_MS,
+						owner: deps.user,
 					});
 					const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
 						0,
@@ -359,7 +374,13 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 
 			const sections = ["Commands:", ...summaries.map((s) => s.line)];
 			for (const query of queries) {
-				const passages = store.search(query, 3, undefined, `${batch}:`);
+				const passages = store.search(
+					query,
+					3,
+					undefined,
+					`${batch}:`,
+					deps.user,
+				);
 				sections.push(
 					"",
 					`Query "${query}":`,
@@ -576,6 +597,12 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				return failure(
 					"Give either `content` or `path` (exactly one of the two).",
 				);
+			// The server's files are not the developer's: the Free-Context client reads the file
+			// on the developer's machine and sends its content instead.
+			if (path !== undefined && deps.shared)
+				return failure(
+					"This server cannot read files: give `content`, or use the Free-Context client, which reads the file on your machine.",
+				);
 			let text: string;
 			try {
 				// Only files of the project: the agent's path, or a link in the project, must not
@@ -587,11 +614,10 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					`Read failed: ${error instanceof Error ? error.message : error}`,
 				);
 			}
-			const { chunks } = store.index(
-				source,
-				text,
-				ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 },
-			);
+			const { chunks } = store.index(source, text, {
+				...(ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 }),
+				owner: deps.user,
+			});
 			const answer = `Indexed: ${chunks} chunk(s) under '${source}'. Search it with ctx_search.`;
 			stats.record(
 				"ctx_index",
@@ -786,7 +812,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					note = `\n\n(Semantic search unavailable, full-text only: ${error instanceof Error ? error.message : error})`;
 				}
 			}
-			const results = store.search(query, limit, semantic, source);
+			const results = store.search(query, limit, semantic, source, deps.user);
 			if (results.length === 0)
 				return reply(`No results for '${query}'.${note}`);
 			return reply(

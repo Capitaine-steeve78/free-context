@@ -39,9 +39,13 @@ const SCHEMA = `
 
 	CREATE TABLE IF NOT EXISTS sources (
 		id          INTEGER PRIMARY KEY,
-		label       TEXT NOT NULL UNIQUE,
+		-- Team server: the member who indexed it, who alone finds it. '': everyone's (web pages,
+		-- and everything on a one-person install).
+		owner       TEXT NOT NULL DEFAULT '',
+		label       TEXT NOT NULL,
 		indexed_at  INTEGER NOT NULL,
-		expires_at  INTEGER           -- NULL: never expires
+		expires_at  INTEGER,          -- NULL: never expires
+		UNIQUE (owner, label)
 	);
 
 	CREATE TABLE IF NOT EXISTS chunks (
@@ -70,6 +74,44 @@ const SCHEMA = `
 	END;
 `;
 
+/** Which sources a search looks at. */
+interface Scope {
+	sourcePrefix: string;
+	/** null: all of them (one-person install). */
+	viewer: string | null;
+}
+/** SQL condition on `s` (sources), with the viewer as its two parameters. */
+const VISIBLE = "AND (? IS NULL OR s.owner = '' OR s.owner = ?)";
+
+/**
+ * Indexes made before sources had an owner: the table is rebuilt with the column, its
+ * uniqueness becoming (owner, label). Foreign keys are off meanwhile, so that dropping the old
+ * table does not delete the chunks.
+ */
+function addOwnerColumn(db: DatabaseSync): void {
+	const columns = db.prepare("PRAGMA table_info(sources)").all() as {
+		name: string;
+	}[];
+	if (columns.length === 0 || columns.some((c) => c.name === "owner")) return;
+	db.exec(`
+		PRAGMA foreign_keys = OFF;
+		BEGIN;
+		CREATE TABLE sources_new (
+			id          INTEGER PRIMARY KEY,
+			owner       TEXT NOT NULL DEFAULT '',
+			label       TEXT NOT NULL,
+			indexed_at  INTEGER NOT NULL,
+			expires_at  INTEGER,
+			UNIQUE (owner, label)
+		);
+		INSERT INTO sources_new (id, label, indexed_at, expires_at)
+			SELECT id, label, indexed_at, expires_at FROM sources;
+		DROP TABLE sources;
+		ALTER TABLE sources_new RENAME TO sources;
+		COMMIT;
+		PRAGMA foreign_keys = ON;`);
+}
+
 /** RRF fusion constant: score = sum of 1 / (RRF_K + rank). 60 is the usual value. */
 const RRF_K = 60;
 
@@ -85,6 +127,7 @@ export class Store {
 		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
 		this.#db = new DatabaseSync(path);
 		try {
+			addOwnerColumn(this.#db);
 			this.#db.exec(SCHEMA);
 		} catch (error) {
 			throw new Error(
@@ -93,23 +136,29 @@ export class Store {
 		}
 	}
 
-	/** Indexes a text under a source name. Re-indexing the same source replaces the old version. */
+	/**
+	 * Indexes a text under a source name. Re-indexing the same source replaces the old version.
+	 * `owner`: on a team server, the member it belongs to; only they find it and can replace it.
+	 */
 	index(
 		source: string,
 		text: string,
-		options: { ttlMs?: number } = {},
+		options: { ttlMs?: number; owner?: string | undefined } = {},
 	): { chunks: number } {
+		const owner = options.owner ?? "";
 		const chunks = chunkText(text);
 		const now = Date.now();
 		const expiresAt = options.ttlMs === undefined ? null : now + options.ttlMs;
 
 		this.#transaction(() => {
-			this.#db.prepare("DELETE FROM sources WHERE label = ?").run(source);
+			this.#db
+				.prepare("DELETE FROM sources WHERE label = ? AND owner = ?")
+				.run(source, owner);
 			const { lastInsertRowid: sourceId } = this.#db
 				.prepare(
-					"INSERT INTO sources (label, indexed_at, expires_at) VALUES (?, ?, ?)",
+					"INSERT INTO sources (owner, label, indexed_at, expires_at) VALUES (?, ?, ?, ?)",
 				)
-				.run(source, now, expiresAt);
+				.run(owner, source, now, expiresAt);
 			const insertChunk = this.#db.prepare(
 				"INSERT INTO chunks (source_id, title, body) VALUES (?, ?, ?)",
 			);
@@ -143,7 +192,10 @@ export class Store {
 		semantic?: { model: string; vector: Float32Array },
 		/** Only sources whose label starts with it (one command's output, one batch). */
 		sourcePrefix = "",
+		/** On a team server, the member searching: everyone's sources and their own. Absent: all. */
+		viewer?: string,
 	): SearchResult[] {
+		const scope = { sourcePrefix, viewer: viewer ?? null };
 		this.purgeExpired();
 		const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
 		if (terms.length === 0 && !semantic) return [];
@@ -157,15 +209,10 @@ export class Store {
 		const rankings: number[][] = [];
 		if (terms.length > 0)
 			rankings.push(
-				this.#rankedIds("chunks_words", wordsQuery, candidates, sourcePrefix),
+				this.#rankedIds("chunks_words", wordsQuery, candidates, scope),
 			);
 		const byMeaning = semantic
-			? this.#semanticIds(
-					semantic.model,
-					semantic.vector,
-					candidates,
-					sourcePrefix,
-				)
+			? this.#semanticIds(semantic.model, semantic.vector, candidates, scope)
 			: [];
 		if (semantic) rankings.push(byMeaning);
 		if (longTerms.length > 0) {
@@ -174,7 +221,7 @@ export class Store {
 					"chunks_trigram",
 					longTerms.map(quote).join(" OR "),
 					candidates,
-					sourcePrefix,
+					scope,
 				),
 			);
 		}
@@ -220,11 +267,12 @@ export class Store {
 	}
 
 	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
-	hasSource(source: string): boolean {
+	hasSource(source: string, owner = ""): boolean {
 		this.purgeExpired();
 		return (
-			this.#db.prepare("SELECT 1 FROM sources WHERE label = ?").get(source) !==
-			undefined
+			this.#db
+				.prepare("SELECT 1 FROM sources WHERE label = ? AND owner = ?")
+				.get(source, owner) !== undefined
 		);
 	}
 
@@ -310,16 +358,18 @@ export class Store {
 		table: "chunks_words" | "chunks_trigram",
 		match: string,
 		limit: number,
-		sourcePrefix: string,
+		{ sourcePrefix, viewer }: Scope,
 	): number[] {
 		const rows = this.#db
 			.prepare(
 				`SELECT ${table}.rowid AS id FROM ${table}
 					JOIN chunks c ON c.id = ${table}.rowid JOIN sources s ON s.id = c.source_id
-					WHERE ${table} MATCH ? AND substr(s.label, 1, ?) = ?
+					WHERE ${table} MATCH ? AND substr(s.label, 1, ?) = ? ${VISIBLE}
 					ORDER BY bm25(${table}) LIMIT ?`,
 			)
-			.all(match, sourcePrefix.length, sourcePrefix, limit) as { id: number }[];
+			.all(match, sourcePrefix.length, sourcePrefix, viewer, viewer, limit) as {
+			id: number;
+		}[];
 		return rows.map((row) => Number(row.id));
 	}
 
@@ -331,16 +381,16 @@ export class Store {
 		model: string,
 		query: Float32Array,
 		limit: number,
-		sourcePrefix: string,
+		{ sourcePrefix, viewer }: Scope,
 	): number[] {
 		const q = normalize(query);
 		const rows = this.#db
 			.prepare(
 				`SELECT v.chunk_id AS id, v.vector FROM chunk_vectors v
 					JOIN chunks c ON c.id = v.chunk_id JOIN sources s ON s.id = c.source_id
-					WHERE v.model = ? AND substr(s.label, 1, ?) = ?`,
+					WHERE v.model = ? AND substr(s.label, 1, ?) = ? ${VISIBLE}`,
 			)
-			.all(model, sourcePrefix.length, sourcePrefix) as {
+			.all(model, sourcePrefix.length, sourcePrefix, viewer, viewer) as {
 			id: number;
 			vector: Uint8Array;
 		}[];

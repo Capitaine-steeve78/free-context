@@ -1,3 +1,7 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { chunkText } from "../src/core/chunking.js";
 import { Store } from "../src/core/store.js";
@@ -90,6 +94,31 @@ describe("background embedding", () => {
 				vector: Float32Array.from([1, 0]),
 			}),
 		).toHaveLength(2);
+		store.close();
+	});
+});
+
+describe("sources and their owner", () => {
+	it("opens an index made before owners, keeping what it holds", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-store-old-"));
+		const file = join(dir, "index.sqlite");
+		const old = new DatabaseSync(file);
+		old.exec(`
+			CREATE TABLE sources (id INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE, indexed_at INTEGER NOT NULL, expires_at INTEGER);
+			CREATE TABLE chunks (id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL);
+			CREATE VIRTUAL TABLE chunks_words USING fts5(title, body, tokenize = 'porter unicode61');
+			CREATE VIRTUAL TABLE chunks_trigram USING fts5(title, body, tokenize = 'trigram');
+			INSERT INTO sources VALUES (1, 'old-doc', 0, NULL);
+			INSERT INTO chunks VALUES (1, 1, 'Old', 'the walrus document');
+			INSERT INTO chunks_words (rowid, title, body) VALUES (1, 'Old', 'the walrus document');
+			INSERT INTO chunks_trigram (rowid, title, body) VALUES (1, 'Old', 'the walrus document');`);
+		old.close();
+		const store = new Store(file);
+		expect(store.search("walrus")[0]?.source).toBe("old-doc");
+		store.index("old-doc", "mine", { owner: "alice" });
+		expect(store.search("walrus", 5, undefined, "", "bob")[0]?.source).toBe(
+			"old-doc",
+		);
 		store.close();
 	});
 });
