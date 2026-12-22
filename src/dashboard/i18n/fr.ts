@@ -142,6 +142,8 @@ export const FR: Record<string, string> = {
 	"Gateway cost per team member":
 		"Coût de la passerelle par membre de l'équipe",
 	"no account": "sans compte",
+	"Installing the update…": "Installation de la mise à jour…",
+	"Version {latest} is available.": "La version {latest} est disponible.",
 	"Highest day: {value}": "Jour le plus haut : {value}",
 	"{n} bytes": "{n} octets",
 	"File {name} saved.": "Fichier {name} enregistré.",
@@ -174,7 +176,6 @@ export const FR: Record<string, string> = {
 	"Check for updates": "Chercher une mise à jour",
 	"Update now": "Mettre à jour maintenant",
 	"Checking…": "Recherche…",
-	"Updating…": "Mise à jour…",
 	"Search by meaning": "Recherche par le sens",
 	"Lets a search find text that says the same thing with other words, or in another language.":
 		"Permet à une recherche de trouver un texte qui dit la même chose avec d'autres mots, ou dans une autre langue.",

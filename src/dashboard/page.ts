@@ -22,7 +22,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	}
 	/* The tabs in a band on the left, the content over the rest of the screen. */
 	body { background: var(--bg); color: var(--text); margin: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 100vh; }
-	aside { border-right: 1px solid var(--line); padding: 2rem 1.4rem; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; }
+	aside { border-right: 1px solid var(--line); padding: 2rem 1.4rem; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; }
+	/* The update, at the bottom of the band on every tab. */
+	#update-box { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
+	#update-box .progress { height: .4rem; background: var(--line); margin: .5rem 0 .2rem; }
+	#update-box .progress div { height: 100%; background: var(--accent); }
+	#update-box button { margin-top: .5rem; }
+	#update-box .error { color: var(--error); }
 	main { padding: 2rem 2.5rem 4rem; min-width: 0; }
 	::selection { background: var(--accent); color: #000; }
 	a, code { color: var(--bright); }
@@ -121,7 +127,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	/* Phone: the band goes on top; the tabs open from a menu button that shows the current one. */
 	@media (max-width: 760px) {
 		body { display: block; }
-		aside { position: relative; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem; }
+		aside { position: relative; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem; display: block; }
+		/* On a phone the update sits at the bottom of the screen. */
+		#update-box { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--bg); padding: .8rem 1rem; }
+		body:has(#update-box:not([hidden])) main { padding-bottom: 8rem; }
 		#menu { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 3rem; margin-top: 1rem; padding: .5rem .8rem; color: var(--bright); border-color: var(--accent); }
 		#menu::before { content: "☰"; color: var(--accent); font-size: 1.2rem; }
 		nav { display: none; position: absolute; left: 1rem; right: 1rem; z-index: 10; margin: .3rem 0 0; background: var(--bg); border: 1px solid var(--line); }
@@ -154,6 +163,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="skills" data-i18n>Skills</button>
 	<button data-tab="settings" data-i18n>Settings</button>
 </nav>
+<div id="update-box" role="status" aria-live="polite" hidden></div>
 </aside>
 <main>
 <div class="status" id="status" role="status"></div>
@@ -815,6 +825,31 @@ async function loadCharts() {
 	rows("chart-members", data.costByMember.map((r) => ({ label: r.user ?? t("no account"), ...cost(r) })), money);
 }
 
+// --- The update, shown at the bottom of every tab ---
+async function showUpdate(job) {
+	const box = document.getElementById("update-box");
+	let html = "";
+	if (job.running)
+		html = escape(t("Installing the update…")) +
+			(job.percent == null ? "" : " " + job.percent + " %") +
+			'<div class="progress"><div style="width:' + (job.percent ?? 0) + '%"></div></div>';
+	else if (job.error) html = '<span class="error">' + escape(job.error) + "</span>";
+	else if (job.result?.updated) html = escape(serverText(job.result.message));
+	else if (job.available)
+		html = escape(t("Version {latest} is available.", { latest: job.result.latest })) +
+			"<br>" + button(t("Update now"), 'data-update="install"');
+	else if (job.shown && job.result) html = escape(serverText(job.result.message));
+	box.innerHTML = html;
+	box.hidden = html === "";
+	// While it downloads, ask how far it is every half second.
+	if (job.running) setTimeout(() => api("api/update").then(showUpdate, () => {}), 500);
+}
+function updateAction(kind) {
+	if (kind === "check") showUpdate({ shown: true, result: { message: t("Checking…") } });
+	api("api/update", "POST", { checkOnly: kind === "check" })
+		.then((job) => showUpdate({ ...job, shown: true }), (error) => showUpdate({ error: error.message }));
+}
+
 const LOADERS = { activity: loadActivity, charts: loadCharts, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
@@ -839,9 +874,7 @@ document.addEventListener("click", (event) => {
 	else if (d.deleteNote && confirm(t("Delete this note?")))
 		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), t("Note deleted."));
 	else if (d.update) {
-		status(d.update === "check" ? t("Checking…") : t("Updating…"), true);
-		api("api/update", "POST", { checkOnly: d.update === "check" })
-			.then((result) => status(serverText(result.message), true), (error) => status(error.message, false));
+		updateAction(d.update);
 	}
 	else if (d.toggleSkill)
 		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
@@ -915,6 +948,7 @@ document.getElementById("skill-file-form").addEventListener("submit", async (eve
 
 translatePage();
 loadTab("activity");
+api("api/update").then(showUpdate, () => {});
 </script>
 </body>
 </html>

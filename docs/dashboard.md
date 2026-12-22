@@ -10,7 +10,9 @@ A local page to see and manage Free-Context. It loads nothing from the internet.
 English or French: the browser's language by default, or the one picked in Settings. The French
 texts are in `src/dashboard/i18n/fr.ts`; a test lists any English text left without one. On a
 computer the tabs are in a band on the left; on a phone, a menu button shows the current tab and
-opens the others.
+opens the others. When a newer version is out, it is shown at the bottom of the band (at the bottom
+of the screen on a phone), on every tab, with a button to install it and the percentage downloaded.
+The dashboard checks at most once an hour.
 
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |

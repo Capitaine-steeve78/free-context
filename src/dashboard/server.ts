@@ -29,8 +29,10 @@ import {
 import { remoteFileSchema } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
+	compareVersions,
 	readUpdateSettings,
 	UPDATE_FILE,
+	type UpdateResult,
 	update,
 	updateFileSchema,
 } from "../update.js";
@@ -165,6 +167,58 @@ function codeGraph(dataDir: string): CodeGraph {
 	return graph;
 }
 
+/**
+ * The update shown at the bottom of every tab: the last check, and the install running in the
+ * background with how much has arrived. One per data folder.
+ */
+interface UpdateJob {
+	version: string;
+	/** A newer version can be installed from here. */
+	available: boolean;
+	running: boolean;
+	/** 0 to 100 while the binary downloads; null when its size is unknown. */
+	percent: number | null;
+	result?: UpdateResult;
+	error?: string | undefined;
+	checkedAt?: number;
+}
+const updates = new Map<string, UpdateJob>();
+const CHECK_EVERY_MS = 60 * 60 * 1000; // GitHub allows 60 unauthenticated calls an hour
+
+async function checkUpdate(dataDir: string, job: UpdateJob): Promise<void> {
+	job.checkedAt = Date.now();
+	try {
+		job.result = await update(dataDir, { checkOnly: true });
+		job.error = undefined;
+		job.available =
+			job.result.latest !== undefined &&
+			compareVersions(job.result.latest, VERSION) > 0 &&
+			job.result.message.includes("is available");
+	} catch (error) {
+		job.error = error instanceof Error ? error.message : String(error);
+	}
+}
+
+function installUpdate(dataDir: string, job: UpdateJob): void {
+	if (job.running) return;
+	Object.assign(job, { running: true, percent: 0, error: undefined });
+	update(dataDir, {
+		onProgress: (received, total) => {
+			job.percent = total ? Math.floor((100 * received) / total) : null;
+		},
+	})
+		.then((result) => {
+			job.result = result;
+			if (result.updated) job.available = false;
+		})
+		.catch((error: unknown) => {
+			job.error = error instanceof Error ? error.message : String(error);
+		})
+		.finally(() => {
+			job.running = false;
+		});
+}
+
 export function isLoopback(host: string): boolean {
 	return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
@@ -240,11 +294,31 @@ async function handle(
 	// --- Updates: the version, a check, and the install of a newer one (Settings tab) ---
 	if (method === "GET" && path === "/api/version")
 		return send(res, 200, { version: VERSION, ...readUpdateSettings(dataDir) });
-	if (method === "POST" && path === "/api/update") {
-		const { checkOnly } = z
-			.object({ checkOnly: z.boolean().default(false) })
-			.parse(await readBody(req));
-		return send(res, 200, await update(dataDir, { checkOnly }));
+	if (path === "/api/update") {
+		let job = updates.get(dataDir);
+		if (!job) {
+			job = {
+				version: VERSION,
+				available: false,
+				running: false,
+				percent: null,
+			};
+			updates.set(dataDir, job);
+		}
+		if (method === "POST") {
+			const { checkOnly } = z
+				.object({ checkOnly: z.boolean().default(false) })
+				.parse(await readBody(req));
+			// The install goes on in the background: the page asks how far it is.
+			if (checkOnly) await checkUpdate(dataDir, job);
+			else installUpdate(dataDir, job);
+		} else if (
+			method === "GET" &&
+			!job.running &&
+			Date.now() - (job.checkedAt ?? 0) > CHECK_EVERY_MS
+		)
+			await checkUpdate(dataDir, job);
+		return send(res, 200, job);
 	}
 
 	// --- Code graph (read only: indexing happens when the agent uses the code_* tools) ---

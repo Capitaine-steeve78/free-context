@@ -10,7 +10,9 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 anglais ou en français : la langue du navigateur par défaut, ou celle choisie dans Réglages. Les
 textes français sont dans `src/dashboard/i18n/fr.ts` ; un test liste tout texte anglais qui n'en
 a pas. Sur ordinateur, les onglets sont dans une bande à gauche ; sur téléphone, un bouton de
-menu affiche l'onglet en cours et ouvre les autres.
+menu affiche l'onglet en cours et ouvre les autres. Quand une nouvelle version est sortie, elle s'affiche en bas
+de la bande (en bas de l'écran sur téléphone), sur tous les onglets, avec un bouton pour l'installer
+et le pourcentage téléchargé. Le dashboard vérifie au plus une fois par heure.
 
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |

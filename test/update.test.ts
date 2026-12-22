@@ -77,11 +77,15 @@ describe.skipIf(assetName() === undefined)("update", () => {
 
 	it("replaces the binary with a newer one whose SHA-256 matches", async () => {
 		const { dir, executable } = setup();
+		const received: number[] = [];
 		const result = await update(dir, {
 			executable,
 			fetchFn: fakeGitHub("v99.0.0", "new binary"),
+			onProgress: (bytes) => received.push(bytes),
 		});
 		expect(result.updated).toBe(true);
+		// The dashboard shows a percentage from this.
+		expect(received.at(-1)).toBe("new binary".length);
 		expect(readFileSync(executable, "utf8")).toBe("new binary");
 		// Windows: the running program was moved aside, not overwritten.
 		if (process.platform === "win32")

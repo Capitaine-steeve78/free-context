@@ -157,7 +157,13 @@ export interface UpdateResult {
  */
 export async function update(
 	dataDir: string,
-	options: { checkOnly?: boolean; fetchFn?: Fetch; executable?: string } = {},
+	options: {
+		checkOnly?: boolean;
+		fetchFn?: Fetch;
+		executable?: string;
+		/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
+		onProgress?: (received: number, total: number) => void;
+	} = {},
 ): Promise<UpdateResult> {
 	const fetchFn = options.fetchFn ?? fetch;
 	const { channel } = readUpdateSettings(dataDir);
@@ -203,21 +209,32 @@ export async function update(
 			latest: release.tag_name,
 			message: `${release.tag_name} has no ${asset ? "checksum" : "binary"} for this system yet: try again later.`,
 		};
-	const download = async (url: string) => {
+	const download = async (
+		url: string,
+		onProgress?: (received: number, total: number) => void,
+	) => {
 		const response = await fetchFn(url, {
 			headers: { "user-agent": "free-context-updater" },
 			signal: AbortSignal.timeout(600_000),
 		});
-		if (!response.ok)
+		if (!response.ok || !response.body)
 			throw new Error(`Download failed (HTTP ${response.status}): ${url}`);
-		return Buffer.from(await response.arrayBuffer());
+		const total = Number(response.headers.get("content-length")) || 0;
+		const parts: Uint8Array[] = [];
+		let received = 0;
+		for await (const part of response.body) {
+			parts.push(part);
+			received += part.length;
+			onProgress?.(received, total);
+		}
+		return Buffer.concat(parts);
 	};
 	const expected = (await download(sum.browser_download_url))
 		.toString("utf8")
 		.trim()
 		.split(/\s+/)[0]
 		?.toLowerCase();
-	const binary = await download(asset.browser_download_url);
+	const binary = await download(asset.browser_download_url, options.onProgress);
 	const actual = createHash("sha256").update(binary).digest("hex");
 	if (actual !== expected)
 		throw new Error(
