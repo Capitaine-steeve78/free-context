@@ -551,15 +551,14 @@ async function api(
 			signedIn: signedIn || place === "server",
 			...(account ? { name: account.name, role: account.role } : {}),
 		});
-	if (method === "GET" && path === "/api/overview")
-		return send(
-			res,
-			200,
-			readOverview(dataDir, {
-				team,
-				user: member ? account?.name : undefined,
-			}),
-		);
+	if (method === "GET" && path === "/api/overview") {
+		const overview = readOverview(dataDir, {
+			team,
+			user: member ? account?.name : undefined,
+		});
+		// The server's folders are not a member's business.
+		return send(res, 200, member ? { ...overview, dataDir: "" } : overview);
+	}
 
 	// --- Updates: the version, a check, and the install of a newer one (Settings tab) ---
 	if (method === "GET" && path === "/api/version")
