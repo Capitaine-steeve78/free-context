@@ -15,5 +15,20 @@ Other hooks record the session (user requests, modified files, commands run). Wh
 compacts its context, a short "Session Guide" is re-injected so it can resume without losing the
 thread. This log stays local and is erased after 7 days.
 
+## As a Claude Code plugin
+
+With the `free-context` binary already on your PATH, you can plug it in as a plugin instead of
+running `free-context install`:
+
+```
+/plugin marketplace add Capitaine-steeve78/free-context
+/plugin install free-context@free-context
+```
+
+Use one of the two, not both, or every hook runs twice. `free-context doctor` only checks what
+`free-context install` writes, not the plugin.
+
+## Build from source
+
 To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
 Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.

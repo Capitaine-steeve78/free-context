@@ -1,0 +1,14 @@
+{
+	"name": "free-context",
+	"description": "Free-Context for Claude Code.",
+	"owner": {
+		"name": "Capitaine-steeve78"
+	},
+	"plugins": [
+		{
+			"name": "free-context",
+			"source": "./integrations/claude-code",
+			"description": "Keeps large tool outputs out of coding agents' context. Free, self-hostable MCP server."
+		}
+	]
+}
