@@ -54,7 +54,9 @@ code: a Python or JavaScript script that starts `git push --force` itself is not
   each redirect, honour `robots.txt`, and limit time (20 s) and size (5 MB). Known gap: a DNS
   answer can change between the check and the connection (DNS rebinding).
 - Browser rendering (team server, off by default) runs the site's scripts in a headless browser:
-  every request they make goes through the same address check; downloads and pop-ups are refused.
+  every connection they make (redirects and WebSockets included) goes through a local proxy that
+  applies the same address check and connects to the address it checked; service workers,
+  downloads and pop-ups are refused.
 - The gateway only listens beyond this machine when accounts are required. Tokens are stored as
   SHA-256 hashes and removed before the request is forwarded. API keys are never stored.
 - The dashboard only listens beyond this machine with a token, compared in constant time, and

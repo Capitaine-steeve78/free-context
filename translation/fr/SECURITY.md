@@ -57,8 +57,9 @@ qui lance lui-même `git push --force` n'est pas vérifié.
   chaque redirection, respectent `robots.txt` et limitent le temps (20 s) et la taille (5 Mo). Faille
   connue : une réponse DNS peut changer entre la vérification et la connexion (DNS rebinding).
 - Le rendu par navigateur (serveur d'équipe, désactivé par défaut) exécute les scripts du site dans
-  un navigateur sans fenêtre : chacune de leurs requêtes passe par la même vérification d'adresse ;
-  téléchargements et pop-ups refusés.
+  un navigateur sans fenêtre : chacune de leurs connexions (redirections et WebSockets compris)
+  passe par un proxy local qui applique la même vérification d'adresse et se connecte à l'adresse
+  vérifiée ; service workers, téléchargements et pop-ups refusés.
 - Le gateway n'écoute au-delà de cette machine que si les comptes sont obligatoires. Les jetons
   sont stockés sous forme d'empreinte SHA-256 et retirés avant la transmission de la requête. Les
   clés d'API ne sont jamais stockées.

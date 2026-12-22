@@ -60,17 +60,24 @@ export async function assertPublicUrl(url: URL): Promise<void> {
 		throw new Error(`Only http and https URLs are allowed (${url.protocol}).`);
 	if (url.username || url.password)
 		throw new Error("URLs with credentials are not allowed.");
-	const host = url.hostname.replace(/^\[|\]$/g, "");
+	// shortcut: the address is checked here and resolved again by fetch (DNS rebinding window).
+	// Pin the checked address with a custom connect lookup if this tool is exposed to untrusted users.
+	await publicAddress(url.hostname);
+}
+
+/** The address to connect to for `hostname`, refused when any of its addresses is blocked. */
+export async function publicAddress(hostname: string): Promise<string> {
+	const host = hostname.replace(/^\[|\]$/g, "");
 	const addresses = isIP(host)
 		? [host]
 		: (await lookup(host, { all: true })).map((a) => a.address);
-	// shortcut: the address is checked here and resolved again by fetch (DNS rebinding window).
-	// Pin the checked address with a custom connect lookup if this tool is exposed to untrusted users.
 	const blocked = addresses.find(isBlockedAddress);
 	if (blocked)
 		throw new Error(
-			`Refused: ${url.hostname} points to a private or local address (${blocked}).`,
+			`Refused: ${hostname} points to a private or local address (${blocked}).`,
 		);
+	if (!addresses[0]) throw new Error(`${hostname} has no address.`);
+	return addresses[0];
 }
 
 /** robots.txt rules for every crawler ("*"): is this path allowed? Missing or unreadable robots.txt: allowed. */

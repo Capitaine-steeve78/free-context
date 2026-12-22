@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { z } from "zod";
-import { assertPublicUrl, type FetchedPage, fetchPage } from "./fetch.js";
+import { type FetchedPage, fetchPage } from "./fetch.js";
+import { startCheckedProxy } from "./proxy.js";
 
 export const WEB_FILE = "web.json";
 export const webFileSchema = z.object({
@@ -74,11 +75,13 @@ async function launch(dataDir?: string): Promise<Browser> {
 		);
 	});
 	const executablePath = process.env.FREE_CONTEXT_BROWSER;
-	if (executablePath) return chromium.launch({ executablePath });
+	// WebRTC would reach addresses without going through the proxy.
+	const args = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
+	if (executablePath) return chromium.launch({ executablePath, args });
 	// The browsers installed on the machine, in this order: nothing is downloaded.
 	for (const channel of ["chrome", "msedge", "chromium"])
 		try {
-			return await chromium.launch({ channel });
+			return await chromium.launch({ channel, args });
 		} catch {}
 	throw new Error(
 		"no Chrome or Edge found: install one, or set FREE_CONTEXT_BROWSER to a Chromium-based browser.",
@@ -86,13 +89,14 @@ async function launch(dataDir?: string): Promise<Browser> {
 }
 
 /**
- * The HTML of `url` after its scripts ran. Every request the page makes goes through the same
- * address check as a plain fetch; downloads and new windows are refused.
- * `allowPrivate` is for tests, which serve their pages on this machine.
+ * The HTML of `url` after its scripts ran. Every connection the page makes, redirects and
+ * WebSockets included, goes through a proxy that applies the address check of a plain fetch
+ * (proxy.ts); service workers, downloads and new windows are refused.
+ * `allow` (`host:port`) is for tests, which serve their pages on this machine.
  */
 export async function renderPage(
 	url: string,
-	options: { allowPrivate?: boolean; dataDir?: string } = {},
+	options: { allow?: string[]; dataDir?: string } = {},
 ): Promise<string> {
 	browser ??= launch(options.dataDir);
 	const instance = await browser.catch((error) => {
@@ -100,23 +104,15 @@ export async function renderPage(
 		throw error;
 	});
 	clearTimeout(idleTimer);
+	const proxy = await startCheckedProxy(options.allow);
+	// Playwright sends this machine's addresses through the proxy too (no loopback bypass).
 	const context = await instance.newContext({
+		proxy: { server: proxy.url },
+		serviceWorkers: "block",
 		acceptDownloads: false,
 		javaScriptEnabled: true,
 	});
 	try {
-		await context.route("**/*", async (route) => {
-			const target = new URL(route.request().url());
-			if (target.protocol === "data:") return route.continue();
-			try {
-				if (!options.allowPrivate) await assertPublicUrl(target);
-				else if (!["http:", "https:"].includes(target.protocol))
-					throw new Error("not http");
-				await route.continue();
-			} catch {
-				await route.abort("blockedbyclient");
-			}
-		});
 		const page = await context.newPage();
 		context.on("page", (popup) => {
 			if (popup !== page) void popup.close();
@@ -133,6 +129,7 @@ export async function renderPage(
 		return html;
 	} finally {
 		await context.close();
+		await proxy.close();
 		idleTimer = setTimeout(() => {
 			const closing = browser;
 			browser = undefined;
