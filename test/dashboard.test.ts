@@ -122,10 +122,10 @@ describe("Insight dashboard", () => {
 		expect((await (await fetch(`${base}${file}`)).json()).content).toBe(
 			"# Style",
 		);
-		const escape = await write("/api/skills/review/files/..%2Fx.md", "PUT", {
+		const outside = await write("/api/skills/review/files/..%2Fx.md", "PUT", {
 			content: "x",
 		});
-		expect(escape.status).toBe(400);
+		expect(outside.status).toBe(400);
 		expect((await write(file, "DELETE")).status).toBe(200);
 		expect((await fetch(`${base}${file}`)).status).toBe(404);
 		expect((await write("/api/skills/review", "DELETE")).status).toBe(200);
