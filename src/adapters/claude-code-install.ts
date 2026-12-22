@@ -100,14 +100,15 @@ export function updateSettingsFile(
 
 const run = promisify(exec);
 
+const removeMcpServer = ({ scope, projectDir }: InstallOptions) =>
+	run(`claude mcp remove ${MCP_NAME} --scope ${scope}`, { cwd: projectDir });
+
 export async function install(options: InstallOptions): Promise<string[]> {
 	const file = settingsPath(options);
 	updateSettingsFile(file, (s) => addHooks(s, hookCommand(options.command)));
 
 	// Remove any previous declaration first, so that the installation can be re-run.
-	await run(`claude mcp remove ${MCP_NAME} --scope ${options.scope}`, {
-		cwd: options.projectDir,
-	}).catch(() => {});
+	await removeMcpServer(options).catch(() => {});
 	await run(
 		`claude mcp add --scope ${options.scope} ${MCP_NAME} -- ${options.command}`,
 		{ cwd: options.projectDir },
@@ -127,9 +128,7 @@ export async function uninstall(options: InstallOptions): Promise<string[]> {
 		done.push(`Hooks removed from ${file}`);
 	}
 	try {
-		await run(`claude mcp remove ${MCP_NAME} --scope ${options.scope}`, {
-			cwd: options.projectDir,
-		});
+		await removeMcpServer(options);
 		done.push(`MCP server '${MCP_NAME}' removed (scope ${options.scope})`);
 	} catch (error) {
 		// Claude Code's own words: not declared in this scope, or claude not found.
