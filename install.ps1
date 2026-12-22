@@ -10,7 +10,8 @@
 #     light client of a team server (-Connect). $env:FREE_CONTEXT_MODE = all|server|client; for a
 #     client, $env:FREE_CONTEXT_SERVER and $env:FREE_CONTEXT_TOKEN give the server and the token.
 #   - what to install: the latest release (default), the latest pre-release, or the main branch.
-#     -Channel stable|prerelease|main, or $env:FREE_CONTEXT_CHANNEL.
+#     -Channel stable|prerelease|main, or a version to build from its source (v0.7.0);
+#     $env:FREE_CONTEXT_CHANNEL does the same.
 # With no console, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # Where Free-Context comes from, first that works:
@@ -67,12 +68,15 @@ try {
 
     if (-not $Channel) { $Channel = $env:FREE_CONTEXT_CHANNEL }
     if (-not $Channel -and $interactive) {
-        Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)"
+        Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)`n  4. a version of your choice (built from source, needs Node.js 24+)"
         $answer = Read-Host 'Your choice [1]'
-        $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } default { 'stable' } }
+        $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } '4' { Read-Host 'Which version (for example v0.7.0)' } default { 'stable' } }
     }
     if (-not $Channel) { $Channel = 'stable' }
-    if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease or main.' }
+    # A version to build from source. For the updates it is as main: never installed by itself.
+    $wanted = $null
+    if ($Channel -match '^v\d+\.\d+\.\d+') { $wanted = $Channel; $Channel = 'main' }
+    if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease, main or a version such as v0.7.0.' }
 
     # A key that sorts versions: v0.5.2-dev001 < v0.5.2-dev002 < v0.5.2 < v0.5.3.
     function Get-VersionKey($tag) {
@@ -86,7 +90,7 @@ try {
         try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { -not $_.draft -and $_.tag_name -match '^v\d' } | Sort-Object { Get-VersionKey $_.tag_name } -Descending)[0].tag_name } catch { return $null }
     }
     $api = "https://api.github.com/repos/$Repo/releases"
-    $tag = $null
+    $tag = $wanted
     # releases/latest skips pre-releases; with none, the newest pre-release.
     if ($Channel -eq 'stable') { $tag = Get-ReleaseTag "$api/latest" }
     if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=30" }
@@ -145,7 +149,7 @@ try {
         }
         $env:Path = "$binDir;$env:Path"
     } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Fail 'no binary to download: Node.js 24 or newer is required to build Free-Context: https://nodejs.org'
+        Fail 'building Free-Context from source needs Node.js 24 or newer: https://nodejs.org'
     } elseif ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 24) {
         Fail "Node.js 24 or newer is required (found $(node -v))."
     } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
@@ -160,19 +164,28 @@ try {
         if (Fetch "https://api.github.com/repos/$Repo/tarball/$ref" $archive) {
             tar -xzf $archive -C $src --strip-components=1
             if ($LASTEXITCODE -ne 0) { Fail 'could not extract the source archive.' }
+            # GitHub names the folder of the archive after the commit.
+            $commit = (@(tar -tzf $archive)[0] -replace '^.*-([0-9a-f]{7})[0-9a-f]*/$', '$1')
         } else {
             $cloned = $false
             if (Get-Command git -ErrorAction SilentlyContinue) {
                 git clone --quiet --depth 1 --branch $ref "https://github.com/$Repo.git" $src 2>$null
                 $cloned = $LASTEXITCODE -eq 0
+                if ($cloned) { $commit = git -C $src rev-parse --short=7 HEAD }
             }
             if (-not $cloned) {
-                Fail ("cannot download $Repo. If the repository is private, either set `$env:GITHUB_TOKEN " +
-                    "(a token that can read it) or make sure 'git clone https://github.com/$Repo.git' works.")
+                Fail ("cannot download the source of $ref. Check that this version exists: https://github.com/$Repo/tags. " +
+                    "If the repository is private, set `$env:GITHUB_TOKEN (a token that can read it).")
             }
         }
         Push-Location $src
         try {
+            # Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
+            $builtFrom = if ($ref -eq 'main') { "main, $commit" } else { $ref }
+            npm pkg set "builtFrom=$builtFrom"
+            # Tags before v0.7.0 carry the previous number.
+            if ($ref -ne 'main' -and (Test-Path scripts/set-version.mjs)) { node scripts/set-version.mjs $ref | Out-Null }
+            if ($LASTEXITCODE -ne 0) { Fail 'the version could not be written.' }
             npm ci --silent --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { Fail 'the build failed (see the messages above).' }
             # In the package, so that the global install takes the locked versions.
@@ -185,8 +198,16 @@ try {
 
     if ($package) {
         Step 'Installing the free-context command'
+        # The binary of an earlier install would be found first. Renamed, as it may be running: a later
+        # install of the binary removes it.
+        $exe = Join-Path $binDir 'free-context.exe'
+        $old = "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)"
+        if (Test-Path $exe) { Move-Item $exe $old }
         npm install -g --silent --no-audit --no-fund $package
-        if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $old) { Move-Item $old $exe }
+            Fail 'npm could not install globally.'
+        }
     }
 
     # The daily update follows the same channel.

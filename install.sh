@@ -11,7 +11,7 @@
 #     light client of a team server (--connect). FREE_CONTEXT_MODE=all|server|client; for a
 #     client, FREE_CONTEXT_SERVER and FREE_CONTEXT_TOKEN give the server and the token.
 #   - what to install: the latest release (default), the latest pre-release, or the main branch.
-#     FREE_CONTEXT_CHANNEL=stable|prerelease|main.
+#     FREE_CONTEXT_CHANNEL=stable|prerelease|main, or a version to build from its source (v0.7.0).
 # With no terminal, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # On Linux with systemd, a team server install also asks whether to run it as a service
@@ -262,7 +262,7 @@ file_sha256() {
 
 # Without a binary: npm installs the release archive, or the source it builds.
 install_with_npm() {
-	command -v node >/dev/null 2>&1 || fail "no binary to download: Node.js 24 or newer is required to build Free-Context: https://nodejs.org"
+	command -v node >/dev/null 2>&1 || fail "building Free-Context from source needs Node.js 24 or newer: https://nodejs.org"
 	command -v npm >/dev/null 2>&1 || fail "npm is required (it comes with Node.js)."
 	NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 	[ "$NODE_MAJOR" -ge 24 ] || fail "Node.js 24 or newer is required (found $(node -v))."
@@ -272,20 +272,36 @@ install_with_npm() {
 	mkdir "$WORK/src"
 	if fetch -o "$WORK/source.tgz" "https://api.github.com/repos/$REPO/tarball/$REF" 2>/dev/null; then
 		tar -xzf "$WORK/source.tgz" -C "$WORK/src" --strip-components=1
+		# GitHub names the folder of the archive after the commit.
+		COMMIT=$(tar -tzf "$WORK/source.tgz" | sed -n '1s/.*-\([0-9a-f]\{7\}\)[0-9a-f]*\/$/\1/p')
 	elif command -v git >/dev/null 2>&1 &&
 		git clone --quiet --depth 1 --branch "$REF" "https://github.com/$REPO.git" "$WORK/src" 2>/dev/null; then
-		:
+		COMMIT=$(git -C "$WORK/src" rev-parse --short=7 HEAD)
 	else
-		fail "cannot download $REPO. If the repository is private, either set GITHUB_TOKEN
-(a token that can read it) or make sure 'git clone https://github.com/$REPO.git' works."
+		fail "cannot download the source of $REF. Check that this version exists:
+https://github.com/$REPO/tags. If the repository is private, set GITHUB_TOKEN (a token that can read it)."
 	fi
+	# Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
+	BUILT_FROM=$REF
+	[ "$REF" != main ] || BUILT_FROM="main, $COMMIT"
 	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
-	(cd "$WORK/src" && npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
+	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
+		# Tags before v0.7.0 carry the previous number.
+		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
+		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
 		fail "the build failed (see the messages above)."
 	PACKAGE=$(ls "$WORK"/free-context-*.tgz)
 	step "Installing the free-context command"
-	npm install -g --silent --no-audit --no-fund "$PACKAGE" ||
+	# The binary of an earlier install (npm's own command is a link) would be found first.
+	old="$BIN_DIR/free-context"
+	if [ -f "$old" ] && [ ! -L "$old" ]; then mv -f "$old" "$old.old"; else old=; fi
+	if ! npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
+		[ -z "$old" ] || mv -f "$old.old" "$old"
 		fail "npm could not install globally. On Linux, try with sudo or set an npm prefix you own."
+	fi
+	[ -z "$old" ] || rm -f "$old.old"
+	FC="$(npm prefix -g)/bin/free-context"
+	[ -x "$FC" ] || FC=free-context # found through PATH
 }
 
 BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
@@ -329,9 +345,17 @@ fi
 
 CHANNEL=${FREE_CONTEXT_CHANNEL:-}
 if [ -z "$CHANNEL" ] && has_tty; then
-	printf 'What to install?\n  1. the latest release (default)\n  2. the latest pre-release\n  3. the main branch (built from source, needs Node.js 24+)\nYour choice [1]: '
+	printf 'What to install?\n  1. the latest release (default)\n  2. the latest pre-release\n  3. the main branch (built from source, needs Node.js 24+)\n  4. a version of your choice (built from source, needs Node.js 24+)\nYour choice [1]: '
 	read -r answer </dev/tty || answer=
-	case "$answer" in 2) CHANNEL=prerelease ;; 3) CHANNEL=main ;; *) CHANNEL=stable ;; esac
+	case "$answer" in
+		2) CHANNEL=prerelease ;;
+		3) CHANNEL=main ;;
+		4)
+			printf 'Which version (for example v0.7.0)? '
+			read -r CHANNEL </dev/tty || CHANNEL=
+			;;
+		*) CHANNEL=stable ;;
+	esac
 fi
 CHANNEL=${CHANNEL:-stable}
 
@@ -348,35 +372,38 @@ release_tag() {
 		sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6
 }
 API="https://api.github.com/repos/$REPO/releases"
+SOURCE=0
 case "$CHANNEL" in
 	# releases/latest skips pre-releases; with none, the newest pre-release.
 	stable) TAG=$(release_tag "$API/latest"); [ -n "$TAG" ] || TAG=$(release_tag "$API?per_page=30") ;;
 	prerelease) TAG=$(release_tag "$API?per_page=30") ;; # the newest, pre-releases included
-	main) TAG= ;;
-	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease or main." ;;
+	main) TAG='' SOURCE=1 ;;
+	# A version to build from source. For the updates it is as main: never installed by itself.
+	v[0-9]*.[0-9]*.[0-9]*) TAG=$CHANNEL SOURCE=1 CHANNEL=main ;;
+	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease, main or a version such as v0.7.0." ;;
 esac
 if [ -n "$TAG" ]; then
 	step "Installing $TAG"
 	DOWNLOAD="https://github.com/$REPO/releases/download/$TAG"
 else
 	# API out of reach (rate limit): GitHub's own link to the latest full release.
-	[ "$CHANNEL" = main ] && step "Installing the main branch"
+	[ "$SOURCE" -eq 1 ] && step "Installing the main branch"
 	DOWNLOAD="https://github.com/$REPO/releases/latest/download"
 fi
-if [ "$CHANNEL" != main ] && install_binary; then
+if [ "$SOURCE" -eq 0 ] && install_binary; then
 	FC="$BIN_DIR/free-context"
+	SERVICE=${FREE_CONTEXT_SERVICE:-}
 else
-	install_with_npm
-	FC=free-context
+	install_with_npm # sets FC
+	SERVICE=no       # the service needs the standalone binary, which updates itself
 fi
 
 # The daily update follows the same channel.
 "$FC" update channel "$CHANNEL" >/dev/null 2>&1 || true
 
 if [ "$MODE" = server ]; then
-	SERVICE=${FREE_CONTEXT_SERVICE:-}
-	# Linux with systemd running, and the standalone binary (it updates itself).
-	if [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && [ "$FC" != free-context ]; then
+	# Linux with systemd running.
+	if [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && [ "$SERVICE" != no ]; then
 		if [ -z "$SERVICE" ] && has_tty; then
 			printf 'Run the team server as a systemd service (its own user, started at boot)? [Y/n]: '
 			read -r answer </dev/tty || answer=

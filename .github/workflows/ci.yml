@@ -78,6 +78,12 @@ jobs:
           pwsh -NoProfile -Command "[scriptblock]::Create((Get-Content -Raw install.ps1)) | Out-Null"
         shell: bash
       - run: npm test
+      # The whole script, for real: a version built from its source.
+      - run: |
+          ./install.ps1 -Server -Channel v0.6.1
+          free-context --version | Tee-Object version.txt
+          if (-not (Select-String -Quiet 'Free-Context 0.6.1' version.txt)) { throw 'wrong version' }
+        shell: pwsh
 
   # The sandbox-exec isolation only: the rest is covered on Linux.
   macos:
@@ -133,7 +139,8 @@ jobs:
             build/${{ matrix.name }}
             build/${{ matrix.name }}.sha256
 
-  # install.sh --server with the systemd service, on a real Linux machine.
+  # On a real Linux machine: install.sh --server with the systemd service, an update that skips many
+  # versions, and a build from source.
   service:
     needs: binary
     runs-on: ubuntu-latest
@@ -150,3 +157,15 @@ jobs:
           name: free-context-linux-x64
           path: build
       - run: sh scripts/test-service.sh build/free-context-linux-x64
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node scripts/test-upgrade.mjs build/free-context-linux-x64
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # the API's limit for a shared address is low
+      # A version built from its source.
+      - run: |
+          sh install.sh </dev/null
+          free-context --version | grep -Fx "Free-Context 0.6.1"
+        env:
+          FREE_CONTEXT_CHANNEL: v0.6.1
