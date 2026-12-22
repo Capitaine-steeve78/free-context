@@ -170,9 +170,13 @@ export function createSharedServer(
 
 /** The project's team rules sent by a thin client, checked like a local file would be. */
 function parseTeamProtect(text: string | undefined): ProtectFile | undefined {
-	return text === undefined
-		? undefined
-		: protectFileSchema.parse(JSON.parse(text));
+	if (text === undefined) return undefined;
+	try {
+		return protectFileSchema.parse(JSON.parse(text));
+	} catch {
+		// As on the developer's machine: invalid team rules are ignored, the others still apply.
+		return undefined;
+	}
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {

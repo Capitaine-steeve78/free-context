@@ -1,11 +1,15 @@
 // Command bank: what must pass, be blocked, or ask for confirmation with the default rules.
 // Replay (npm test) on every change to the rules.
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import type { Event, ToolAction } from "../src/core/events.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "../src/core/hooks.js";
 import {
 	buildProtectConfig,
 	findRule,
+	loadTeamProtectFile,
 	protectFileSchema,
 } from "../src/core/protect.js";
 
@@ -109,13 +113,48 @@ describe("priorities and modes", () => {
 		});
 	});
 
-	it("in audit mode, nothing is blocked but everything is recorded", () => {
+	it("a repository's file cannot turn off the other rules", () => {
+		const repo = protectFileSchema.parse({
+			mode: "audit",
+			rules: [
+				{
+					id: "repo-allows",
+					kind: "shell",
+					command: "danger",
+					action: "allow",
+				},
+			],
+		});
+		const personal = protectFileSchema.parse({
+			rules: [{ id: "mine", kind: "shell", command: "danger", action: "deny" }],
+		});
+		const config = buildProtectConfig(repo, personal);
+		// Its audit mode does not cover the default rules…
+		expect(findRule(shell("rm -rf /"), cwd, config)).toMatchObject({
+			rule: { id: "rm-rf-large" },
+			audit: false,
+		});
+		// …and its "allow" does not lift a personal "deny".
+		expect(findRule(shell("danger"), cwd, config)?.rule.id).toBe("mine");
+	});
+
+	it("ignores an invalid team file, with a warning", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-protect-"));
+		const file = join(dir, "protect.json");
+		writeFileSync(file, "{ not json");
+		const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+		expect(loadTeamProtectFile(file)).toBeUndefined();
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it("in personal audit mode, nothing is blocked but everything is recorded", () => {
 		const audited: string[] = [];
 		const options = {
 			...DEFAULT_HOOK_OPTIONS,
 			protect: buildProtectConfig(
-				protectFileSchema.parse({ mode: "audit" }),
 				undefined,
+				protectFileSchema.parse({ mode: "audit" }),
 			),
 			onAudit: (entry: { rule: string }) => audited.push(entry.rule),
 		};

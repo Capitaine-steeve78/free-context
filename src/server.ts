@@ -857,8 +857,7 @@ export function protectRefusal(
 	config: ProtectConfig,
 ): string | undefined {
 	const match = findRule({ kind: "shell", command: code }, cwd, config);
-	if (!match || match.rule.action === "allow" || config.mode === "audit")
-		return undefined;
+	if (!match || match.rule.action === "allow" || match.audit) return undefined;
 	const reason = `[Free-Context Protect · ${match.rule.id} (${match.level})] ${match.rule.message}`;
 	// ctx_execute cannot ask the user a question: an "ask" rule becomes a refusal
 	// with instructions, so that the confirmation goes through the agent's shell tool.

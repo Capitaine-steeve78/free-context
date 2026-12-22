@@ -10,6 +10,7 @@ import { Memory } from "./core/memory.js";
 import {
 	buildProtectConfig,
 	loadProtectFile,
+	loadTeamProtectFile,
 	type ProtectFile,
 } from "./core/protect.js";
 import { SessionLog } from "./core/session.js";
@@ -41,7 +42,7 @@ export function processHook(
 	const teamProtect =
 		"teamProtect" in sources
 			? sources.teamProtect
-			: loadProtectFile(join(event.cwd, ".free-context", "protect.json"));
+			: loadTeamProtectFile(join(event.cwd, ".free-context", "protect.json"));
 	const log = new SessionLog(join(dataDir, "sessions.sqlite"));
 	// Opened only when a shell output may have to be indexed, to keep the other hooks quick.
 	const files = sources.outputFiles ?? {

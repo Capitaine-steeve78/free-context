@@ -27,8 +27,12 @@ sees only its temporary folder and the project folder, and has no network, unles
 The project is fixed by Free-Context (`CLAUDE_PROJECT_DIR`, or the folder the agent started it
 in), never by the agent: a `cwd` outside it is refused, even through a symbolic link, and a
 project that is a disk root or the home folder is not opened. `ctx_index` and the code tools only
-read inside the project. Inside the sandbox, `.git`, `.claude` and `.free-context` stay read-only,
-because what they hold (git hooks, agent settings, team rules) later runs outside it. With
+read inside the project. With bubblewrap, on macOS and with Docker, `.git`, `.claude` and
+`.free-context` stay read-only inside the sandbox, because what they hold (git hooks, agent
+settings, team rules) later runs outside it. Node's permission model cannot leave out a subfolder:
+there, a script can change them. In every mode, one of these folders that a script creates is
+removed after it ran, and the code tools do not run git on a repository whose own configuration
+starts programs. With
 bubblewrap and on macOS, a script runs with lower limits (processes, file size, and memory
 except for Node), and every process it started is stopped at the end, even one that left its
 process group. On macOS, it cannot open apps (`open`), send Apple Events or read the clipboard.

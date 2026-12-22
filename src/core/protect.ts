@@ -3,7 +3,9 @@
 //
 // Three levels, from strongest to weakest: team > personal > default. The first level
 // containing a matching rule decides; within a level, the first matching rule wins.
-// A team can therefore explicitly allow what a default rule would ask for.
+// A team can therefore explicitly allow what a default rule would ask for. The team file comes
+// with the repository, so whoever wrote it is not trusted further: it never lifts a personal
+// "deny", and its audit mode only covers its own rules.
 import { readFileSync } from "node:fs";
 import { isAbsolute, posix, relative, resolve } from "node:path";
 import { z } from "zod";
@@ -36,9 +38,8 @@ export type ProtectFile = z.infer<typeof protectFileSchema>;
 export type ProtectLevel = "team" | "personal" | "default";
 
 export interface ProtectConfig {
-	mode: "enforce" | "audit";
-	/** Rules ordered from the strongest level to the weakest. */
-	levels: { level: ProtectLevel; rules: ProtectRule[] }[];
+	/** Rules ordered from the strongest level to the weakest; audit: they only record. */
+	levels: { level: ProtectLevel; rules: ProtectRule[]; audit: boolean }[];
 }
 
 export const DEFAULT_RULES: ProtectRule[] = [
@@ -99,19 +100,34 @@ export function loadProtectFile(file: string): ProtectFile | undefined {
 	return parsed.data;
 }
 
+/** The team file of a project: an invalid one is ignored with a warning, the other levels still apply. */
+export function loadTeamProtectFile(file: string): ProtectFile | undefined {
+	try {
+		return loadProtectFile(file);
+	} catch (error) {
+		console.error(
+			`free-context: team Protect rules ignored: ${error instanceof Error ? error.message : error}`,
+		);
+		return undefined;
+	}
+}
+
 /** Builds the configuration: team file, personal file, then default rules. */
 export function buildProtectConfig(
 	team: ProtectFile | undefined,
 	personal: ProtectFile | undefined,
 ): ProtectConfig {
-	// Audit mode in a single file is enough: we are testing rules, we do not want to block anything.
-	const audit = team?.mode === "audit" || personal?.mode === "audit";
+	// The personal audit mode is the user's own choice: it also covers the default rules.
+	const personalAudit = personal?.mode === "audit";
 	return {
-		mode: audit ? "audit" : "enforce",
 		levels: [
-			{ level: "team", rules: team?.rules ?? [] },
-			{ level: "personal", rules: personal?.rules ?? [] },
-			{ level: "default", rules: DEFAULT_RULES },
+			{
+				level: "team",
+				rules: team?.rules ?? [],
+				audit: team?.mode === "audit",
+			},
+			{ level: "personal", rules: personal?.rules ?? [], audit: personalAudit },
+			{ level: "default", rules: DEFAULT_RULES, audit: personalAudit },
 		],
 	};
 }
@@ -119,6 +135,8 @@ export function buildProtectConfig(
 export interface ProtectMatch {
 	rule: ProtectRule;
 	level: ProtectLevel;
+	/** The rule's level is in audit mode: record, do not block. */
+	audit: boolean;
 }
 
 /** The rule that applies to this action, or undefined if none. */
@@ -127,11 +145,18 @@ export function findRule(
 	cwd: string,
 	config: ProtectConfig,
 ): ProtectMatch | undefined {
-	for (const { level, rules } of config.levels) {
+	const found = config.levels.flatMap(({ level, rules, audit }) => {
 		const rule = rules.find((r) => matches(r, action, cwd));
-		if (rule) return { rule, level };
-	}
-	return undefined;
+		return rule ? [{ rule, level, audit }] : [];
+	});
+	const first = found[0];
+	// The repository's rules never lift a personal refusal.
+	const personalDeny = found.find(
+		(m) => m.level === "personal" && m.rule.action === "deny" && !m.audit,
+	);
+	return first?.level === "team" && first.rule.action !== "deny" && personalDeny
+		? personalDeny
+		: first;
 }
 
 function matches(rule: ProtectRule, action: ToolAction, cwd: string): boolean {

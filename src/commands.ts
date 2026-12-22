@@ -14,7 +14,11 @@ import { connectToServer } from "./client/connect.js";
 import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
 import { Memory } from "./core/memory.js";
-import { buildProtectConfig, loadProtectFile } from "./core/protect.js";
+import {
+	buildProtectConfig,
+	loadProtectFile,
+	loadTeamProtectFile,
+} from "./core/protect.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
 import { createDashboard, isLoopback } from "./dashboard/server.js";
@@ -511,7 +515,7 @@ export function localDeps(): Deps {
 		// Claude Code starts MCP servers in the project folder.
 		memory: new Memory(dataDir, process.cwd()),
 		protect: buildProtectConfig(
-			loadProtectFile(join(process.cwd(), ".free-context", "protect.json")),
+			loadTeamProtectFile(join(process.cwd(), ".free-context", "protect.json")),
 			loadProtectFile(join(dataDir, "protect.json")),
 		),
 		embedder: embedderFromEnv(process.env, dataDir),

@@ -39,6 +39,10 @@ Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 
 `kind` vaut `shell`, `read_file` ou `write_file` ; `command` est une expression régulière, `path` un
 motif glob, `outsideProject: true` vise les fichiers hors du projet. Le premier niveau qui contient
-une règle correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut.
-Avec `"mode": "audit"`, rien n'est bloqué mais chaque action visée est notée dans
-`protect-audit.jsonl`, pour tester des règles avant de les activer.
+une règle correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut, mais
+jamais une de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt cloné).
+Avec `"mode": "audit"`, les règles du fichier ne bloquent rien mais chaque action visée est notée
+dans `protect-audit.jsonl`, pour tester des règles avant de les activer. Dans le fichier d'équipe,
+il ne couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par
+défaut. Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles
+s'appliquent toujours.

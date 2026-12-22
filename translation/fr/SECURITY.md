@@ -27,9 +27,12 @@ sauf si `sandbox.json` l'autorise :
 Le projet est fixé par Free-Context (`CLAUDE_PROJECT_DIR`, ou le dossier où l'agent l'a lancé),
 jamais par l'agent : un `cwd` hors du projet est refusé, même par un lien symbolique, et un projet
 qui serait la racine d'un disque ou le dossier personnel n'est pas ouvert. `ctx_index` et les
-outils de code ne lisent que dans le projet. Dans le sandbox, `.git`, `.claude` et `.free-context`
-restent en lecture seule, car ce qu'ils contiennent (hooks git, réglages de l'agent, règles
-d'équipe) s'exécute plus tard en dehors. Avec bubblewrap et sous macOS, un script tourne avec des
+outils de code ne lisent que dans le projet. Avec bubblewrap, sous macOS et avec Docker, `.git`,
+`.claude` et `.free-context` restent en lecture seule dans le sandbox, car ce qu'ils contiennent
+(hooks git, réglages de l'agent, règles d'équipe) s'exécute plus tard en dehors. Le modèle de
+permissions de Node ne sait pas exclure un sous-dossier : là, un script peut les modifier. Dans
+tous les modes, un de ces dossiers créé par un script est supprimé après son exécution, et les
+outils de code ne lancent pas git sur un dépôt dont la configuration lance des programmes. Avec bubblewrap et sous macOS, un script tourne avec des
 limites plus basses (processus, taille de fichier, et mémoire sauf pour Node), et chaque processus
 qu'il a lancé est arrêté à la fin, même s'il a quitté son groupe de processus. Sous macOS, il ne
 peut pas ouvrir d'application (`open`), envoyer d'Apple Events ni lire le presse-papiers.

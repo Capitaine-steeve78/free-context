@@ -144,7 +144,7 @@ function checkProtect(
 	if (!match || match.rule.action === "allow") return { type: "allow" };
 
 	const decision = match.rule.action;
-	if (options.protect.mode === "audit") {
+	if (match.audit) {
 		options.onAudit?.({
 			rule: match.rule.id,
 			level: match.level,

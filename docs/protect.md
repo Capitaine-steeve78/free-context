@@ -39,6 +39,9 @@ You can add more in two JSON files, from strongest to weakest:
 
 `kind` is `shell`, `read_file` or `write_file`; `command` is a regular expression, `path` a glob
 pattern, `outsideProject: true` targets files outside the project. The first level that contains
-a matching rule decides: a team `allow` rule can override a default rule.
-With `"mode": "audit"`, nothing is blocked, but each targeted action is logged in
-`protect-audit.jsonl`, so you can test rules before enabling them.
+a matching rule decides: a team `allow` rule can override a default rule, but never one of your
+personal `deny` rules (the team file comes with the repository you cloned).
+With `"mode": "audit"`, the file's rules block nothing, but each targeted action is logged in
+`protect-audit.jsonl`, so you can test rules before enabling them. In the team file it only
+covers the team rules; in your personal file it also covers the default rules. An invalid team
+file is ignored with a warning, and the other rules still apply.
