@@ -309,6 +309,19 @@ describe.skipIf(!osIsolated)(
 	},
 );
 
+// A process started in the background, detached from the run and its pipes, on every system.
+describe("nothing started by a run outlives it", () => {
+	it("stops a detached background process once the run ends", async () => {
+		const marker = join(project, "detached.txt").replaceAll("\\", "/");
+		// Five seconds: on Windows the clean-up runs in the background and takes about a second.
+		const later = `setTimeout(() => require("fs").writeFileSync("${marker}", "alive"), 5000)`;
+		const code = `import { spawn } from "node:child_process"; spawn(process.execPath, ["-e", ${JSON.stringify(later)}], { detached: true, stdio: "ignore" }).unref(); console.log("started");`;
+		expect((await run("javascript", code, "off")).stdout).toContain("started");
+		await new Promise((done) => setTimeout(done, 3500));
+		expect(existsSync(marker)).toBe(false);
+	}, 30_000);
+});
+
 // Pentest finding 6: a process that leaves the group (setsid) must not outlive the run.
 describe.skipIf(process.platform === "win32")("nothing outlives a run", () => {
 	it("stops a process that left the group, even without isolation", async () => {
