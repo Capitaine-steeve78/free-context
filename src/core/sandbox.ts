@@ -449,7 +449,8 @@ function killDescendants(rootPid: number | undefined, startedMs: number): void {
 	const script = [
 		`$since = [DateTimeOffset]::FromUnixTimeMilliseconds(${startedMs - 1000}).LocalDateTime`,
 		"$all = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $since }",
-		`$run = @{ ${rootPid} = $true }`,
+		// [uint32], the type of ProcessId: PowerShell finds a key only by its exact type.
+		`$run = @{ [uint32]${rootPid} = $true }`,
 		"do { $added = $false; foreach ($p in $all) { if (-not $run[$p.ProcessId] -and $run[$p.ParentProcessId]) { $run[$p.ProcessId] = $true; $added = $true } } } while ($added)",
 		`$run.Keys | Where-Object { $_ -ne ${rootPid} } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }`,
 	].join("; ");
