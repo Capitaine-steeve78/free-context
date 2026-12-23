@@ -375,3 +375,22 @@ describe.skipIf(process.platform === "win32")("nothing outlives a run", () => {
 		}
 	}, 30_000);
 });
+
+describe.runIf(process.platform === "win32")(
+	"nothing outlives a run (Windows)",
+	() => {
+		it("stops a process whose parent has already exited", async () => {
+			const marker = join(project, "survivor.txt");
+			// 15 s, because PowerShell can take several seconds to start on a busy CI machine.
+			const late = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"), 15000)`;
+			await run(
+				"javascript",
+				`const { spawn } = await import("node:child_process");
+				spawn(process.execPath, ["-e", ${JSON.stringify(late)}], { detached: true, stdio: "ignore" }).unref();`,
+				"off",
+			);
+			await new Promise((done) => setTimeout(done, 18_000));
+			expect(existsSync(marker)).toBe(false);
+		}, 40_000);
+	},
+);

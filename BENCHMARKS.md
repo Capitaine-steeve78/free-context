@@ -29,9 +29,24 @@ The scenarios:
 
 Search quality: each of the 20 doc topics is searched by name and must come first.
 
+## Which version each measure is about
+
+| Measure | Free-Context | Date | Tested on |
+| ------- | ------------ | ---- | --------- |
+| [Results](#results) | v0.4.0 in development (commit `c293258`) | 2026-12-21 | generated data |
+| [Fidelity: hard cases](#fidelity-hard-cases) | v0.4.0 in development (commit `c293258`) | 2026-12-21 | generated data |
+| [Code graph on a large repository](#code-graph-on-a-large-repository) | v0.4.0 in development (commit `c293258`) | 2026-12-21 | Django, `main` of that day (commit not recorded) |
+| [Speed and memory](#speed-and-memory-v040-against-v050-2026-12-21) | v0.4.0 against v0.5.0 (commit `64a05f3`) | 2026-12-21 | generated data |
+| [Speed and memory](#speed-and-memory-v052-2026-12-22) | v0.5.2, starting from v0.5.1 | 2026-12-22 | generated data |
+| [A whole task](#a-whole-task-do-agents-use-these-tools-and-what-does-it-save-v070-2026-12-22) | v0.7.0, without and with one change | 2026-12-22 | this repository |
+| [The same](#the-same-v080-against-v070-2026-12-23) | v0.7.0 against v0.8.0 | 2026-12-23 | this repository, Hono 5.0.5, Django 5.2, TypeORM 0.3.20 |
+
+"In development" means the code of that commit, released in the version named. Nothing was measured
+again on a later version unless it has its own line.
+
 ## Results
 
-Node v26.13.0, Windows 10, 2026-12-21:
+v0.4.0 in development (commit `c293258`), Node v26.13.0, Windows 10, 2026-12-21:
 
 | Scenario                            | Without (raw)              | With Free-Context    | Saved (tokens) | 4-char estimate   | Answer kept |
 | ----------------------------------- | -------------------------- | -------------------- | -------------- | ----------------- | ----------- |
@@ -49,7 +64,7 @@ the share saved stays the same to within 0.1 point.
 The intent an agent writes does not always share words with the line it needs. Each case hides
 one line in 1,500 lines of log. "First answer" is what `ctx_execute` returns; "after one search"
 adds one `ctx_search` with the same words, as an agent would do next. A case where both miss
-the line is a lost answer.
+the line is a lost answer. Same version and date as the results above.
 
 | Hard case                    | Intent                    | First answer | After one search |
 | ---------------------------- | ------------------------- | ------------ | ---------------- |
@@ -68,7 +83,7 @@ the line is a lost answer.
 | HTTP status*                 | "server down"             | missed       | lost             |
 | npm*                         | "install problem"         | missed       | lost             |
 
-4 of 14 lost (29%). Before the two fixes below, 7 of the first 10 were lost (70%):
+4 of 14 lost (29%). Before the two fixes below, made the same day for v0.4.0, 7 of the first 10 were lost (70%):
 - `ctx_execute` searched the intent in the whole index, then kept the passages of its own
   output: older outputs matching the same words took all the places. It now searches its own
   output only (same fix for `ctx_batch_execute`).
@@ -84,7 +99,8 @@ end-of-log case and lost 5 of 10.
 ## Code graph on a large repository
 
 `node bench/code-graph.mjs <repository>` (after `npm run build`). Django (shallow clone of
-`main`, 2026-12-21), Node v26.13.0, Windows 10:
+`main`, 2026-12-21, commit not recorded), Free-Context v0.4.0 in development (commit `c293258`),
+Node v26.13.0, Windows 10:
 
 | Measure                                   | Result                    |
 | ----------------------------------------- | ------------------------- |
@@ -95,13 +111,14 @@ end-of-log case and lost 5 of 10.
 | Peak memory of the process                | 338 MB                    |
 | Database                                  | 25 MB                     |
 
-These Django figures were taken before the changes below.
+These Django figures were taken before the v0.5.0 changes below.
 
-## Speed and memory, before and after (2026-12-21)
+## Speed and memory, v0.4.0 against v0.5.0 (2026-12-21)
 
-Laptop with an Intel i5-4210U (2 cores, 2014), Windows 10, Node v26.13.0. "Before" is v0.4.0.
+Laptop with an Intel i5-4210U (2 cores, 2014), Windows 10, Node v26.13.0. v0.5.0 was
+measured just before its release (commit `64a05f3`).
 
-| What                                             | Before          | After          | Why it changed |
+| What                                             | v0.4.0          | v0.5.0         | Why it changed |
 | ------------------------------------------------ | --------------- | -------------- | -------------- |
 | One hook call, binary (median of 12)             | 478 ms          | 336 ms         | A hook loads only the hook code, and the binary carries its compiled code |
 | One hook call, with Node (`dist/cli.js`)         | 719 ms          | 313 ms         | Same |
@@ -116,9 +133,10 @@ this machine, and the model's process still uses about 800 MB while it works.
 
 ## Speed and memory, v0.5.2 (2026-12-22)
 
-Same laptop. One change per line, each measured alone before and after.
+Same laptop. One change per line, each measured alone, without and with it, while v0.5.2 was being
+made from v0.5.1.
 
-| What | Before | After | Why it changed |
+| What | v0.5.2, without the change | v0.5.2, with it | Why it changed |
 | ---- | ------ | ----- | -------------- |
 | Default embedding model: size on disk | 135 MB | 68 MB | Only the vocabulary in Latin script is kept, made on the machine (`src/embeddings/latin.ts`, 1.5 s, 500 MB peak) |
 | Default embedding model: memory of its process | 839 MB | 516 MB | Same |
@@ -136,10 +154,10 @@ Vectors of French, English, code, Spanish and German text are identical to those
 ## A whole task: do agents use these tools, and what does it save (v0.7.0, 2026-12-22)
 
 The figures above are for one output. This one is for whole tasks: 8 questions and small changes on
-this repository, given twice each to the same model in Claude Code, on Linux, before and after
-v0.7.0 taught agents when to choose these tools.
+this repository, given twice each to the same model in Claude Code 2.1.356, on Linux. Both columns are
+v0.7.0 in development, without and with the change that tells agents when to choose these tools.
 
-| What | Before | After |
+| What | v0.7.0, without the change | v0.7.0, with it |
 | ---- | ------ | ----- |
 | Tasks done right | 16 of 16 | 16 of 16 |
 | Calls to Free-Context's tools | 10 of 122 | 27 of 120 |
@@ -154,12 +172,16 @@ does here: these runs do not show a lower bill.
 
 ## The same, v0.8.0 against v0.7.0 (2026-12-23)
 
+All of this section: Claude Code 2.1.357, on Linux. v0.8.0 was measured in development, before its
+release.
+
 v0.8.0 answers for several functions or a file in one `code_context` call, gives the value of the
 constants a function needs, and no longer cuts source files shown by a command. 11 tasks, 3 times
-each per version, same model: 8 on this repository, and 3 on [Hono](https://github.com/honojs/hono),
-a project never looked at while making the change.
+each per version, same model: 8 on this repository, and 3 on
+[Hono](https://github.com/honojs/hono) 5.0.5, a project never looked at while making the change. These
+runs came before the last change to `code_context`, described below.
 
-| What | v0.7.0 | v0.8.0 |
+| What | v0.7.0 | v0.8.0, before the last change |
 | ---- | ------ | ------ |
 | Tasks done right | 33 of 33 | 33 of 33 |
 | Calls to Free-Context's tools | 65 of 274 (24%) | 108 of 212 (51%) |
@@ -174,12 +196,12 @@ The first runs of v0.8.0's short tasks paid for an empty prompt cache, those of 
 hence the last row. Two runs of one task often differ by more than these cost gaps, so the lower
 bill is likely, not proven. Short questions still cost a little more than they save.
 
-On a large project, Django 5.2 (2,818 Python files), 3 other tasks, twice each per version. "Before"
-is v0.8.0 without its last change to `code_context`: a name declared in several files, a function of
+On a large project, Django 5.2 (2,818 Python files), 3 other tasks, twice each per version. Before
+the last change to `code_context`, a name declared in several files, a function of
 more than 150 lines and an exported constant then came back without their code, or cut, and the agent
 read the files again.
 
-| What | v0.7.0 | Before | v0.8.0 |
+| What | v0.7.0 | v0.8.0, before the last change | v0.8.0 |
 | ---- | ------ | ------ | ------ |
 | Tasks done right | 6 of 6 | 6 of 6 | 6 of 6 |
 | Calls to Free-Context's tools | 24 of 101 (24%) | 24 of 54 (44%) | 25 of 36 (69%) |
@@ -189,7 +211,7 @@ read the files again.
 That change was made after reading the Django runs. To check it elsewhere: TypeORM 0.3.20 (3,162
 TypeScript and JavaScript files), 2 tasks, twice each.
 
-| What | Before | v0.8.0 |
+| What | v0.8.0, before the last change | v0.8.0 |
 | ---- | ------ | ------ |
 | Tasks done right | 4 of 4 | 4 of 4 |
 | Calls to Free-Context's tools | 26 of 40 (65%) | 28 of 34 (82%) |
@@ -197,7 +219,7 @@ TypeScript and JavaScript files), 2 tasks, twice each.
 | Cost | $1.01 | $1.10 (+9%) |
 
 Fewer tokens there, but not a lower bill: the first run started with an empty prompt cache, and the
-second one cost about the same as before.
+second one cost about the same as before the change.
 
 Telling the agent, on large projects, to start with `code_context` and keep to it was tried too: more
 calls, but more tokens (+22%) than without that sentence. It is not in v0.8.0. With 4 to 6 runs per
