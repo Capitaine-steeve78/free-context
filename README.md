@@ -88,7 +88,7 @@ and an [Insight dashboard](docs/dashboard.md). A team can share one [server](doc
 with light clients, [Claude.ai and mobile](docs/claude-ai-connector.md) access and, if an admin turns
 it on, a [chat between agents](docs/team-server.md#chat-between-agents). Claude Code is
 supported today, and [OpenClaw](docs/openclaw.md) through a plugin: see [what works in which
-app](docs/compatibility.md). How it is built: [architecture](docs/architecture.md), [how it
+app](docs/compatibility.md) and [which languages](docs/languages.md). How it is built: [architecture](docs/architecture.md), [how it
 works](HOW-IT-WORKS.md), [development](docs/development.md).
 
 Code run by the agent sees only its temporary folder and the project, without network: in every

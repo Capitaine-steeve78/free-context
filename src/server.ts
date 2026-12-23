@@ -611,7 +611,7 @@ function registerCodeTools(
 					.string()
 					.min(1)
 					.describe(
-						"Up to 10, separated by spaces: `name`, `Class.method` or `src/file.ts`.",
+						"Up to 10, separated by spaces: `name`, `Class.method`, `src/file.ts` or `src/file.ts:name`.",
 					),
 				cwd,
 			}),

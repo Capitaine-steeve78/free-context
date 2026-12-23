@@ -69,15 +69,15 @@ describe("code graph", () => {
 		expect(format).toContain("function format (exported) — src/util.ts:1-3");
 		// Called through an alias of a named import.
 		expect(format).toContain("User.render — src/user.ts:8");
-		expect(format).toContain("helper() line 2 → helper in src/util.ts:4");
+		expect(format).toContain("helper() line 2 → helper in this file:4");
 		// `list.format()` may or may not be this function: counted, not guessed.
-		expect(format).toContain('+ 1 other use of a "format" could not be linked');
+		expect(format).toContain('+ 1 use of a "format" not linked');
 
 		const render = graph.context(root, "User.render");
 		expect(render).toContain("this.save() line 7 → Base.save in src/base.ts:2");
 		expect(render).toContain("util.twice() line 8 → twice in src/util.ts:7");
 		// `new User().render()` would need types: counted as a possible use, not linked.
-		expect(render).toContain('+ 1 other use of a "render"');
+		expect(render).toContain('+ 1 use of a "render" not linked');
 
 		const base = graph.context(root, "Base");
 		expect(base).toContain("User — src/user.ts:4 (extends)");
@@ -281,6 +281,75 @@ describe("code graph", () => {
 			expect(graph.search(root, "twice")).toContain("util.ts");
 		},
 	);
+
+	it("shows the code of a name declared several times, or says how to choose", async () => {
+		const root = project();
+		const body = (n: number) => "\tx();\n".repeat(n);
+		for (const [file, lines] of [
+			["a.ts", 2],
+			["b.ts", 100],
+			["c.ts", 100],
+		] as const)
+			writeFileSync(
+				join(root, "src", file),
+				`export function run() {\n${body(lines)}}\nexport function only${file[0]}() {\n${body(3)}}\n`,
+			);
+		writeFileSync(join(root, "src", "d.ts"), "export function go() {}\n");
+		mkdirSync(join(root, "old", "src"), { recursive: true });
+		writeFileSync(
+			join(root, "old", "src", "d.ts"),
+			"export function go() {}\n",
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+
+		// Short enough: every one with its code.
+		expect(graph.context(root, "go").match(/export function go/g)).toHaveLength(
+			2,
+		);
+		// Too long together: where they are, and what to ask.
+		const run = graph.context(root, "run");
+		expect(run).toContain("src/c.ts:1-102");
+		expect(run).toContain("Give file:name");
+		expect(run).not.toContain("x();");
+		// Narrowed by the file, given with the name or in the same question.
+		expect(graph.context(root, "src/a.ts:run")).toMatch(
+			/a\.ts:1-4[\s\S]*x\(\);/,
+		);
+		const near = graph.context(root, "src/b.ts run");
+		expect(near).toMatch(/b\.ts:1-102[\s\S]*Code:/);
+		expect(near).toContain('2 other files or classes have a "run"');
+		expect(graph.context(root, "src/a.ts:onlyb")).toContain("It is in:");
+		// The exact path, even when another one ends the same way.
+		expect(graph.context(root, "src/d.ts")).toContain("the whole file");
+		// Protected: never the code, however it is asked for.
+		const hidden = (path: string) => !path.endsWith("a.ts");
+		expect(graph.context(root, "src/a.ts:run", hidden)).not.toContain("x();");
+		expect(graph.context(root, "src/a.ts run", hidden)).not.toContain("x();");
+	});
+
+	it("shows a long function whole, what a long class holds, and an exported constant", async () => {
+		const root = project();
+		const lines = "\t\tx();\n".repeat(200);
+		writeFileSync(
+			join(root, "src", "long.ts"),
+			`export const KEPT = {\n\tsize: 3,\n};\nexport class Big {\n\tfirst() {\n${lines}\t\tlast();\n\t}\n\tsecond() {}\n}\n`,
+		);
+		writeFileSync(
+			join(root, "src", "uses.ts"),
+			`import { KEPT } from "./long.js";\nexport const n = () => KEPT;\n`,
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		expect(graph.context(root, "Big.first")).toContain("last();");
+		const big = graph.context(root, "Big");
+		expect(big).toContain("208-208 second() {}");
+		expect(big).not.toContain("x();");
+		expect(graph.context(root, "KEPT")).toBe(
+			"constant KEPT — src/long.ts:1\nexport const KEPT = {\n\tsize: 3,\n};",
+		);
+		expect(graph.context(root, "KEPT", () => false)).toContain("No symbol");
+	});
 
 	it("reads changed lines from a git diff", () => {
 		const diff = [
