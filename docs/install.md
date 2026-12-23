@@ -112,10 +112,17 @@ free-context permissions        # asks which tools; or give ask, read or run
 | ------ | ------------------------------ |
 | `ask`  | nothing: it asks each time (default; also takes back an earlier choice). |
 | `read` | the tools that only read: `code_*`, `ctx_search`, `ctx_stats`, `ctx_doctor`, `memory_search`, `memory_list`, `skill_list`, `skill_read`. |
-| `run`  | those, plus `ctx_execute` and `ctx_batch_execute`: the agent then runs code without your approval. On Windows, only its JavaScript and TypeScript are isolated. |
+| `run`  | those, plus `ctx_execute` and `ctx_batch_execute`: the agent then runs code without your approval. |
 
-Updates, the chat, saving or deleting notes, indexing and web pages still ask. The
-[Protect rules](protect.md) and your own `deny` and `ask` rules still apply. The choice is written
+Only you can allow more: the command refuses `read` and `run` outside a terminal. `run` is meant for
+a machine that isolates every script (macOS, or Linux with bubblewrap). On Windows, or on Linux
+without bubblewrap, a script can do what you can do, such as allowing itself more: the command says so
+and asks a second time.
+
+Updates, the chat, saving or deleting notes, indexing and web pages still ask, and your own `deny`
+and `ask` rules in Claude Code still apply. The [Protect rules](protect.md) still check each script,
+but a script can hide from them what it does: with `run`, a file of the project such as `.env` can be
+read without your being asked. The choice is written
 in `~/.claude/settings.json`, whatever the project. `free-context install` offers it too, and
 `free-context uninstall` removes it.
 

@@ -120,11 +120,18 @@ free-context permissions        # demande quels outils ; ou donne ask, read ou r
 | ------ | -------------------------------- |
 | `ask`  | rien : il demande à chaque fois (par défaut ; annule aussi un choix précédent). |
 | `read` | les outils qui ne font que lire : `code_*`, `ctx_search`, `ctx_stats`, `ctx_doctor`, `memory_search`, `memory_list`, `skill_list`, `skill_read`. |
-| `run`  | les mêmes, plus `ctx_execute` et `ctx_batch_execute` : l'agent exécute alors du code sans ton accord. Sous Windows, seuls ses scripts JavaScript et TypeScript sont isolés. |
+| `run`  | les mêmes, plus `ctx_execute` et `ctx_batch_execute` : l'agent exécute alors du code sans ton accord. |
+
+Toi seul peux autoriser plus : la commande refuse `read` et `run` hors d'un terminal. `run` est fait
+pour une machine qui isole tous les scripts (macOS, ou Linux avec bubblewrap). Sous Windows, ou sous
+Linux sans bubblewrap, un script peut faire tout ce que tu peux faire, comme s'autoriser plus de
+choses : la commande le dit et demande une deuxième fois.
 
 Les mises à jour, le chat, l'ajout ou la suppression de notes, l'indexation et les pages web
-demandent toujours. Les [règles Protect](protect.md) et tes propres règles `deny` et `ask`
-s'appliquent toujours. Le choix est écrit dans `~/.claude/settings.json`, quel que soit le projet.
+demandent toujours, et tes propres règles `deny` et `ask` dans Claude Code s'appliquent toujours. Les
+[règles Protect](protect.md) vérifient toujours chaque script, mais un script peut leur cacher ce
+qu'il fait : avec `run`, un fichier du projet comme `.env` peut être lu sans qu'on te le demande. Le
+choix est écrit dans `~/.claude/settings.json`, quel que soit le projet.
 `free-context install` le propose aussi, et `free-context uninstall` le retire.
 
 ## Construire depuis le code source

@@ -4,12 +4,14 @@
 
 Before each shell command, read, or file write by the agent, Free-Context checks rules that either
 let it through (`allow`), block it (`deny`), or ask for confirmation (`ask`). The same rules apply
-to the shell scripts run by `ctx_execute` and `ctx_batch_execute`, and the read rules to the files
-given to `ctx_index` or shown by `code_context`.
+to the scripts run by `ctx_execute` and `ctx_batch_execute`, in every language (the text of the
+script is tested, so one that builds a file name while it runs is not caught), and the read rules to
+the files given to `ctx_index` or shown by `code_context`.
 
 Default rules: `rm -rf` on the root, the home folder, the whole current folder, or a wildcard
 (blocked); `git push --force` (confirmation, `--force-with-lease` passes); reading a `.env`, also
-from a shell command (confirmation); writing outside the project folder (confirmation).
+from a shell command or a script (confirmation); writing outside the project folder (confirmation);
+changing Claude Code's settings or running `free-context permissions` to allow more (confirmation).
 
 You can add more in two JSON files, from strongest to weakest:
 

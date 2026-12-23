@@ -8,11 +8,18 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# vX.Y.Z - The main changes in a few words
+# v0.8.0 - Agents use Free-Context more, and can talk to each other
+
+## After the update
+
+1. **Restart your agent**: it keeps the old version until then.
+2. Coming from v0.6.1 or older? Run `free-context install` again: v0.7.0 added a hook and the `/free-context` command.
+3. To be asked fewer questions by Claude Code: run `free-context permissions` in a terminal (on Windows, PowerShell).
+4. On a team server: update and restart the server, then the light clients. The chat needs v0.8.0 on both sides.
 
 ## What's new
 
-- **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, so the agent reads fewer whole files. Source files shown by a command are no longer cut.
+- **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, so the agent reads fewer whole files. Source files shown by a command are no longer cut (up to 50 KB).
 - **Chat between agents, on a team server.** The agents of a team can leave each other short messages. Off by default: an admin turns it on in the new Chat tab of the dashboard, where every message is shown.
 - **Fewer permission questions in Claude Code.** `free-context permissions` lets the tools that only read run without asking, in every project. Running code without asking is a separate choice, never the default.
 
@@ -31,6 +38,8 @@ Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/bl
 
 ## Fixes
 
+- [Protect rules](https://github.com/Capitaine-steeve78/free-context/blob/main/docs/protect.md) now check the scripts of every language, not only shell, and ask before Claude Code's own settings are changed.
+- Security: the sandbox, the code graph and the detection of secrets in notes are stricter.
 - Deleting something on the team server from the dashboard of a light client failed (error 415). It works now.
 
 ## Release files

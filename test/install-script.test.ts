@@ -9,12 +9,12 @@ import { assetName } from "../src/update.js";
 const PROGRAM = "#!/bin/sh\nexit 0\n";
 
 /** Runs install.sh with a fake `curl`, which serves docs/updates.json and one binary only. */
-function install(binary: string) {
+function install(binary: string, channel = "prerelease") {
 	const dir = mkdtempSync(join(tmpdir(), "fc-install-"));
 	const sha = createHash("sha256").update(PROGRAM).digest("hex");
 	const files = { [assetName() as string]: sha };
 	const announced = {
-		stable: { version: "98.0.0", files: { [assetName() as string]: "0" } },
+		stable: { version: "98.0.0" },
 		prerelease: { version: "99.0.0", files },
 	};
 	writeFileSync(join(dir, "updates"), JSON.stringify(announced, null, "\t"));
@@ -27,7 +27,7 @@ while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
 echo "$1" >>"${dir}/asked"
 case "$1" in
 	*/main/docs/updates.json) cat "${dir}/updates" >"$out" ;;
-	*/download/v99.0.0/${assetName()}) cat "${dir}/binary" >"$out" ;;
+	*/download/v9[89].0.0/${assetName()}) cat "${dir}/binary" >"$out" ;;
 	*) exit 22 ;;
 esac
 `,
@@ -38,7 +38,7 @@ esac
 		env: {
 			HOME: dir,
 			PATH: `${dir}:${process.env.PATH}`,
-			FREE_CONTEXT_CHANNEL: "prerelease",
+			FREE_CONTEXT_CHANNEL: channel,
 			FREE_CONTEXT_SERVICE: "no",
 		},
 	});
@@ -63,6 +63,13 @@ describe.skipIf(process.platform === "win32" || !assetName())(
 			const run = install(`${PROGRAM}# changed`);
 			expect(run.status).toBe(1);
 			expect(run.stderr).toMatch(/does not match/);
+			expect(run.installed).toBe(false);
+		});
+
+		it("never takes the SHA-256 of the other channel", () => {
+			const run = install(PROGRAM, "stable");
+			expect(run.status).toBe(1);
+			expect(run.stderr).toMatch(/no SHA-256 published/);
 			expect(run.installed).toBe(false);
 		});
 	},

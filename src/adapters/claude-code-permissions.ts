@@ -1,6 +1,7 @@
 // "Always allow" for Free-Context's tools in Claude Code. Its own prompt saves the choice for one
 // tool and one project; this saves it for every project, in the user's settings.json. Nothing is
-// allowed unless the person asks for it, and the Protect rules still apply inside each tool.
+// allowed unless the person asks for it, in a terminal. The Protect rules are still checked inside
+// each tool, but they read a script as text and do not stop one that hides what it does.
 import { createInterface } from "node:readline/promises";
 import type { Settings } from "./claude-code-install.js";
 
@@ -30,7 +31,7 @@ export const PERMISSIONS = {
 	run: {
 		tools: [...READ, ...RUN],
 		label:
-			"never ask for those, nor before running a script (ctx_execute): the agent then runs code without your approval",
+			"never ask for the tools that only read, nor before running a script (ctx_execute): the agent then runs code without your approval",
 	},
 };
 type Permission = keyof typeof PERMISSIONS;
@@ -63,6 +64,22 @@ export const hasPermissions = (settings: Settings): boolean =>
 
 export const isPermission = (value: string): value is Permission =>
 	Object.hasOwn(PERMISSIONS, value);
+
+/** Without full isolation, `run` gives the agent the person's own rights: asked twice. */
+export async function confirmRun(): Promise<boolean> {
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	try {
+		console.log(
+			`Warning: this machine does not isolate every script (free-context doctor says why). The agent
+could then do anything you can do, without asking you: read or change your files, and allow itself
+more. A page or a file it reads could trick it into doing so.`,
+		);
+		const answer = await rl.question('Type "yes" to allow it anyway: ');
+		return answer.trim().toLowerCase() === "yes";
+	} finally {
+		rl.close();
+	}
+}
 
 /** Asks in the terminal. */
 export async function askPermission(): Promise<Permission> {

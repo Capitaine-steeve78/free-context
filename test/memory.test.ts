@@ -100,6 +100,9 @@ describe("secret detector", () => {
 		[`DB_PASSWORD=${"hunter2hunter2"}`, "plain-text password or key"],
 		[`"access_token": "${"hunter2hunter2"}"`, "plain-text password or key"],
 		[`mot de passe : ${"hunter2hunter2"}`, "plain-text password or key"],
+		[`hf_${"aB3d".repeat(9)}`, "Hugging Face token"],
+		[`DISCORD_TOKEN=${"MTk4.a1B2-".repeat(4)}`, "plain-text password or key"],
+		[`password: ${"$Ab1$xyz9!"}`, "plain-text password or key"],
 		// Split by characters that do not show.
 		[`AKIA\u3164${"ABCDEFGH"}\u034fIJKL\u2800MNOP`, "AWS key"],
 	])("finds %s", (text, kind) => {
@@ -111,6 +114,9 @@ describe("secret detector", () => {
 		"The password field must be hidden",
 		"The password is read from DB_PASSWORD, never written in the code",
 		"DB_PASSWORD=$DB_PASSWORD",
+		"password: $config->password",
+		"DISCORD_TOKEN=your-token-goes-here-please",
+		"DISCORD_TOKEN=$DISCORD_TOKEN_NUMBER_2",
 		"const secret = findSecret(text)",
 		"password: process.env.DB_PASSWORD",
 		"DB_PASSWORD=<your password>",

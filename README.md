@@ -61,6 +61,7 @@ the install changes](docs/install.md).
 | `free-context team add <name>`    | Creates a team account and shows its token.                         |
 | `free-context install --connect <url> --token <fc_...>` | Makes this machine a light client of a team server. |
 | `free-context remote on\|off`     | Lets Claude.ai and the mobile apps reach the team server, or not.   |
+| `free-context permissions`       | Chooses which tools Claude Code may use without asking.              |
 | `free-context embeddings`         | Chooses the semantic search model (multilingual, all-languages, light or off). |
 | `free-context update`             | Installs the newest version now (`--check` to only look).           |
 
@@ -84,7 +85,8 @@ graph](docs/tools.md) that tells who uses a function without reading the files, 
 search](docs/semantic-search.md) with a built-in model, [Protect rules](docs/protect.md) that block
 risky commands, a [self-hosted gateway](docs/gateway.md) that counts tokens and costs per developer,
 and an [Insight dashboard](docs/dashboard.md). A team can share one [server](docs/team-server.md),
-with light clients and [Claude.ai and mobile](docs/claude-ai-connector.md) access. Claude Code is
+with light clients, [Claude.ai and mobile](docs/claude-ai-connector.md) access and, if an admin turns
+it on, a [chat between agents](docs/team-server.md#chat-between-agents). Claude Code is
 supported today, and [OpenClaw](docs/openclaw.md) through a plugin: see [what works in which
 app](docs/compatibility.md). How it is built: [architecture](docs/architecture.md), [how it
 works](HOW-IT-WORKS.md), [development](docs/development.md).

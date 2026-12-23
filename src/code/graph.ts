@@ -9,7 +9,7 @@ import { extname, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase, transaction } from "../core/database.js";
 import { errorMessage } from "../core/errors.js";
-import { insideProject, realPath } from "../core/project.js";
+import { insideProject, isInside, realPath } from "../core/project.js";
 import { pythonProvider } from "./python.js";
 import {
 	type FileExtract,
@@ -159,8 +159,11 @@ export class CodeGraph {
 
 		let changed = 0;
 		let parsed: Parsed[] = [];
+		const realRoot = realPath(root);
 		for (const path of files) {
 			const full = join(root, path);
+			// git lists links too: one that leaves the project is not part of it.
+			if (!isInside(realPath(full), realRoot)) continue;
 			let stat: ReturnType<typeof statSync>;
 			try {
 				stat = statSync(full);

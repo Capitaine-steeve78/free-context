@@ -18,6 +18,7 @@ les outils, mais aucun des hooks.
 | Graphe de code (`code_*`) | ✅ | ❌ il faut les fichiers du projet | ❌ idem | ❌ | ✅ |
 | Mémoire du projet | ✅ | ✅ notes d'équipe et personnelles | ✅ idem | ❌ | ✅ |
 | Skills d'équipe | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Chat entre les IA (serveur d'équipe, désactivé par défaut) | ✅ les messages arrivent tout seuls | ✅ quand elle appelle `chat_read` | ✅ idem | ❌ pas encore de MCP | ✅ quand elle appelle `chat_read` |
 | Règles Protect (bloquer les commandes risquées) | ✅ toutes les commandes | ❌ pas de commandes | ❌ idem | ✅ toutes les commandes | ✅ seulement les scripts de `ctx_execute` |
 | Garde-fou des gros fichiers | ✅ | ❌ | ❌ | ✅ | ❌ pas de hooks |
 | Longues sorties de son propre shell envoyées à l'index | ✅ | ❌ | ❌ | ❌ ses hooks ne peuvent pas remplacer une sortie | ❌ pas de hooks |

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -40,8 +40,23 @@ describe("sandbox", () => {
 		});
 		for (const dir of [".git", ".claude", ".free-context"])
 			expect(existsSync(join(project, dir)), dir).toBe(false);
-		// macOS's sandbox already refuses to create them (EPERM); elsewhere they are removed after.
-		expect(result.stderr).toMatch(/removed|EPERM/);
+		// bubblewrap and macOS's sandbox refuse (EROFS, which Node may report as ENOENT, or EPERM);
+		// elsewhere they are removed after.
+		expect(result.stderr).toMatch(/removed|EPERM|EROFS|ENOENT/);
+	});
+
+	it("leaves nothing behind when scripts run at the same time", async () => {
+		const project = mkdtempSync(join(tmpdir(), "fc-together-"));
+		const runs = [0, 200].map((ms) =>
+			execute({
+				language: "javascript",
+				code: `setTimeout(() => {}, ${ms})`,
+				projectDir: project,
+			}),
+		);
+		for (const result of await Promise.all(runs))
+			expect(result.stderr).toBe("");
+		expect(readdirSync(project)).toEqual([]);
 	});
 
 	it("runs TypeScript", async () => {

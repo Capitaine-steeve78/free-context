@@ -18,6 +18,7 @@ const SECRET_PATTERNS: { name: string; pattern: RegExp }[] = [
 		name: "Free-Context team token",
 		pattern: /(?<![A-Za-z0-9])fc_(?=[\w-]{0,40}[A-Z])[\w-]{32,}/,
 	},
+	{ name: "Hugging Face token", pattern: /\bhf_[A-Za-z0-9]{30,}/ },
 	{ name: "npm token", pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
 	{ name: "GitLab token", pattern: /\bglpat-[\w-]{20,}/ },
 	{
@@ -46,7 +47,13 @@ const SECRET_PATTERNS: { name: string; pattern: RegExp }[] = [
 		// "password = ...", "DB_PASSWORD=...", "api_key: ...", '"token": "..."', with a value of at
 		// least 8 characters that is not read from elsewhere (a variable, a call, a placeholder).
 		pattern:
-			/(\bpass|(?<![A-Za-z0-9])(db|smtp|mail|user)_pass|(?<![A-Za-z0-9])(PG)?(password|passwd|pwd|secret|(api|access|secret|secret[_-]?access|private)[_-]?key|(api|access|auth|refresh)[_-]?token))["']?\s*[:=]\s*["']?(?!process\.env|os\.(environ|getenv)|\$\{|\$[A-Z_]{2}|\{\{|<|\*{3}|[\w.]{1,100}\()[^\s"']{8,}/i,
+			/(\bpass|(?<![A-Za-z0-9])(db|smtp|mail|user)_pass|(?<![A-Za-z0-9])(PG)?(password|passwd|pwd|secret|(api|access|secret|secret[_-]?access|private)[_-]?key|(api|access|auth|refresh)[_-]?token))["']?\s*[:=]\s*["']?(?!process\.env|os\.(environ|getenv)|\$\{|\$\w+(["'\s;:.,)]|->|$)|\{\{|<|\*{3}|[\w.]{1,100}\()[^\s"']{8,}/i,
+	},
+	{
+		// DISCORD_TOKEN=..., in capitals as in a .env, with a long value that holds a digit.
+		name: "plain-text password or key",
+		pattern:
+			/\b[A-Z][A-Z0-9_]{0,60}_(TOKEN|SECRET|KEY)\s*=\s*["']?(?=[^\s"']{0,200}\d)[\w.~+/=-]{20,}/,
 	},
 ];
 

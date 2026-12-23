@@ -91,6 +91,21 @@ export const DEFAULT_RULES: ProtectRule[] = [
 		action: "ask",
 		message: "Writing outside the project folder.",
 	},
+	{
+		id: "agent-settings",
+		kind: "write_file",
+		path: "**/.claude/settings{,.*}.json",
+		action: "ask",
+		message:
+			"This file decides what the agent may do without asking you: check what changes.",
+	},
+	{
+		id: "agent-permissions",
+		kind: "shell",
+		command: String.raw`\bfree-context(\.exe)?["']?\s+permissions\s+["']?(read|run)`,
+		action: "ask",
+		message: "This lets the agent use more tools without asking you.",
+	},
 ];
 
 /** Reads a rules file. Missing: undefined. Invalid: clear error (we do not guess security rules). */
@@ -181,16 +196,15 @@ export function readRefusal(
 }
 
 /**
- * Why ctx_execute must not run this script, or undefined. Only shell scripts are checked:
- * ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
+ * Why ctx_execute must not run this script, or undefined: it must not be used to bypass the
+ * Protect rules of the agent's shell hook. Every language is checked, as text: `".env"` is found in
+ * JavaScript and Python too, but not a name put together while the script runs.
  */
 export function scriptRefusal(
-	script: { language: string; code: string },
+	script: { code: string },
 	cwd: string,
 	config: ProtectConfig,
 ): string | undefined {
-	if (script.language !== "shell" && script.language !== "powershell")
-		return undefined;
 	return refusal(
 		{ kind: "shell", command: script.code },
 		cwd,
