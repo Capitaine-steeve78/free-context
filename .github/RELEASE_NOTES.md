@@ -27,3 +27,8 @@ Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/bl
 ## Fixes
 
 - What went wrong for the user, and what happens now.
+
+## Release files
+
+- Updates and install scripts no longer need the `.sha256` files: they check the SHA-256 GitHub computes itself. This is the last version that comes with them: v0.9.0 will not.
+- Still on v0.5.2 or older? Those versions need the `.sha256` files to update themselves. Update before v0.9.0, or run the install script again later: it works from any version.
