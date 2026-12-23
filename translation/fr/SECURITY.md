@@ -104,7 +104,7 @@ Ce sur quoi reposent aujourd'hui une mise à jour ou un script d'installation :
   `gh attestation verify <fichier> --repo Capitaine-steeve78/free-context`. Les mises à jour et les
   scripts d'installation ne la vérifient pas eux-mêmes.
 - Ils sont téléchargés en HTTPS depuis la release GitHub, et vérifiés avec l'empreinte SHA-256 que
-  GitHub calcule pour chaque fichier (le fichier `.sha256` à côté quand elle manque). Un binaire
+  GitHub calcule pour chaque fichier (les scripts d'installation la lisent dans `docs/updates.json`). Un binaire
   qui ne correspond pas n'est pas installé.
 - Les tags de version (`v*`) sont protégés : ils ne peuvent être ni déplacés ni supprimés. À partir
   de la v0.7.0, une release a tous ses fichiers avant d'être publiée, et rien ne les change ensuite.
