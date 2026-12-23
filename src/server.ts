@@ -146,6 +146,9 @@ function failure(text: string) {
 	return { ...reply(text), isError: true };
 }
 
+/** For agents that sort tools by what they do. Kept equal to the list of claude-code-permissions.ts. */
+const READ_ONLY = { readOnlyHint: true };
+
 /**
  * Claude Code only shows the names of most MCP tools, and agents then keep to Bash and Read. These
  * two come with their description from the start (about 400 tokens); they lead to the others.
@@ -195,6 +198,7 @@ export function createServer(
 		server.registerTool(
 			"ctx_doctor",
 			{
+				annotations: READ_ONLY,
 				title: "Diagnostics",
 				description:
 					"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
@@ -523,6 +527,7 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	server.registerTool(
 		"skill_list",
 		{
+			annotations: READ_ONLY,
 			title: "List the team's skills",
 			description:
 				"Lists the team's skills: instructions for recurring tasks (deploying, reviewing, writing a release…), " +
@@ -541,6 +546,7 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	server.registerTool(
 		"skill_read",
 		{
+			annotations: READ_ONLY,
 			title: "Read a team skill",
 			description: `Returns the full instructions of one of the team's skills, and the list of its other files. Use it when the task matches the skill's description; read one of its files (file) only when the instructions call for it.${catalog}`,
 			inputSchema: z.object({
@@ -593,6 +599,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_context",
 		{
+			annotations: READ_ONLY,
 			_meta: ALWAYS_LOADED,
 			title: "Code, callers and callees of a symbol",
 			description:
@@ -624,6 +631,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_impact",
 		{
+			annotations: READ_ONLY,
 			title: "What a change may affect",
 			description:
 				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
@@ -642,6 +650,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_search",
 		{
+			annotations: READ_ONLY,
 			title: "Find symbols in the code",
 			description:
 				"Finds functions, classes, methods, interfaces and types whose name, class or file contains all " +
@@ -659,6 +668,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_changes",
 		{
+			annotations: READ_ONLY,
 			title: "Impact of the current changes",
 			description:
 				"Before committing or reviewing: lists the functions, classes and methods touched by the uncommitted " +
@@ -900,6 +910,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_search",
 		{
+			annotations: READ_ONLY,
 			title: "Search the index",
 			description:
 				"Search across everything that has been indexed (full-text, plus meaning when semantic search is on). " +
@@ -971,6 +982,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_stats",
 		{
+			annotations: READ_ONLY,
 			title: "Context statistics",
 			description:
 				"Shows how many bytes the Free-Context tools kept out of the context during this session.",
@@ -1105,6 +1117,7 @@ function registerMemoryTools(
 	server.registerTool(
 		"memory_search",
 		{
+			annotations: READ_ONLY,
 			title: "Search project notes",
 			description:
 				"Full-text search in this project's notes (team and personal).",
@@ -1124,6 +1137,7 @@ function registerMemoryTools(
 	server.registerTool(
 		"memory_list",
 		{
+			annotations: READ_ONLY,
 			title: "List project notes",
 			description: "Lists this project's notes, newest first.",
 			inputSchema: z.object({ scope: scope.optional() }),

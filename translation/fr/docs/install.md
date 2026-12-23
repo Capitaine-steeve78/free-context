@@ -107,6 +107,26 @@ Le plugin apporte la même commande. Claude Code la nomme alors d'après le plug
 ce nom. Avec le plugin, ne lance pas aussi `free-context install`, comme dit plus haut : tu aurais
 la commande deux fois.
 
+## Ne plus être interrogé pour chaque outil par Claude Code
+
+« Toujours autoriser », dans Claude Code, vaut pour un outil dans un projet : la question revient
+donc au projet suivant. Pour répondre une fois pour tous :
+
+```sh
+free-context permissions        # demande quels outils ; ou donne ask, read ou run
+```
+
+| Choix  | Claude Code ne demande plus pour |
+| ------ | -------------------------------- |
+| `ask`  | rien : il demande à chaque fois (par défaut ; annule aussi un choix précédent). |
+| `read` | les outils qui ne font que lire : `code_*`, `ctx_search`, `ctx_stats`, `ctx_doctor`, `memory_search`, `memory_list`, `skill_list`, `skill_read`. |
+| `run`  | les mêmes, plus `ctx_execute` et `ctx_batch_execute` : l'agent exécute alors du code sans ton accord. Sous Windows, seuls ses scripts JavaScript et TypeScript sont isolés. |
+
+Les mises à jour, le chat, l'ajout ou la suppression de notes, l'indexation et les pages web
+demandent toujours. Les [règles Protect](protect.md) et tes propres règles `deny` et `ask`
+s'appliquent toujours. Le choix est écrit dans `~/.claude/settings.json`, quel que soit le projet.
+`free-context install` le propose aussi, et `free-context uninstall` le retire.
+
 ## Construire depuis le code source
 
 Le script d'installation construit la branche main, ou une version de ton choix, avec Node.js 24 ou
