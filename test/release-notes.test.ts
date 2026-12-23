@@ -46,4 +46,7 @@ it("writes a release's notes: this version's news, then the commits since the on
 	// The notes of another version are never used: a patch does without, the others stop.
 	expect(notes("0.11.1").stdout).toMatch(/^v0\.11\.1\n\n## Commits\n/);
 	expect(notes("v0.12.0").status).toBe(1);
+
+	// No version before it: the whole history is not listed.
+	expect(notes("v0.8.1").stdout).toMatch(/^v0\.8\.1\n\n## Upgrading\n/);
 });

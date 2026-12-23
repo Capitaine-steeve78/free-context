@@ -8,7 +8,9 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.8.0 - Agents use Free-Context more, and can talk to each other
+# v0.8.1 - Agents use Free-Context more, and can talk to each other
+
+This repository was created after v0.8.0. Earlier versions are not available here.
 
 ## After the update
 

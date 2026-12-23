@@ -74,12 +74,14 @@ jobs:
           pwsh -NoProfile -Command "[scriptblock]::Create((Get-Content -Raw install.ps1)) | Out-Null"
         shell: bash
       - run: npm test
-      # The whole script, for real: a version built from its source.
+      # The whole script, for real: the main branch built from its source.
       - run: |
-          ./install.ps1 -Server -Channel v0.6.1
+          ./install.ps1 -Server -Channel main
           free-context --version | Tee-Object version.txt
-          if (-not (Select-String -Quiet 'Free-Context 0.6.1' version.txt)) { throw 'wrong version' }
+          if (-not (Select-String -Quiet '^Free-Context \d+\.\d+\.\d+$' version.txt)) { throw 'wrong version' }
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # to read the source while the repository is private
 
   # The sandbox-exec isolation only: the rest is covered on Linux.
   macos:
@@ -156,12 +158,21 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: node scripts/test-upgrade.mjs build/free-context-linux-x64
+      # Nothing to update from until v0.8.1, the first release of this repository, is published.
+      - run: |
+          if [ "$(gh api "repos/$GH_REPO/releases?per_page=100" --jq 'any(.[]; .tag_name == "v0.8.1" and (.draft | not))')" = true ]; then
+            node scripts/test-upgrade.mjs build/free-context-linux-x64
+          else
+            echo "::notice::v0.8.1 is not published yet: update not tried."
+          fi
         env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }} # the API's limit for a shared address is low
-      # A version built from its source.
+      # The main branch built from its source.
       - run: |
           sh install.sh </dev/null
-          free-context --version | grep -Fx "Free-Context 0.6.1"
+          free-context --version | grep -Ex "Free-Context [0-9]+\.[0-9]+\.[0-9]+"
         env:
-          FREE_CONTEXT_CHANNEL: v0.6.1
+          FREE_CONTEXT_CHANNEL: main
+          GITHUB_TOKEN: ${{ github.token }} # to read the source while the repository is private
