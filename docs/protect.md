@@ -46,3 +46,7 @@ repository you cloned). With `"mode": "audit"`, the file's rules block nothing, 
 action is logged in `protect-audit.jsonl`, so you can test rules before enabling them. In the team
 file it only covers the team rules; in your personal file it also covers the default rules. An
 invalid team file is ignored with a warning, and the other rules still apply.
+
+When a rule asks for confirmation, Claude Code shows no "always allow": the rule would lose its
+meaning. To stop one from asking, add a personal rule of the same kind with the `allow` action, as
+narrow as you can (dashboard, Settings, Security, "Protect rules", or `protect.json`).

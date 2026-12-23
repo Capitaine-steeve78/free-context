@@ -13,6 +13,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { addCommand, removeCommand } from "./claude-code-command.js";
+import {
+	askPermission,
+	hasPermissions,
+	isPermission,
+	PERMISSIONS,
+	setPermissions,
+} from "./claude-code-permissions.js";
 import type { InstallOptions } from "./types.js";
 
 const MCP_NAME = "free-context";
@@ -39,10 +46,10 @@ interface HookEntry {
 	matcher?: string;
 	hooks: { type: string; command: string; timeout?: number }[];
 }
-type Settings = { hooks?: Record<string, HookEntry[]> } & Record<
-	string,
-	unknown
->;
+export type Settings = {
+	hooks?: Record<string, HookEntry[]>;
+	permissions?: { allow?: string[] };
+} & Record<string, unknown>;
 
 export function settingsPath(
 	options: Pick<InstallOptions, "scope" | "projectDir">,
@@ -94,11 +101,39 @@ export function updateSettingsFile(
 	const exists = existsSync(file);
 	const backup = `${file}.free-context.bak`;
 	if (exists && !existsSync(backup)) copyFileSync(file, backup);
-	const current: Settings = exists
-		? JSON.parse(readFileSync(file, "utf8"))
-		: {};
+	const current = readSettings(file);
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, `${JSON.stringify(change(current), null, 2)}\n`);
+}
+
+const readSettings = (file: string): Settings =>
+	existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+
+/**
+ * Saves which tools Claude Code may use without asking, for every project, or asks for a choice in
+ * a terminal. Without a terminal, nothing changes. `onlyIfUnset`: keep tools already allowed.
+ */
+export async function choosePermissions(
+	choice?: string,
+	onlyIfUnset = false,
+): Promise<void> {
+	const file = settingsPath({ scope: "user", projectDir: "" });
+	if (onlyIfUnset && hasPermissions(readSettings(file))) return;
+	if (choice === undefined) {
+		if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+		choice = await askPermission();
+	}
+	if (!isPermission(choice)) {
+		console.error(
+			`Unknown choice "${choice}" (use ${Object.keys(PERMISSIONS).join(", ")}).`,
+		);
+		process.exit(2);
+	}
+	const permission = choice;
+	updateSettingsFile(file, (s) => setPermissions(s, permission));
+	console.log(
+		`Permissions: ${PERMISSIONS[permission].label}. Saved in ${file}`,
+	);
 }
 
 const run = promisify(exec);
@@ -117,6 +152,9 @@ export async function install(options: InstallOptions): Promise<string[]> {
 		{ cwd: options.projectDir },
 	);
 
+	// Not in a project's settings: they are shared with the team, each person chooses for themself.
+	if (options.scope === "user") await choosePermissions(undefined, true);
+
 	return [
 		`Hooks added to ${file}`,
 		`MCP server '${MCP_NAME}' declared (scope ${options.scope})`,
@@ -128,7 +166,11 @@ export async function uninstall(options: InstallOptions): Promise<string[]> {
 	const done: string[] = [];
 	const file = settingsPath(options);
 	if (existsSync(file)) {
-		updateSettingsFile(file, removeHooks);
+		updateSettingsFile(file, (s) =>
+			options.scope === "user"
+				? setPermissions(removeHooks(s), "ask")
+				: removeHooks(s),
+		);
 		done.push(`Hooks removed from ${file}`);
 	}
 	const command = removeCommand(dirname(file));

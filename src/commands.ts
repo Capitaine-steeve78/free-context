@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { choosePermissions } from "./adapters/claude-code-install.js";
 import { adapters, getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
 import { CLIENT_FILE, readClientConfig } from "./client/config.js";
@@ -67,6 +68,9 @@ const USAGE = `Usage :
                       [--embeddings multilingual|all-languages|light|off]
                                        plugs Free-Context into an agent (default: claude-code, user);
                                        FREE_CONTEXT_TOKEN can give the token instead of --token
+  free-context permissions [ask|read|run]
+                                       Claude Code: which tools it may use without asking you
+                                       (read: those that only read; run: also ctx_execute)
   free-context embeddings [multilingual|all-languages|light|off]
                                        chooses the semantic search model (asks without a choice)
   free-context update [--check] | update channel stable|prerelease|main | update auto on|off
@@ -172,6 +176,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 				await chooseEmbeddings(loadConfig().dataDir, values.embeddings, true);
 				await prepareEmbeddingModel(loadConfig().dataDir);
 			}
+			break;
+		case "permissions":
+			await choosePermissions(positionals[1]);
 			break;
 		case "embeddings":
 			await chooseEmbeddings(loadConfig().dataDir, positionals[1]);

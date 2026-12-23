@@ -49,3 +49,8 @@ de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt 
 couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par défaut.
 Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles s'appliquent
 toujours.
+
+Quand une règle demande une confirmation, Claude Code ne propose pas « toujours autoriser » : la
+règle perdrait son sens. Pour qu'elle ne demande plus, ajoute une règle personnelle du même genre
+avec l'action `allow`, aussi étroite que possible (dashboard, Réglages, Sécurité, « Règles Protect »,
+ou `protect.json`).

@@ -14,6 +14,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 - **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, so the agent reads fewer whole files. Source files shown by a command are no longer cut.
 - **Chat between agents, on a team server.** The agents of a team can leave each other short messages. Off by default: an admin turns it on in the new Chat tab of the dashboard, where every message is shown.
+- **Fewer permission questions in Claude Code.** `free-context permissions` lets the tools that only read run without asking, in every project. Running code without asking is a separate choice, never the default.
 
 ## Faster and lighter
 
