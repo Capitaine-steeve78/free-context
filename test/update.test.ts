@@ -182,6 +182,14 @@ describe.skipIf(assetName() === undefined)("update", () => {
 			minAgeMs: 60_000,
 		});
 		expect(early).toMatchObject({ updated: false, latest: "v99.1.0" });
+		// A critical one does not wait, but a normal one released just after it does.
+		await update(dir, {
+			executable,
+			fetchFn: github,
+			minAgeMs: 60_000,
+			urgent: "99.0.0",
+		});
+		expect(downloads.splice(0)).toEqual(["v99.0.0"]);
 		await update(dir, { executable, fetchFn: github });
 		expect(downloads).toEqual(["v99.1.0"]);
 		expect(readFileSync(executable, "utf8")).toBe("binary of v99.1.0");

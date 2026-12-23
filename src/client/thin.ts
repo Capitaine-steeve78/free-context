@@ -138,7 +138,8 @@ export function thinServerFactory(
 				});
 				if (result.isError) throw new Error(JSON.stringify(result.content));
 			},
-			(source) => ownReadRefusal(source),
+			// The server's rules too: they could not be asked while it was away.
+			async (path) => ownReadRefusal(path) ?? (await back.checkRead(path)),
 		)
 			.then((report) => {
 				if (!report || report.sent + report.kept.length === 0) return;
@@ -206,8 +207,12 @@ export function thinServerFactory(
 				} catch (error) {
 					return failure(`Read failed: ${errorMessage(error)}`) as never;
 				}
+				// The local mode reads the file itself, and keeps its path for the server's rules.
 				return withFallback((b) =>
-					b.client.callTool({ name, arguments: { ...rest, content } }),
+					b.client.callTool({
+						name,
+						arguments: b.remote ? { ...rest, content } : args,
+					}),
 				) as never;
 			}
 			if (!EXECUTION_TOOLS.has(name))

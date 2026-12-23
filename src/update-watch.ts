@@ -84,7 +84,7 @@ export async function lookForUpdate(
 		now?: number;
 		/** Can this program replace itself? */
 		installable?: boolean;
-		install?: (minAgeMs: number) => Promise<UpdateResult>;
+		install?: (urgent?: string) => Promise<UpdateResult>;
 		installed?: () => string;
 	} = {},
 ): Promise<void> {
@@ -143,9 +143,10 @@ export async function lookForUpdate(
 		if (due) {
 			writeJson(file, { ...state, triedAt: now, triedFor: wanted });
 			const install =
-				options.install ?? ((minAgeMs) => update(dataDir, { minAgeMs }));
+				options.install ??
+				((urgent) => update(dataDir, { minAgeMs: HOUR_MS, urgent }));
 			try {
-				const result = await install(critical ? 0 : HOUR_MS);
+				const result = await install(critical ? announced.security : undefined);
 				if (result.updated) console.error(`free-context: ${result.message}`);
 			} catch (error) {
 				console.error(`free-context: update failed: ${errorMessage(error)}`);

@@ -25,6 +25,9 @@ const MAX_SKILL_BYTES = 100_000;
 /** A file beside SKILL.md: up to 3 folders deep, simple names, never a hidden one or "..". */
 export const SKILL_FILE =
 	/^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\/){0,3}[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
+/** On Windows, a device whatever its extension ("con.md"), or a name whose last dot is dropped. */
+const WINDOWS_NAME =
+	/(?:^|\/)(?:(?:con|prn|aux|nul|com\d|lpt\d)(?:\.[^/]*)?|[^/]*\.)(?:\/|$)/i;
 const MAX_FILES = 50;
 const MAX_TOTAL_BYTES = 1_000_000;
 
@@ -224,8 +227,11 @@ export class Skills {
 
 /** Why a file beside SKILL.md is refused, or undefined. */
 function fileProblem(path: string, content: string): string | undefined {
-	if (!SKILL_FILE.test(path) || path === "SKILL.md")
+	// Windows and macOS see SKILL.md in "skill.md".
+	if (!SKILL_FILE.test(path) || path.toLowerCase() === "skill.md")
 		return `${path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.`;
+	if (WINDOWS_NAME.test(path))
+		return `${path}: a file path must also work on Windows: no con, nul, aux…, no dot at the end.`;
 	if (Buffer.byteLength(content) > MAX_SKILL_BYTES)
 		return `${path}: a file must stay under 100 KB.`;
 	if (content.includes("\0")) return `${path}: not a text file.`;

@@ -139,6 +139,8 @@ interface Release {
 export async function findRelease(
 	channel: UpdateSettings["channel"],
 	fetchFn: Fetch = fetch,
+	/** The newest one up to this version. */
+	upTo?: string,
 ): Promise<Release | undefined> {
 	// Only tags v1.2.3 are versions of Free-Context: other releases hold files it downloads (the
 	// embedding model, for one). Highest version first: GitHub does not list them in that order
@@ -149,9 +151,11 @@ export async function findRelease(
 		.filter((r) => !r.draft && /^v\d/.test(r.tag_name))
 		.sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 	// stable: the newest full release, or the newest pre-release when there is none.
-	if (channel === "stable")
-		return versions.find((r) => !r.prerelease) ?? versions[0];
-	return versions[0];
+	const full = versions.filter((r) => !r.prerelease);
+	const offered = channel === "stable" && full.length > 0 ? full : versions;
+	return offered.find(
+		(r) => upTo === undefined || compareVersions(r.tag_name, upTo) <= 0,
+	);
 }
 
 /**
@@ -192,6 +196,8 @@ export async function update(
 		executable?: string;
 		/** Leaves a version published less than this ago: it may still be withdrawn. */
 		minAgeMs?: number;
+		/** The version that fixes a critical flaw: up to it, a release does not wait for its age. */
+		urgent?: string | undefined;
 		/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
 		onProgress?: (received: number, total: number) => void;
 	} = {},
@@ -217,7 +223,15 @@ export async function update(
 	// This process may be older than the binary on disk: another one may have updated it.
 	const current = options.executable ? VERSION : installedVersion();
 
-	const release = await findRelease(channel, fetchFn);
+	const { minAgeMs, urgent } = options;
+	const tooRecent = (r: Release) =>
+		minAgeMs !== undefined &&
+		(urgent === undefined || compareVersions(r.tag_name, urgent) > 0) &&
+		Date.now() - Date.parse(r.published_at ?? "") < minAgeMs;
+	let release = await findRelease(channel, fetchFn);
+	// A normal version came out just after the critical one: that one first.
+	if (release && urgent !== undefined && tooRecent(release))
+		release = (await findRelease(channel, fetchFn, urgent)) ?? release;
 	if (!release || compareVersions(release.tag_name, current) <= 0)
 		return unchanged(
 			`Free-Context ${current} is up to date (${channel} channel).`,
@@ -231,10 +245,7 @@ export async function update(
 			release.tag_name,
 			true,
 		);
-	if (
-		options.minAgeMs &&
-		Date.now() - Date.parse(release.published_at ?? "") < options.minAgeMs
-	)
+	if (tooRecent(release))
 		return unchanged(
 			`${release.tag_name} has just been released: it will be installed a little later.`,
 			release.tag_name,

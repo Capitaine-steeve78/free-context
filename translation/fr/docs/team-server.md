@@ -104,7 +104,7 @@ session sans cesse.
 
 Il envoie alors au serveur, en arrière-plan, ce qui a été indexé sur cette machine pendant son
 absence, pour que l'équipe le retrouve : seulement cela, jamais ce que la machine avait indexé
-avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, les tiennes ou
+avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, du serveur, les tiennes ou
 celles par défaut), ou ce qui ressemble à un secret, reste sur cette machine. L'agent est prévenu
 de ce qui a été envoyé, et te le dit. Si le serveur repart entre-temps, le reste part la fois
 suivante, sans doublon. Pour tout garder sur cette machine, ajoute `"sendOffline": false` à

@@ -22,8 +22,8 @@ function setup() {
 	const machine = {
 		dir,
 		file: { stable: old, prerelease: old, security: "0.0.0" },
-		/** For each install: the minimum age asked for. */
-		installs: [] as number[],
+		/** For each install: the critical version asked for, if any. */
+		installs: [] as (string | undefined)[],
 		looks: 0,
 		installed: "0.0.2",
 		/** What an install does. */
@@ -37,8 +37,8 @@ function setup() {
 					machine.looks++;
 					return Response.json(machine.file);
 				}) as typeof fetch,
-				install: async (minAgeMs) => {
-					machine.installs.push(minAgeMs);
+				install: async (urgent) => {
+					machine.installs.push(urgent);
 					if (machine.result instanceof Error) throw machine.result;
 					machine.installed = machine.result;
 					return { updated: true, message: "updated" };
@@ -68,7 +68,7 @@ describe("updates by themselves", () => {
 		expect(machine.installs).toEqual([]);
 		await machine.at(66);
 		await machine.at(71);
-		expect(machine.installs).toEqual([60 * MINUTE]);
+		expect(machine.installs).toEqual([undefined]);
 		expect(updateAlert()).toBeUndefined();
 	});
 
@@ -88,7 +88,7 @@ describe("updates by themselves", () => {
 		machine.file.security = "99.0.0";
 		await machine.at(5);
 		await machine.at(10);
-		expect(machine.installs).toEqual([0]);
+		expect(machine.installs).toEqual(["99.0.0"]);
 		expect(updateAlert()).toMatch(/^Critical security update installed/);
 	});
 
@@ -96,7 +96,7 @@ describe("updates by themselves", () => {
 		machine.file.security = "99.0.0";
 		machine.result = new Error("no network");
 		for (const minute of [5, 10, 15, 21]) await machine.at(minute);
-		expect(machine.installs).toEqual([0, 0]);
+		expect(machine.installs).toEqual(["99.0.0", "99.0.0"]);
 		expect(updateAlert()).toContain("fixed in 99.0.0");
 	});
 

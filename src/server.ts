@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { builtFrom } from "./assets.js";
@@ -724,6 +725,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			const { chunks } = store.index(source, text, {
 				...(ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 }),
 				owner: deps.user,
+				path: path === undefined ? undefined : resolve(projectRoot(), path),
 			});
 			const answer = `Indexed: ${chunks} chunk(s) under '${source}'. Search it with ctx_search.`;
 			stats.record(

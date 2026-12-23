@@ -71,7 +71,8 @@ export async function sendOffline(
 	dataDir: string,
 	server: string,
 	send: (text: OfflineText) => Promise<void>,
-	refusal: (source: string) => string | undefined,
+	/** Why a Protect rule refuses reading this file (or this source name), or undefined. */
+	refusal: (path: string) => Promise<string | undefined>,
 	now = Date.now(),
 ): Promise<OfflineReport | undefined> {
 	const file = join(dataDir, OFFLINE_FILE);
@@ -86,7 +87,11 @@ export async function sendOffline(
 	try {
 		for (const text of store.indexedSince(state.since, state.afterId)) {
 			if (text.expiresAt !== null && text.expiresAt <= now) continue;
-			if (refusal(text.source) || findSecret(text.content))
+			if (
+				findSecret(text.content) ||
+				(await refusal(text.source)) ||
+				(text.path !== null && (await refusal(text.path)))
+			)
 				report.kept.push(text.source);
 			else {
 				await send({
