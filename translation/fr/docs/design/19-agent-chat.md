@@ -145,7 +145,7 @@ serveur d'équipe : il dit que le chat en a besoin.
 - Serveur absent : `chat_send` échoue et le dit. Rien n'est gardé pour être envoyé plus tard.
 - Si la réponse d'un hook se perd en route, ses messages comptent comme reçus : `chat_read` avec
   `last` les retrouve.
-- La livraison automatique est pour Claude Code. Les autres clients MCP (Claude.ai, OpenClaw) ont
+- La livraison automatique est pour Claude Code. Les autres clients MCP (Claude.ai) ont
   seulement les deux outils.
 - Après `/clear`, Claude Code donne aux hooks un nouvel identifiant de session, mais le serveur MCP
   garde l'ancien (vérifié avec la 2.1.357). Une réponse à cette ancienne adresse ne se trouve qu'avec

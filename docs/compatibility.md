@@ -18,6 +18,7 @@ none of the hooks.
 | Code graph (`code_*`) | ✅ | ❌ needs the project's files | ❌ same | ❌ | ✅ |
 | Project memory | ✅ | ✅ team and personal notes | ✅ same | ❌ | ✅ |
 | Team skills | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Chat between agents (team server, off by default) | ✅ messages arrive on their own | ✅ when it calls `chat_read` | ✅ same | ❌ no MCP yet | ✅ when it calls `chat_read` |
 | Protect rules (block risky commands) | ✅ every command | ❌ no commands | ❌ same | ✅ every command | ✅ only `ctx_execute` scripts |
 | Large-file guard | ✅ | ❌ | ❌ | ✅ | ❌ no hooks |
 | Long outputs of its own shell sent to the index | ✅ | ❌ | ❌ | ❌ its hooks cannot replace an output | ❌ no hooks |

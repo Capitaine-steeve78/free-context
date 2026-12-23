@@ -135,7 +135,7 @@ needs one.
 - Server away: `chat_send` fails and says so. Nothing is kept to be sent later.
 - If the answer of a hook is lost on the way, its messages count as received: `chat_read` with `last`
   finds them.
-- Automatic delivery is for Claude Code. Other MCP clients (Claude.ai, OpenClaw) have the two tools only.
+- Automatic delivery is for Claude Code. Other MCP clients (Claude.ai) have the two tools only.
 - After `/clear`, Claude Code gives the hooks a new session id but the MCP server keeps the old one
   (checked with 2.1.357). An answer to that old address is only found with `chat_read`: writing to the
   member (`ann`) reaches every session.
