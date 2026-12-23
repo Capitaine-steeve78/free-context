@@ -1,6 +1,6 @@
 <!--
 🇫🇷 Version française : translation/fr/.github/RELEASE_TEMPLATE.md
-Copy this file into the notes of a new release (GitHub does not do it by itself).
+The Release workflow puts this text in the draft of a new release: complete it before publishing.
 Tag: vX.Y.Z    Title: vX.Y.Z - The main changes in a few words
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
@@ -25,4 +25,4 @@ Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/bl
 
 ## Upgrading
 
-Free-Context updates itself within a day. To update now, run `free-context update`.
+Free-Context updates itself in about an hour. To update now, run `free-context update`.

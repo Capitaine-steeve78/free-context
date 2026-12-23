@@ -25,19 +25,28 @@ choisis `all-languages` pour lui.
 
 Le modèle est préparé à l'installation (et par `free-context embeddings`), sinon à la première
 recherche. Il est téléchargé une fois depuis une révision fixe sur Hugging Face, vérifié avec des
-empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut arrive
-prêt depuis le CDN du projet (68 Mo), vérifié avec ses empreintes connues. Si le CDN échoue ou
-renvoie autre chose, il peut être fabriqué sur la machine à la place, une fois que vous l'avez
-permis : `free-context install` et `free-context embeddings` le demandent (une seconde fois après
-un non), et le dashboard a la case « Fabriquer le modèle sur cette machine » (Réglages, Recherche et
-web ; `"makeHere": true` dans `embeddings.json`). Sans terminal pour poser la question, rien n'est
+empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut arrive prêt
+depuis le CDN du projet (68 Mo), vérifié avec ses empreintes connues. Si le CDN échoue ou renvoie
+autre chose, il peut être fabriqué sur la machine à la place, une fois que tu l'as permis :
+`free-context install` et `free-context embeddings` le demandent (une seconde fois après un non), et
+le dashboard a la case « Fabriquer le modèle sur cette machine » (Réglages, Recherche et web ;
+`"makeHere": true` dans `embeddings.json`). Sans terminal pour poser la question, rien n'est
 fabriqué et les recherches se font sur les mots seuls. Il est fabriqué à partir du modèle complet
 (`src/embeddings/latin.ts`, environ 1,5 s et 500 Mo de mémoire au plus haut), vérifié de la même
 façon, puis le modèle complet est supprimé, sauf s'il était déjà là. Rien d'autre ne sort de la
-machine. Chaque passage prend de 20 à 40 ms sur un portable, calculé à la
-première recherche après son indexation. Changer de modèle recalcule les vecteurs, à la recherche
-suivante. Sans réseau à la première recherche, la recherche se fait sur les mots seuls et le
-signale.
+machine.
+
+Chaque passage reçoit son vecteur en arrière-plan, dès qu'il est indexé : environ 0,7 s pour 300
+mots sur un portable de 2014 ([mesures](../BENCHMARKS.md)). Une recherche n'attend pas une longue
+file : ce qui n'a pas encore de vecteur est trouvé par ses mots. D'une longue sortie de commande,
+seuls les 25 premiers et 25 derniers passages ont un vecteur. Le modèle tourne dans son propre
+processus, avec une priorité plus basse que tes programmes, arrêté après 5 minutes sans travail. Il
+utilise un cœur du processeur, ou deux sur une machine avec au moins 4 cœurs et 2 Go de mémoire
+libre, environ 500 Mo chacun : ça se change dans le dashboard (Réglages, Général, « Ressources ») ou
+avec `modelCores` dans `resources.json`.
+
+Changer de modèle recalcule les vecteurs, à la recherche suivante. Sans réseau à la première
+recherche, la recherche se fait sur les mots seuls et le signale.
 
 | Réglage (variable, ou `embeddings.json` depuis le dashboard) | Défaut |
 | ------------------------------------------------------------ | ------ |

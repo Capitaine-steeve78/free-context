@@ -1,17 +1,20 @@
 // Every command of the free-context CLI. Loaded on demand by cli.ts, so that the thin
 // client (cli.ts → client/) never loads SQLite or the rest of this.
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { adapters, getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
-import { CLIENT_FILE } from "./client/config.js";
+import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
+import { forgetOffline } from "./client/offline.js";
 import { CodeGraph } from "./code/graph.js";
 import { loadConfig } from "./core/config.js";
+import { openRepairable } from "./core/database.js";
 import { errorMessage } from "./core/errors.js";
 import { Memory } from "./core/memory.js";
 import { teamProtectFile } from "./core/project.js";
@@ -22,7 +25,7 @@ import {
 } from "./core/protect.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
-import { createDashboard } from "./dashboard/server.js";
+import { createDashboard, type DashboardOptions } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { askToMakeHere, chooseEmbeddings } from "./embeddings/choice.js";
 import { embedderFromEnv, readEmbeddingsFile } from "./embeddings/ollama.js";
@@ -35,7 +38,7 @@ import {
 	teamMiddlewares,
 	UserStore,
 } from "./gateway/team.js";
-import { runHookCommand } from "./hook-runner.js";
+import { indexPending, runHookCommand } from "./hook-runner.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
@@ -44,14 +47,12 @@ import {
 	REMOTE_FILE,
 	remoteAccessEnabled,
 	remoteByDefault,
+	serverDashboard,
 	setRemoteAccess,
+	setServerDashboard,
 } from "./shared/remote.js";
-import {
-	saveUpdateSettings,
-	update,
-	updateDaily,
-	updateFileSchema,
-} from "./update.js";
+import { saveUpdateSettings, update, updateFileSchema } from "./update.js";
+import { watchUpdates } from "./update-watch.js";
 import { VERSION } from "./version.js";
 
 const USAGE = `Usage :
@@ -64,22 +65,27 @@ const USAGE = `Usage :
   free-context version | --version     shows the installed version
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
                       [--embeddings multilingual|all-languages|light|off]
-                                       plugs Free-Context into an agent (default: claude-code, user)
+                                       plugs Free-Context into an agent (default: claude-code, user);
+                                       FREE_CONTEXT_TOKEN can give the token instead of --token
   free-context embeddings [multilingual|all-languages|light|off]
                                        chooses the semantic search model (asks without a choice)
   free-context update [--check] | update channel stable|prerelease|main | update auto on|off
-                                       installs the newest version of the channel (checked daily)
+                                       installs the newest version of the channel (done by itself
+                                       while Free-Context runs, unless auto is off)
   free-context uninstall [--agent <id>] [--scope user|project]
                                        undoes the installation
-  free-context server [--host 127.0.0.1] [--token <secret>] [--tls-cert <file> --tls-key <file>]
-                                       runs the shared server, gateway and dashboard together
+  free-context server [--host 127.0.0.1] [--tls-cert <file> --tls-key <file>]
+                                       runs the shared server and gateway together, and the
+                                       dashboard if turned on (remote dashboard on)
   free-context gateway [--host 127.0.0.1] [--port 8787] [--tls-cert <file> --tls-key <file>]
                                        runs the gateway (proxy between agents and model APIs)
   free-context dashboard [--host 127.0.0.1] [--port 8788] [--token <secret>] [--tls-cert <file> --tls-key <file>]
                                        opens the local dashboard to see and manage Free-Context
   free-context team add <name> [--admin] | team list | team remove <name>
                                        manages the gateway's developer accounts
-  free-context remote [on|off]         shows or sets remote access (Claude.ai and mobile connectors)`;
+  free-context remote [on|off]         shows or sets remote access (Claude.ai and mobile connectors)
+  free-context remote dashboard on|off turns the team server's dashboard on or off (each person
+                                       signs in with their team token)`;
 
 const parseCommandLine = (args: string[]) =>
 	parseArgs({
@@ -124,16 +130,24 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 
 	const dashboardToken =
 		values.token ?? process.env.FREE_CONTEXT_DASHBOARD_TOKEN;
+	// It gives every right on the dashboard: it must not be guessable.
+	if (dashboardToken !== undefined && dashboardToken.length < 16) {
+		console.error(
+			"The dashboard token must have at least 16 characters (letters and digits, chosen at random).",
+		);
+		process.exit(2);
+	}
 
 	switch (command) {
 		case "serve": {
 			if (values.http) {
 				runSharedServer(values.host, Number(values.port ?? 8789), tls);
+				watchUpdates(loadConfig().dataDir);
 				break;
 			}
 			const deps = localDeps();
 			serveStdio(() => createServer(deps));
-			updateDaily(deps.dataDir);
+			watchUpdates(deps.dataDir, true);
 			break;
 		}
 		case "doctor": {
@@ -145,9 +159,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "install":
 		case "uninstall":
 			if (command === "install" && values.connect !== undefined)
-				await connectToServer(values.connect, values.token);
+				await connectToServer(
+					values.connect,
+					values.token ?? process.env.FREE_CONTEXT_TOKEN,
+				);
 			if (command === "uninstall")
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
+			forgetOffline(loadConfig().dataDir);
 			await runInstall(command, values.agent, values.scope);
 			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
 			if (command === "install") {
@@ -165,9 +183,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "hook":
 			await runHookCommand(values.agent);
 			break;
+		case "index-pending": // started by a hook for a very long output, not by a person
+			if (positionals[1]) indexPending(loadConfig().dataDir, positionals[1]);
+			break;
 		case "gateway":
 			try {
 				runGateway(values.host, Number(values.port ?? 8787), tls);
+				watchUpdates(loadConfig().dataDir);
 			} catch (error) {
 				console.error(errorMessage(error));
 				process.exit(2);
@@ -180,7 +202,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			runTeam(positionals[1], positionals[2], values.admin);
 			break;
 		case "remote":
-			runRemote(positionals[1]);
+			runRemote(positionals[1], positionals[2]);
 			break;
 		case "dashboard":
 			runDashboard(
@@ -344,7 +366,7 @@ async function runUpdate(
 		}
 		const settings = saveUpdateSettings(dataDir, parsed.data);
 		console.log(
-			`Updates: ${settings.channel} channel, daily check ${settings.auto ? "on" : "off"}.`,
+			`Updates: ${settings.channel} channel, automatic updates ${settings.auto ? "on" : "off"}.`,
 		);
 		return;
 	}
@@ -373,8 +395,62 @@ function runDashboard(
 		process.exit(2);
 	}
 	const { dataDir } = loadConfig();
+	// A light client shows its team server's data, read with its own token.
+	const remote = readClientConfig();
+	// It acts with the team token: only whoever opens this link, once, may use it.
+	const once = remote ? randomBytes(24).toString("base64url") : undefined;
+	watchUpdates(dataDir);
+	startDashboard(
+		host,
+		port,
+		{
+			dataDir,
+			...(token ? { token } : {}),
+			...(remote ? { remote } : {}),
+			...(once ? { once } : {}),
+			tls,
+		},
+		once === undefined
+			? undefined
+			: () =>
+					openSignInLink(
+						`${tls ? "https" : "http"}://${isLoopback(host) ? host : "127.0.0.1"}:${port}/?token=${once}`,
+					),
+	);
+}
+
+/**
+ * Opens the one-use link in the browser, so the link is not written where an agent running this
+ * command would read it. Written only if no browser opens.
+ */
+function openSignInLink(link: string): void {
+	const [program, args] =
+		process.platform === "win32"
+			? ["rundll32", ["url.dll,FileProtocolHandler", link]]
+			: [process.platform === "darwin" ? "open" : "xdg-open", [link]];
+	const shown = () =>
+		console.log(`Open this link to sign in (it works once): ${link}`);
+	const child = spawn(program, args, { stdio: "ignore", detached: true });
+	child.on("error", shown);
+	child.on("exit", (code) => {
+		if (code === 0)
+			console.log(
+				"Opened in your browser, already signed in. Another browser: sign in with your team token.",
+			);
+		else shown();
+	});
+	child.unref();
+}
+
+function startDashboard(
+	host: string,
+	port: number,
+	options: DashboardOptions,
+	ready?: () => void,
+): void {
+	const { dataDir, tls } = options;
 	warnIfClear(host, tls, "dashboard");
-	createDashboard({ dataDir, ...(token ? { token } : {}), tls })
+	createDashboard(options)
 		.on("error", (error: NodeJS.ErrnoException) => {
 			console.error(
 				error.code === "EADDRINUSE"
@@ -384,11 +460,15 @@ function runDashboard(
 			process.exit(1);
 		})
 		.listen(port, host, () => {
-			const query = token ? "?token=<your token>" : "";
 			console.log(
-				`Free-Context Insight: ${tls ? "https" : "http"}://${host}:${port}/${query}`,
+				`Free-Context Insight: ${tls ? "https" : "http"}://${host}:${port}/`,
 			);
-			console.log(`Data folder: ${dataDir}`);
+			console.log(
+				options.remote
+					? `Data: the team server ${options.remote.server}`
+					: `Data folder: ${dataDir}`,
+			);
+			ready?.();
 		});
 }
 
@@ -432,8 +512,21 @@ function runTeam(
 }
 
 /** `free-context remote [on|off]`: shows or sets remote access to the shared server. */
-function runRemote(choice: string | undefined): void {
+function runRemote(choice: string | undefined, value?: string): void {
 	const { dataDir } = loadConfig();
+	if (choice === "dashboard") {
+		if (value !== "on" && value !== "off") {
+			console.error("Usage: free-context remote dashboard on|off");
+			process.exitCode = 2;
+			return;
+		}
+		mkdirSync(dataDir, { recursive: true });
+		setServerDashboard(dataDir, value === "on");
+		console.log(
+			`Team server dashboard: ${value} (port 8788). Applies at the next start of free-context server.`,
+		);
+		return;
+	}
 	if (choice === "on" || choice === "off") {
 		mkdirSync(dataDir, { recursive: true });
 		setRemoteAccess(dataDir, choice === "on");
@@ -443,10 +536,16 @@ function runRemote(choice: string | undefined): void {
 		return;
 	}
 	const file = join(dataDir, REMOTE_FILE);
+	// The same answer whatever the default: it was chosen.
+	const chosen =
+		remoteAccessEnabled(dataDir, true) === remoteAccessEnabled(dataDir, false);
 	console.log(
-		existsSync(file)
+		chosen
 			? `Remote access: ${remoteAccessEnabled(dataDir, false) ? "on" : "off"} (${file}). Applies at once.`
 			: "Remote access: default (off when the server listens on 127.0.0.1, on otherwise).",
+	);
+	console.log(
+		`Team server dashboard: ${serverDashboard(dataDir) ? "on" : "off"} (free-context remote dashboard on|off).`,
 	);
 }
 
@@ -506,38 +605,60 @@ function runAll(
 	const { dataDir } = loadConfig();
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	if (users.list().length === 0)
-		console.log(
-			`First account "admin" created. Its token, shown only once: ${users.add("admin", "admin")}`,
-		);
+		showFirstToken(dataDir, users.add("admin", "admin"));
 	users.close();
 
 	runSharedServer(host, 8789, tls);
-	// A server runs for weeks: the daily update is looked at every hour (it waits a day itself).
-	// The new binary is used from the next start: the systemd service of install.sh restarts it.
-	updateDaily(dataDir);
-	setInterval(() => updateDaily(dataDir), 60 * 60 * 1000).unref();
+	// A new binary is used from the next start: the systemd service of install.sh restarts it.
+	watchUpdates(dataDir);
 	try {
 		runGateway(host, 8787, tls);
 	} catch (error) {
 		console.error(`Gateway not started: ${errorMessage(error)}`);
 	}
-	let dashboardToken = token;
-	if (!isLoopback(host) && !dashboardToken) {
-		// shortcut: a new token at each start; pass --token to keep the same one.
-		dashboardToken = randomBytes(18).toString("base64url");
-		console.log(`Dashboard token for this run: ${dashboardToken}`);
+	const dashboard = serverDashboard(dataDir);
+	// Since 0.7.0 the server's dashboard is off until turned on, and its single token is gone.
+	if (dashboard === undefined || token)
+		console.log(
+			"Since version 0.7.0, the team server's dashboard is off by default. Each person sees it " +
+				"from their own machine (free-context dashboard on a light client), with their own data. " +
+				"To open it on the server too: free-context remote dashboard on. There, everyone signs " +
+				"in with their own team token, admins see everything, members their own data; " +
+				"--token and FREE_CONTEXT_DASHBOARD_TOKEN are no longer used.",
+		);
+	if (dashboard) {
+		const users = new UserStore(join(dataDir, "gateway.sqlite"));
+		startDashboard(host, 8788, { dataDir, users, tls });
 	}
-	runDashboard(host, 8788, dashboardToken, tls);
+}
+
+/** On a terminal, the token is shown. Otherwise the output is a log others may read: a private file. */
+function showFirstToken(dataDir: string, token: string): void {
+	if (process.stdout.isTTY) {
+		console.log(
+			`First account "admin" created. Its token, shown only once: ${token}`,
+		);
+		return;
+	}
+	const file = join(dataDir, "first-admin-token.txt");
+	rmSync(file, { force: true });
+	writeFileSync(file, `${token}\n`, { mode: 0o600 });
+	console.log(
+		`First account "admin" created. Its token is in ${file}: read it, then delete the file.`,
+	);
 }
 
 /** Everything the all-local MCP server needs (also the thin client's fallback). */
-export function localDeps(): Deps {
-	const { dataDir } = loadConfig();
-	return {
-		stats: new Stats(join(dataDir, "stats.sqlite")),
-		store: new Store(join(dataDir, "index.sqlite")),
-		code: new CodeGraph(join(dataDir, "index.sqlite")),
+export function localDeps(dataDir = loadConfig().dataDir): Deps {
+	const problems: string[] = [];
+	const repairable = <T>(file: string, open: (path: string) => T) =>
+		openRepairable(join(dataDir, file), open, problems);
+	const deps: Deps = {
+		stats: repairable("stats.sqlite", (path) => new Stats(path)),
+		store: repairable("index.sqlite", (path) => new Store(path)),
+		code: repairable("index.sqlite", (path) => new CodeGraph(path)),
 		dataDir,
+		problems,
 		// Claude Code starts MCP servers in the project folder.
 		memory: new Memory(dataDir, process.cwd()),
 		protect: buildProtectConfig(
@@ -546,6 +667,8 @@ export function localDeps(): Deps {
 		),
 		embedder: embedderFromEnv(process.env, dataDir),
 	};
+	for (const problem of problems) console.error(`free-context: ${problem}`);
+	return deps;
 }
 
 /**

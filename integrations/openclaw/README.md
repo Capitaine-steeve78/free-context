@@ -25,5 +25,5 @@ as Claude Code:
    (`contracts.conversationAccess`); depending on your OpenClaw setup you may also need
    `hooks.allowConversationAccess: true`.
 
-Each hook starts the CLI (about 100 ms). If Free-Context fails, the plugin logs a warning and never
+Each hook starts the CLI (about 0.2 s on a 2014 laptop). If Free-Context fails, the plugin logs a warning and never
 blocks OpenClaw.

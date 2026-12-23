@@ -16,18 +16,28 @@ The dashboard checks at most once an hour.
 
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |
-| Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of the prices (see [gateway](gateway.md)); per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
+| Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of the prices, yours first (see [gateway](gateway.md)); per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
 | Charts   | Tokens (and dollars) saved per day over 30 days, saved per tool, gateway cost per model and per team member. Drawn by the page itself, nothing is loaded. Refreshed every 15 s. |
+| Context  | What fills the context of your latest Claude Code sessions on this machine (10 at most, without subagents): start of the session, answers, shell outputs, files, Free-Context itself; what the start is made of, by plugin and MCP server; the size of each session. The totals are those Claude Code recorded; their split is an estimate by length of text. Sizes only, read locally, never sent to a team server (whose own dashboard has no such tab). |
 | Team     | Add a gateway account (its token is shown once) or remove one.                          |
 | Memory   | See and delete your personal notes, all projects.                                       |
-| Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all). |
 | Code     | See the projects of the code graph (files, symbols, last update) and search their symbols. |
-| Settings | The dashboard's language. Then one panel per settings file, each with what it is for and a help line under each field: updates (with buttons to check for and install one), search by meaning, the sandbox, protect rules, model prices (a table grouped by provider, with search, changed prices marked and a way back to the shipped price, and the long-prompt prices one click away; the model of the "$ saved" card), the gateway, remote access and web pages. The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
+| Skills   | Write, enable or disable, edit and delete the team's skills (`SKILL.md` with a name and a description), and the text files beside it: references, scripts, examples (at most 50 files, 100 KB each, 1 MB in all), added one by one or by importing a whole skill folder: a preview first, a confirmation before replacing a skill, and nothing is saved if one file is refused. Agents follow what a skill says: read every file of one found on the internet before saving it. |
+| Settings | The dashboard's language, then one panel per settings file, each with what it is for and a help line under each field, in four groups. **General**: updates (with buttons to check for and install one), heavy sessions, resources (the processor cores of search by meaning, with how many it uses now). **Search and web**: search by meaning, web pages. **Security**: the sandbox, protect rules, remote access. **Gateway**: the gateway, model prices (a table grouped by provider, with search, changed prices marked and a way back to the shipped price, and the long-prompt prices one click away). The file itself stays editable under "Edit the file". Each change is checked before it is saved. |
 
-To open it beyond this machine, give a token (`--token` or `FREE_CONTEXT_DASHBOARD_TOKEN`).
-Every change also needs a write key that only the page served by the dashboard knows, so
-another website open in your browser cannot change anything.
+To open it beyond this machine, give a token of at least 16 characters chosen at random (`--token`
+or `FREE_CONTEXT_DASHBOARD_TOKEN`): the page asks for it, then a cookie keeps you signed in for 12
+hours. After five wrong tokens, it waits 15 minutes. On a light client of a team server, the
+dashboard shows the server's data, as your account may see it, and the command opens it in your
+browser already signed in; only the version, the Context tab and the Code tab stay those of your
+machine: see [the team dashboard](team-server.md). Every change also needs a write key that only the
+page served by the dashboard knows, so another website open in your browser cannot change anything.
 
-Data is stored in `%USERPROFILE%\.free-context` (Windows; `%LOCALAPPDATA%\free-context` before 0.3.0, copied over once), `~/.local/share/free-context`
-(Linux), or `~/Library/Application Support/free-context` (macOS). The variable
-`FREE_CONTEXT_DATA_DIR` changes this folder.
+## Where the data is
+
+- Windows: `%USERPROFILE%\.free-context` (before 0.3.0: `%LOCALAPPDATA%\free-context`, copied over
+  once);
+- Linux: `~/.local/share/free-context`;
+- macOS: `~/Library/Application Support/free-context`.
+
+The variable `FREE_CONTEXT_DATA_DIR` changes this folder.

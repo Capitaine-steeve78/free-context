@@ -86,6 +86,16 @@ export const FR: Record<string, string> = {
 		"Free-Context {latest} est disponible (vous avez {version}) : lancez free-context update.",
 	"Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.":
 		"Free-Context mis à jour de {version} vers {latest} : redémarrez votre agent (et le dashboard) pour l'utiliser.",
+	"Free-Context {latest} is available (you have {version}, built from source): run the install script again.":
+		"Free-Context {latest} est disponible (vous avez {version}, compilé depuis les sources) : relancez le script d'installation.",
+	"Built from source: run the install script again to update.":
+		"Compilé depuis les sources : relancez le script d'installation pour mettre à jour.",
+	"Critical security update installed (you still run {version}): restart your agent (and the dashboard) to use it.":
+		"Mise à jour de sécurité critique installée (la version {version} tourne encore) : redémarrez votre agent (et le dashboard) pour l'utiliser.",
+	"Free-Context {version} has a critical security flaw, fixed in {latest}: run free-context update, or the install script again if it was built from source.":
+		"Free-Context {version} a une faille de sécurité critique, corrigée dans la {latest} : lancez free-context update, ou relancez le script d'installation si vous l'avez compilé.",
+	"Team server:": "Serveur d'équipe :",
+	"Built from {source}.": "Compilé depuis {source}.",
 	"No binary is published for this system.":
 		"Aucun binaire n'est publié pour ce système.",
 	"{latest} has no binary for this system yet: try again later.":
@@ -113,6 +123,50 @@ export const FR: Record<string, string> = {
 		"Les 50 premiers résultats : ajoute un mot pour affiner.",
 
 	// Skills
+	"Import a skill folder": "Importer un dossier de skill",
+	"A folder with SKILL.md and its files, subfolders included. You see everything here before it is saved.":
+		"Un dossier avec SKILL.md et ses fichiers, sous-dossiers compris. Tu vois tout ici avant l'enregistrement.",
+	"Nothing is saved yet: these files are saved together with the skill, by its Save button.":
+		"Rien n'est encore enregistré : ces fichiers le seront en même temps que le skill, avec son bouton Enregistrer.",
+	"No skill yet: an admin of the team can add some.":
+		"Aucun skill pour l'instant : un admin de l'équipe peut en ajouter.",
+	"No skill yet: write the first one below, or import a folder.":
+		"Aucun skill pour l'instant : écris le premier ci-dessous, ou importe un dossier.",
+	"No file: a skill can be SKILL.md alone.":
+		"Aucun fichier : un skill peut se limiter à SKILL.md.",
+	"This folder has no SKILL.md.": "Ce dossier n'a pas de SKILL.md.",
+	"This folder holds several skills: choose the folder of one.":
+		"Ce dossier contient plusieurs skills : choisis le dossier d'un seul.",
+	"Imported skill, not saved yet": "Skill importé, pas encore enregistré",
+	"From {folder}: SKILL.md and {n} files.":
+		"Depuis {folder} : SKILL.md et {n} fichiers.",
+	"Hidden files left out: {n}.": "Fichiers cachés laissés de côté : {n}.",
+	"The skill {name} already exists. Replace it, with all its files?":
+		"Le skill {name} existe déjà. Le remplacer, avec tous ses fichiers ?",
+	"{path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.":
+		"{path} : un chemin de fichier utilise des lettres, chiffres, points, tirets et tirets bas, avec 3 dossiers au plus, ex. references/api.md.",
+	"{path}: a file must stay under 100 KB.":
+		"{path} : un fichier doit faire moins de 100 Ko.",
+	"{path}: not a text file.": "{path} : ce n'est pas un fichier texte.",
+	"{path}: seems to contain a secret ({secret}).":
+		"{path} : semble contenir un secret ({secret}).",
+	"{path}: given twice.": "{path} : donné deux fois.",
+	"A skill holds at most 50 files.": "Un skill contient au plus 50 fichiers.",
+	"A skill and its files must stay under 1 MB in all.":
+		"Un skill et ses fichiers doivent faire moins de 1 Mo en tout.",
+	"A skill must stay under 100 KB: link to longer documents.":
+		"Un skill doit faire moins de 100 Ko : mets un lien vers les documents plus longs.",
+	"A skill name uses lowercase letters, digits and hyphens (at most 64), e.g. deploy-checklist.":
+		"Un nom de skill utilise des minuscules, des chiffres et des tirets (64 au plus), ex. deploy-checklist.",
+	'The file must start with a front matter whose name is "{name}":':
+		'Le fichier doit commencer par un en-tête dont le nom (name) est "{name}" :',
+	"The front matter needs a description: it is what tells the agent when to use the skill.":
+		"L'en-tête a besoin d'une description : c'est elle qui dit à l'agent quand utiliser le skill.",
+	"The description must stay under 1024 characters.":
+		"La description doit faire moins de 1024 caractères.",
+	"The skill seems to contain a secret ({secret}).":
+		"Le skill semble contenir un secret ({secret}).",
+	"The skill {name} already exists.": "Le skill {name} existe déjà.",
 	"Team skills": "Skills d'équipe",
 	"Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).":
 		"Des instructions pour les tâches qui reviennent. Les agents voient le nom et la description de chaque skill activé, et ne lisent le reste que si la tâche correspond (<code>skill_list</code>, <code>skill_read</code>).",
@@ -143,6 +197,33 @@ export const FR: Record<string, string> = {
 		"Coût de la passerelle par membre de l'équipe",
 	"no account": "sans compte",
 	"Search a model": "Chercher un modèle",
+	"Sign in": "Se connecter",
+	"Dashboard on the server": "Dashboard sur le serveur",
+	"The team server's own dashboard (port 8788), where everyone signs in with their own team token. Off by default; applies at the next start.":
+		"Le dashboard du serveur d'équipe lui-même (port 8788), où chacun se connecte avec son propre jeton d'équipe. Désactivé par défaut ; s'applique au prochain démarrage.",
+	"Sign out": "Se déconnecter",
+	Token: "Jeton",
+	"Use your own team token (fc_…), the one your admin gave you. It is kept in a cookie for 12 hours, never in the address.":
+		"Utilise ton propre jeton d'équipe (fc_…), celui que ton admin t'a donné. Il est gardé 12 heures dans un cookie, jamais dans l'adresse.",
+	"Team server {server}, signed in as {name} ({role}).":
+		"Serveur d'équipe {server}, connecté en tant que {name} ({role}).",
+	"Team server, signed in as {name} ({role}).":
+		"Serveur d'équipe, connecté en tant que {name} ({role}).",
+	admin: "admin",
+	member: "membre",
+	Read: "Lire",
+	"Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.":
+		"Tes notes enregistrées avec <code>memory_save</code> sur le serveur d'équipe, tous projets confondus. Les notes d'équipe sont partagées par tous.",
+	"Sign in with your token.": "Connecte-toi avec ton jeton.",
+	"Unknown token.": "Jeton inconnu.",
+	"Too many wrong tokens: try again in 15 minutes.":
+		"Trop de jetons faux : réessaie dans 15 minutes.",
+	"Only an admin of the team server can see or change this.":
+		"Seul un admin du serveur d'équipe peut voir ou changer ceci.",
+	"The team server {server} does not answer: {error}":
+		"Le serveur d'équipe {server} ne répond pas : {error}",
+	"The team server {server} is older than this machine: update it to see its data here.":
+		"Le serveur d'équipe {server} est plus ancien que cette machine : mets-le à jour pour voir ses données ici.",
 	"model name": "nom du modèle",
 	"Back to the shipped price": "Revenir au prix livré",
 	"+ Add a model": "+ Ajouter un modèle",
@@ -186,6 +267,15 @@ export const FR: Record<string, string> = {
 	"Update now": "Mettre à jour maintenant",
 	"Checking…": "Recherche…",
 	"Search by meaning": "Recherche par le sens",
+	Resources: "Ressources",
+	"At the next MCP server start.": "Au prochain démarrage du serveur MCP.",
+	"How much of this machine Free-Context may use.":
+		"Quelle part de cette machine Free-Context peut utiliser.",
+	"Cores for search by meaning": "Cœurs pour la recherche par le sens",
+	"Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.":
+		"Chaque cœur fait tourner le modèle dans son propre processus, sous la priorité de tes programmes, avec environ 500 Mo pendant le calcul. Vide : 1, ou 2 sur une machine d'au moins 4 cœurs avec 2 Go libres. Ils s'arrêtent après 5 minutes sans travail.",
+	"Now: {count} core(s) for search by meaning.":
+		"En ce moment : {count} cœur(s) pour la recherche par le sens.",
 	"Lets a search find text that says the same thing with other words, or in another language.":
 		"Permet à une recherche de trouver un texte qui dit la même chose avec d'autres mots, ou dans une autre langue.",
 	Sandbox: "Sandbox",
@@ -249,7 +339,7 @@ export const FR: Record<string, string> = {
 	// Settings: help
 	"stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).":
 		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mets-le à jour avec le script d'installation).",
-	"Once a day, when the MCP server starts, a newer version is installed.":
+	"While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.":
 		"Une fois par jour, au démarrage du serveur MCP, une version plus récente est installée.",
 	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
 		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
@@ -295,13 +385,55 @@ export const FR: Record<string, string> = {
 	"plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).":
 		"plain : la page telle que le site l'envoie. browser : ouverte dans le Chrome ou l'Edge du serveur, pour lire aussi les pages construites en JavaScript (plus lent).",
 
+	// Context tab and heavy sessions
+	Context: "Contexte",
+	"At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.":
+		"À chaque étape, le modèle relit toute la session. Voici ce qu'il a lu dans tes dernières sessions Claude Code sur cette machine (10 au plus, sans les sous-agents) : des tailles seulement, jamais envoyées ailleurs.",
+	"What the model reads": "Ce que le modèle lit",
+	"What the latest session starts with":
+		"Ce que contient le début de la dernière session",
+	"Read again at every step. A plugin or MCP server you do not use here can be turned off for this project: <code>/plugin</code>, <code>/mcp</code>.":
+		"Relu à chaque étape. Un plugin ou un serveur MCP inutile ici peut être désactivé pour ce projet : <code>/plugin</code>, <code>/mcp</code>.",
+	"Latest sessions": "Dernières sessions",
+	"The lighter a session, the less each step reads. <code>/compact</code> at a good stopping point, <code>/clear</code> for another subject, or the <code>autoCompactWindow</code> setting of Claude Code to compact earlier by itself.":
+		"Plus une session est légère, moins chaque étape relit. <code>/compact</code> à un bon moment d'arrêt, <code>/clear</code> pour un autre sujet, ou le réglage <code>autoCompactWindow</code> de Claude Code pour compacter plus tôt tout seul.",
+	"Heavy sessions": "Sessions trop lourdes",
+	"Tells you, not the agent, when a session has become so large that compacting it would save a lot.":
+		"Te prévient, toi et pas l'agent, quand une session est devenue si grosse que la compacter ferait gagner beaucoup.",
+	"Advise to compact from (tokens)":
+		"Conseiller de compacter à partir de (tokens)",
+	"Said once past this size, then once for each time this size again. 0: never.":
+		"Dit une fois au-delà de cette taille, puis une fois à chaque fois cette taille en plus. 0 : jamais.",
+	"At your next message to the agent.": "À ton prochain message à l'agent.",
+	"Start of the session, and what is kept after a compaction":
+		"Début de session, et ce qui est gardé après une compaction",
+	"The agent's own answers and tool calls":
+		"Les réponses de l'agent et ses appels d'outils",
+	"Messages and reminders": "Messages et rappels",
+	"Shell outputs": "Sorties du terminal",
+	"Files read": "Fichiers lus",
+	"Free-Context": "Free-Context",
+	"Other tools": "Autres outils",
+	"tokens read per step, on average": "tokens lus par étape, en moyenne",
+	"tokens in the fullest session": "tokens dans la session la plus remplie",
+	"tokens read in all, most of them from the cache":
+		"tokens lus en tout, la plupart depuis le cache",
+	"Claude Code, your instructions and the first messages":
+		"Claude Code, tes consignes et les premiers messages",
+	"Texts added by hooks": "Textes ajoutés par des hooks",
+	"about {tokens} tokens": "environ {tokens} tokens",
+	Steps: "Étapes",
+	Compactions: "Compactions",
+	"Tokens now": "Tokens maintenant",
+	"At its fullest": "Au plus rempli",
+
 	// When a setting takes effect (sent by the server)
 	"Hooks: at the next agent action. MCP server: at its next start.":
 		"Hooks : à la prochaine action de l'agent. Serveur MCP : à son prochain démarrage.",
 	"At the next gateway start.": "Au prochain démarrage de la passerelle.",
 	"At the next ctx_execute.": "Au prochain ctx_execute.",
 	"At once, on the shared server.": "Tout de suite, sur le serveur partagé.",
-	"At the next daily check (when the MCP server starts).":
+	"At the next look for updates (every five minutes).":
 		"À la prochaine vérification quotidienne (au démarrage du serveur MCP).",
 	"At once, on the shared team server (not on this machine's MCP server).":
 		"Tout de suite, sur le serveur d'équipe (pas sur le serveur MCP de cette machine).",

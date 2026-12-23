@@ -7,22 +7,27 @@ place faire tourner Free-Context sur un serveur et ne garder qu'un client léger
 
 | Sur la machine de chaque développeur : le client léger | Sur le serveur : tout le reste |
 | ------------------------------------------------------ | ------------------------------ |
-| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
+| Démarré par l'agent comme la version locale. Exécute les commandes de `ctx_execute` et `ctx_batch_execute` (c'est là que se trouve le projet) et envoie leur sortie brute au serveur. Relaie les hooks et les autres appels d'outils. Aucune base de données, sauf pendant que le serveur ne répond pas. | Indexation et recherche, aperçus et passages, mémoire (notes d'équipe, et notes personnelles par membre), règles Protect, statistiques, journal de session, gateway et dashboard. |
 
 **Sur le serveur**, une seule commande lance le serveur partagé (port 8789), le gateway (8787) et
-le dashboard (8788) :
+le dashboard (8788) s'il est activé :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
-free-context server --host 0.0.0.0
+free-context server
 ```
 
-Au premier démarrage, elle crée un compte `admin` et affiche son jeton ; ajoute un compte par
-développeur avec `free-context team add <nom>` ou depuis le dashboard. Sans `--token`, le
-dashboard reçoit un nouveau jeton à chaque démarrage, affiché dans la sortie. Le gateway ne
-démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans `gateway.json`. Chaque
-partie peut aussi tourner seule : `free-context serve --http`, `free-context gateway`,
-`free-context dashboard`.
+Il ne répond alors qu'à cette machine, par exemple pour un reverse proxy avec HTTPS. Pour l'ouvrir
+au réseau, donne-lui un certificat : `free-context server --host 0.0.0.0 --tls-cert <fichier>
+--tls-key <fichier>`. Sans certificat, les jetons et les sorties de commandes peuvent être lus en
+chemin.
+
+Au premier démarrage, la commande crée un compte `admin` et affiche son jeton (sans terminal, elle
+l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoute un
+compte par développeur avec `free-context team add <nom>` (`--admin` pour un admin) ou depuis le
+dashboard. Le gateway ne démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans
+`gateway.json`. Chaque partie peut aussi tourner seule : `free-context serve --http`, `free-context
+gateway`, `free-context dashboard`.
 
 **En service systemd (Linux).** Quand systemd tourne, l'installation du serveur demande s'il faut
 le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
@@ -30,18 +35,50 @@ le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
 - tourne sous son propre utilisateur `free-context`, sans droits root, avec son binaire et ses
   données dans `/var/lib/free-context` (il peut ainsi se mettre à jour lui-même) ;
 - démarre au boot et redémarre après un plantage ;
-- redémarre quand son binaire change, donc une mise à jour (la quotidienne, `ctx_update` par un
+- redémarre quand son binaire change, donc une mise à jour (l'automatique, `ctx_update` par un
   admin, ou une nouvelle installation) sert tout de suite ;
-- garde le jeton du dashboard dans `/var/lib/free-context/dashboard.env`, le même à chaque
-  redémarrage.
+- garde qui peut le joindre dans `/etc/free-context/server.env`, lisible par root seulement.
 
-Le premier jeton `admin` est dans `sudo journalctl -u free-context`. Les comptes s'ajoutent avec
+**Qui peut joindre le service.** L'installation le demande : cette machine seulement (par défaut),
+le réseau en HTTPS (elle demande le certificat et sa clé, que l'utilisateur `free-context` doit
+pouvoir lire), ou le réseau en HTTP simple. `FREE_CONTEXT_HOST` (`127.0.0.1` ou `0.0.0.0`),
+`FREE_CONTEXT_TLS_CERT` et `FREE_CONTEXT_TLS_KEY` répondent d'avance. Une nouvelle installation garde
+la réponse, et un service installé avant la v0.7.0 reste ouvert au réseau comme avant. Pour changer,
+modifie ces mêmes noms dans `/etc/free-context/server.env`, puis
+`sudo systemctl restart free-context`.
+
+Le premier jeton `admin` est dans
+`/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lis-le avec `sudo cat`,
+puis supprime le fichier. Les comptes s'ajoutent avec
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
-dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`) :
+dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`, ses réglages
+dans `/etc/free-context`) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
 ```
+
+**Le dashboard d'équipe.** Chaque développeur ouvre le dashboard sur sa propre machine, comme
+d'habitude (`free-context dashboard`) : sur un client léger, il montre les données du serveur
+d'équipe, lues avec le jeton que le client garde déjà. La commande l'ouvre dans ton navigateur, déjà
+connecté, avec un lien qui ne marche qu'une fois ; dans un autre navigateur, connecte-toi avec ton
+jeton d'équipe. Ce que chacun voit dépend de son compte, et le serveur le vérifie à chaque requête :
+
+| Compte | Voit et peut changer |
+| ------ | -------------------- |
+| membre | Sa propre activité, ses graphiques et ses coûts de passerelle, ses propres notes de mémoire (et peut les supprimer), et les skills de l'équipe, en lecture. |
+| admin  | Tout : l'activité de toute l'équipe, les comptes, les réglages du serveur et ses mises à jour, les skills. |
+
+La version et son bouton de mise à jour, l'onglet Contexte et l'onglet Code restent ceux de la
+machine du développeur : pour mettre à jour le serveur sans attendre, un admin demande `ctx_update`
+à son agent. Ce qui n'est pas donné à un membre est refusé par le serveur, quoi que montre la page.
+Le jeton d'un admin permet de gérer le serveur et ses comptes depuis n'importe quelle machine, même
+quand le dashboard du serveur est désactivé : travaille au quotidien avec un compte membre, et garde
+le compte admin pour la gestion. Le dashboard du serveur lui-même (port 8788) est désactivé par
+défaut ; `free-context remote dashboard on` l'active, au prochain démarrage. On s'y connecte avec
+son propre jeton d'équipe : la connexion dure 12 heures, dans un cookie, et s'arrête tout de suite
+si le compte est supprimé. Depuis la 0.7.0, il n'y a plus de jeton unique pour le dashboard :
+`--token` et `FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à `free-context server`.
 
 **Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
 
@@ -56,12 +93,22 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 (Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
 L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
 `free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
-peuvent remplacer ce fichier.
+peuvent remplacer ce fichier. Avec `FREE_CONTEXT_TOKEN`, `install --connect` n'a pas besoin de
+`--token`.
 
 **Si le serveur ne répond pas** (au démarrage sous 5 secondes, ou pendant une session), le client
-bascule sur le mode tout-local pour le reste de la session : mêmes outils, avec les données de
-cette machine. Une commande n'est jamais lancée deux fois dans ce cas. Redémarre l'agent pour
-réutiliser le serveur.
+bascule sur le mode tout-local : mêmes outils, avec les données de cette machine. Une commande
+n'est jamais lancée deux fois dans ce cas. Chaque minute, il réessaie le serveur, et y revient
+quand celui-ci a répondu deux fois de suite : un serveur qui va et vient ne fait pas basculer la
+session sans cesse.
+
+Il envoie alors au serveur, en arrière-plan, ce qui a été indexé sur cette machine pendant son
+absence, pour que l'équipe le retrouve : seulement cela, jamais ce que la machine avait indexé
+avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, du serveur, les tiennes ou
+celles par défaut), ou ce qui ressemble à un secret, reste sur cette machine. L'agent est prévenu
+de ce qui a été envoyé, et te le dit. Si le serveur repart entre-temps, le reste part la fois
+suivante, sans doublon. Pour tout garder sur cette machine, ajoute `"sendOffline": false` à
+`client.json`.
 
 Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
 les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
@@ -76,15 +123,15 @@ lui : les recherches des autres ne les trouvent pas. Les pages web (`ctx_fetch_a
 `ctx_crawl`) sont communes à toute l'équipe. Un fichier donné à `ctx_index` est lu par le client,
 sur la machine du développeur.
 
-**Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec
-`"render": "browser"` dans `web.json` (Paramètres du dashboard, « Web pages »),
-`ctx_fetch_and_index` et `ctx_crawl` ouvrent les pages HTML dans le Chrome ou l'Edge installé sur
-le serveur : le texte construit par les scripts est indexé aussi. Rien n'est téléchargé : il faut
-`playwright-core` dans le dossier de données (`npm install playwright-core` dedans ; l'installation
-npm l'a déjà) et Chrome, Edge ou Chromium (ou `FREE_CONTEXT_BROWSER` qui pointe vers l'un d'eux).
-Sans eux, la page est indexée comme avant et le journal du serveur dit pourquoi. C'est plus lent
-et ça exécute le code du site : c'est pour ça que ça reste sur le serveur. Chaque requête de la
-page est vérifiée comme un fetch simple ; téléchargements et pop-ups refusés ; 20 s par page.
+**Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec `"render": "browser"`
+dans `web.json` (Réglages du dashboard, « Pages web »), `ctx_fetch_and_index` et `ctx_crawl` ouvrent
+les pages HTML dans le Chrome ou l'Edge installé sur le serveur : le texte construit par les scripts
+est indexé aussi. Rien n'est téléchargé : il faut `playwright-core` dans le dossier de données (`npm
+install playwright-core` dedans ; une installation construite depuis le code source l'a déjà) et
+Chrome, Edge ou Chromium (ou `FREE_CONTEXT_BROWSER` qui pointe vers l'un d'eux). Sans eux, la page
+est indexée comme avant et le journal du serveur dit pourquoi. C'est plus lent et ça exécute le code
+du site : c'est pour ça que ça reste sur le serveur. Chaque requête de la page est vérifiée comme un
+fetch simple ; téléchargements et pop-ups refusés ; 20 s par page.
 
 D'autres clients MCP peuvent aussi utiliser directement l'index et la mémoire du serveur, sans
 exécuter de code :

@@ -133,12 +133,12 @@ export class ActivityLog {
 	readonly #prices: PriceTable;
 
 	constructor(path: string, prices: PriceTable = {}) {
-		this.#db = openDatabase(path);
-		this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
-		this.#db.exec(SCHEMA);
-		// Databases created before idea 9 quater have no "user" column: add it.
-		if (!columnsOf(this.#db, "gateway_requests").includes("user"))
-			this.#db.exec("ALTER TABLE gateway_requests ADD COLUMN user TEXT");
+		this.#db = openDatabase(path, (db) => {
+			db.exec(SCHEMA);
+			// Databases created before idea 9 quater have no "user" column: add it.
+			if (!columnsOf(db, "gateway_requests").includes("user"))
+				db.exec("ALTER TABLE gateway_requests ADD COLUMN user TEXT");
+		});
 		this.#prices = prices;
 	}
 

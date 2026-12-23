@@ -1,5 +1,5 @@
 // Updates the standalone binary from GitHub Releases: `free-context update`, the dashboard's
-// Update button, and a check at most once a day when the MCP server starts.
+// Update button, and by itself while Free-Context runs (update-watch.ts).
 // The new binary must match the SHA-256 published next to it by the release workflow.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,31 +14,38 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
-import { isStandalone } from "./assets.js";
-import { readSettings, writeJson } from "./core/config.js";
+import { builtFrom, isStandalone } from "./assets.js";
+import { writeJson } from "./core/config.js";
 import { VERSION } from "./version.js";
 
 const REPO = "Capitaine-steeve78/free-context";
 const API = `https://api.github.com/repos/${REPO}/releases`;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** update.json in the data folder (written by the install scripts, editable in the dashboard). */
 export const updateFileSchema = z.object({
 	/** stable: full releases (the newest pre-release when there is none); prerelease: the newest
 	 *  release of all; main: built from source, so not updated from here. */
 	channel: z.enum(["stable", "prerelease", "main"]).default("stable"),
-	/** Check, and install, once a day. */
+	/** Install the new versions by itself (update-watch.ts). */
 	auto: z.boolean().default(true),
 	/** The agent may install the update itself (ctx_update). */
 	agent: z.boolean().default(true),
 });
 export type UpdateSettings = z.infer<typeof updateFileSchema>;
 export const UPDATE_FILE = "update.json";
-/** When the last daily check ran, kept apart from the settings the user edits. */
-const LAST_CHECK_FILE = "update-last-check.txt";
 
 export function readUpdateSettings(dataDir: string): UpdateSettings {
-	return readSettings(dataDir, UPDATE_FILE, updateFileSchema);
+	const file = join(dataDir, UPDATE_FILE);
+	if (!existsSync(file)) return updateFileSchema.parse({});
+	try {
+		return updateFileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+	} catch {
+		// It may have said no to automatic updates: until it is repaired, only the user installs one.
+		console.error(
+			`free-context: ${file} is not valid, automatic updates are off until it is fixed.`,
+		);
+		return updateFileSchema.parse({ auto: false, agent: false });
+	}
 }
 
 export function saveUpdateSettings(
@@ -116,6 +123,9 @@ async function github(url: string, fetchFn: Fetch): Promise<Response> {
 
 interface Release {
 	tag_name: string;
+	/** Not published yet: only listed to a GITHUB_TOKEN that can write to the repository. */
+	draft?: boolean;
+	published_at?: string | null;
 	prerelease?: boolean;
 	assets: {
 		name: string;
@@ -129,6 +139,8 @@ interface Release {
 export async function findRelease(
 	channel: UpdateSettings["channel"],
 	fetchFn: Fetch = fetch,
+	/** The newest one up to this version. */
+	upTo?: string,
 ): Promise<Release | undefined> {
 	// Only tags v1.2.3 are versions of Free-Context: other releases hold files it downloads (the
 	// embedding model, for one). Highest version first: GitHub does not list them in that order
@@ -136,12 +148,14 @@ export async function findRelease(
 	const all = await github(`${API}?per_page=30`, fetchFn);
 	if (!all.ok) throw new Error(`GitHub answered ${all.status}.`);
 	const versions = ((await all.json()) as Release[])
-		.filter((r) => /^v\d/.test(r.tag_name))
+		.filter((r) => !r.draft && /^v\d/.test(r.tag_name))
 		.sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 	// stable: the newest full release, or the newest pre-release when there is none.
-	if (channel === "stable")
-		return versions.find((r) => !r.prerelease) ?? versions[0];
-	return versions[0];
+	const full = versions.filter((r) => !r.prerelease);
+	const offered = channel === "stable" && full.length > 0 ? full : versions;
+	return offered.find(
+		(r) => upTo === undefined || compareVersions(r.tag_name, upTo) <= 0,
+	);
 }
 
 /**
@@ -166,6 +180,8 @@ export interface UpdateResult {
 	message: string;
 	updated: boolean;
 	latest?: string | undefined;
+	/** `latest` is newer than the version installed. */
+	available?: boolean;
 }
 
 /**
@@ -178,39 +194,62 @@ export async function update(
 		checkOnly?: boolean;
 		fetchFn?: Fetch;
 		executable?: string;
+		/** Leaves a version published less than this ago: it may still be withdrawn. */
+		minAgeMs?: number;
+		/** The version that fixes a critical flaw: up to it, a release does not wait for its age. */
+		urgent?: string | undefined;
 		/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
 		onProgress?: (received: number, total: number) => void;
 	} = {},
 ): Promise<UpdateResult> {
 	const fetchFn = options.fetchFn ?? fetch;
-	const unchanged = (message: string, latest?: string) => ({
+	const unchanged = (message: string, latest?: string, available = false) => ({
 		updated: false,
 		latest,
+		available,
 		message,
 	});
 	const { channel } = readUpdateSettings(dataDir);
-	if (channel === "main")
-		return unchanged(
-			"Installed from the main branch: run the install script again to update.",
-		);
 	const executable = options.executable ?? process.execPath;
-	if (!options.executable && !isStandalone())
+	const fromSource =
+		channel === "main" || (!options.executable && !isStandalone());
+	if (fromSource && !options.checkOnly)
 		return unchanged(
-			"Installed with npm: run the install script again, or npm install -g, to update.",
+			"Built from source: run the install script again to update.",
 		);
 	const name = assetName();
-	if (!name) return unchanged("No binary is published for this system.");
+	if (!name && !fromSource)
+		return unchanged("No binary is published for this system.");
+	// This process may be older than the binary on disk: another one may have updated it.
+	const current = options.executable ? VERSION : installedVersion();
 
-	const release = await findRelease(channel, fetchFn);
-	if (!release || compareVersions(release.tag_name, VERSION) <= 0)
+	const { minAgeMs, urgent } = options;
+	const tooRecent = (r: Release) =>
+		minAgeMs !== undefined &&
+		(urgent === undefined || compareVersions(r.tag_name, urgent) > 0) &&
+		Date.now() - Date.parse(r.published_at ?? "") < minAgeMs;
+	let release = await findRelease(channel, fetchFn);
+	// A normal version came out just after the critical one: that one first.
+	if (release && urgent !== undefined && tooRecent(release))
+		release = (await findRelease(channel, fetchFn, urgent)) ?? release;
+	if (!release || compareVersions(release.tag_name, current) <= 0)
 		return unchanged(
-			`Free-Context ${VERSION} is up to date (${channel} channel).`,
+			`Free-Context ${current} is up to date (${channel} channel).`,
 			release?.tag_name,
 		);
 	if (options.checkOnly)
 		return unchanged(
-			`Free-Context ${release.tag_name} is available (you have ${VERSION}): run free-context update.`,
+			fromSource
+				? `Free-Context ${release.tag_name} is available (you have ${builtFrom() ?? VERSION}, built from source): run the install script again.`
+				: `Free-Context ${release.tag_name} is available (you have ${current}): run free-context update.`,
 			release.tag_name,
+			true,
+		);
+	if (tooRecent(release))
+		return unchanged(
+			`${release.tag_name} has just been released: it will be installed a little later.`,
+			release.tag_name,
+			true,
 		);
 
 	const asset = release.assets.find((a) => a.name === name);
@@ -260,7 +299,7 @@ export async function update(
 	return {
 		updated: true,
 		latest: release.tag_name,
-		message: `Free-Context updated from ${VERSION} to ${release.tag_name}: restart your agent (and the dashboard) to use it.`,
+		message: `Free-Context updated from ${current} to ${release.tag_name}: restart your agent (and the dashboard) to use it.`,
 	};
 }
 
@@ -269,9 +308,15 @@ export async function update(
  * can be renamed, so the old one is moved aside first; on Unix a rename replaces the name only.
  */
 function replaceExecutable(executable: string, binary: Buffer): void {
-	const fresh = `${executable}.new`;
-	writeFileSync(fresh, binary);
-	if (process.platform === "win32") {
+	// One per process: two updates at the same time must not write the same file.
+	const fresh = `${executable}.new-${process.pid}`;
+	try {
+		writeFileSync(fresh, binary);
+		if (process.platform !== "win32") {
+			chmodSync(fresh, 0o755);
+			renameSync(fresh, executable);
+			return;
+		}
 		// Old copies left by earlier updates; one still running cannot be deleted and stays.
 		const folder = dirname(executable);
 		for (const name of readdirSync(folder))
@@ -279,28 +324,17 @@ function replaceExecutable(executable: string, binary: Buffer): void {
 				try {
 					rmSync(join(folder, name), { force: true });
 				} catch {}
-		renameSync(executable, `${executable}.old-${Date.now()}`);
-	} else {
-		chmodSync(fresh, 0o755);
+		const old = `${executable}.old-${Date.now()}`;
+		renameSync(executable, old);
+		try {
+			renameSync(fresh, executable);
+		} catch (error) {
+			// An antivirus or a lock: without the old one back, there would be no program left.
+			renameSync(old, executable);
+			throw error;
+		}
+	} catch (error) {
+		rmSync(fresh, { force: true });
+		throw error;
 	}
-	renameSync(fresh, executable);
-}
-
-/**
- * The daily check, started in the background by the MCP server. Never throws, never waits:
- * a failed check (no network...) just tries again the next day.
- */
-export function updateDaily(dataDir: string): void {
-	const settings = readUpdateSettings(dataDir);
-	// No network in CI, and only the standalone binary updates itself.
-	if (!settings.auto || process.env.CI || !isStandalone()) return;
-	const stamp = join(dataDir, LAST_CHECK_FILE);
-	const last = existsSync(stamp) ? Number(readFileSync(stamp, "utf8")) : 0;
-	if (Date.now() - last < DAY_MS) return;
-	writeFileSync(stamp, String(Date.now()));
-	update(dataDir)
-		.then((result) => {
-			if (result.updated) console.error(`free-context: ${result.message}`);
-		})
-		.catch(() => {});
 }

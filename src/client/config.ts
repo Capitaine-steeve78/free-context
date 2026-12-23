@@ -9,6 +9,11 @@ export interface RemoteConfig {
 	server: string;
 	/** The developer's team token. */
 	token: string;
+	/**
+	 * When the server is back after an outage, send it what was indexed here meanwhile, so the
+	 * team finds it. Default: yes; `"sendOffline": false` in client.json keeps it here.
+	 */
+	sendOffline?: boolean;
 }
 
 /** client.json in the data folder, written by `free-context install --connect`. */
@@ -29,7 +34,11 @@ export function readClientConfig(
 	const server = env.FREE_CONTEXT_SERVER ?? config.server;
 	const token = env.FREE_CONTEXT_TOKEN ?? config.token;
 	if (!server || !token) return undefined;
-	return { server: baseAddress(server), token };
+	return {
+		server: baseAddress(server),
+		token,
+		...(config.sendOffline === false ? { sendOffline: false } : {}),
+	};
 }
 
 /** The server's address, accepted with or without the /mcp path. */

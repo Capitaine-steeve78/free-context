@@ -11,23 +11,29 @@
 #     light client of a team server (--connect). FREE_CONTEXT_MODE=all|server|client; for a
 #     client, FREE_CONTEXT_SERVER and FREE_CONTEXT_TOKEN give the server and the token.
 #   - what to install: the latest release (default), the latest pre-release, or the main branch.
-#     FREE_CONTEXT_CHANNEL=stable|prerelease|main.
+#     FREE_CONTEXT_CHANNEL=stable|prerelease|main, or a version to build from its source (v0.7.0).
 # With no terminal, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # On Linux with systemd, a team server install also asks whether to run it as a service
 # (FREE_CONTEXT_SERVICE=yes|no answers ahead): its own user without root rights, started at boot,
-# restarted after a crash and after an update. Remove it with:
+# restarted after a crash and after an update. It then asks who may reach it: this machine only
+# (default), the network over HTTPS, or the network over plain HTTP. FREE_CONTEXT_HOST (127.0.0.1 or
+# 0.0.0.0), FREE_CONTEXT_TLS_CERT and FREE_CONTEXT_TLS_KEY answer ahead. The answer is kept in
+# /etc/free-context/server.env: a later install follows it. Remove the service with:
 #   curl -fsSL .../install.sh | sh -s -- --uninstall-service
 # FREE_CONTEXT_BINARY=<file> installs that binary instead of downloading one (tests).
 #
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release for this system, which needs nothing
 #      else; it goes to ~/.local/bin (or $FREE_CONTEXT_BIN_DIR);
-#   2. with Node.js 24+ and npm: the prebuilt archive of the latest release;
-#   3. the source of the latest release, or of the main branch if there is no release;
-#   4. git clone, which uses your own git credentials (useful for a private repository).
+#   2. with Node.js 24+ and npm: the source of the latest release, or of the main branch if there
+#      is no release;
+#   3. git clone, which uses your own git credentials (useful for a private repository).
 # Set GITHUB_TOKEN to download from a private repository without git.
 set -eu
+
+# Everything is in one function, called on the last line: a download cut halfway runs nothing.
+main() {
 
 REPO="Capitaine-steeve78/free-context"
 SERVER=0
@@ -41,28 +47,82 @@ SERVICE_USER=free-context
 SERVICE_HOME=/var/lib/free-context
 # The binary lives in the service user's home: the server can then update itself without root.
 SERVICE_BIN=$SERVICE_HOME/bin/free-context
+# Its settings (address, certificate): root's, read by systemd.
+SERVICE_CONF=/etc/free-context
+SERVICE_ENV=$SERVICE_CONF/server.env
 UNITS=/etc/systemd/system
-# Root rights for creating the user and the units only: sudo when not root already.
+# Root rights for the user, the units and /etc only: sudo when not root already. Nothing is written
+# as root inside $SERVICE_HOME, where the service could put links to other places.
 as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 as_service() { as_root env HOME="$SERVICE_HOME" setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --init-groups "$@"; }
+
+# A setting of the service: the one of $SERVICE_ENV.
+service_setting() { as_root sed -n "s/^$1=//p" "$SERVICE_ENV" 2>/dev/null | tail -n 1; }
+# An option of the command line in the service's unit (installs before 0.7.0 kept them there).
+unit_option() { sed -n "s/^ExecStart=.* --$1 \([^ ]*\).*/\1/p" "$UNITS/free-context.service" 2>/dev/null; }
+
+# Who may reach the service: sets HOST, CERT and KEY from the variables, else what the last
+# install kept, else the question, else this machine only.
+choose_access() {
+	HOST=${FREE_CONTEXT_HOST:-} CERT=${FREE_CONTEXT_TLS_CERT:-} KEY=${FREE_CONTEXT_TLS_KEY:-}
+	if [ -z "$HOST$CERT$KEY" ]; then
+		if as_root test -f "$SERVICE_ENV"; then
+			HOST=$(service_setting FREE_CONTEXT_HOST)
+			CERT=$(service_setting FREE_CONTEXT_TLS_CERT)
+			KEY=$(service_setting FREE_CONTEXT_TLS_KEY)
+		elif [ -f "$UNITS/free-context.service" ]; then
+			HOST=$(unit_option host) CERT=$(unit_option tls-cert) KEY=$(unit_option tls-key)
+		elif has_tty; then
+			printf 'Who may reach the team server?
+  1. this machine only (default), for example behind a reverse proxy with HTTPS
+  2. the network, over HTTPS: the files of a certificate and of its key are asked next
+  3. the network, over plain HTTP: tokens and command outputs can be read on the way
+Your choice [1]: '
+			read -r answer </dev/tty || answer=
+			case "$answer" in
+				2)
+					HOST=0.0.0.0
+					printf 'Certificate file (full path): '
+					read -r CERT </dev/tty || CERT=
+					printf 'Key file (full path): '
+					read -r KEY </dev/tty || KEY=
+					[ -n "$CERT" ] || fail "HTTPS needs a certificate and its key: the service was not installed."
+					;;
+				3) HOST=0.0.0.0 ;;
+			esac
+		fi
+	fi
+	HOST=${HOST:-127.0.0.1}
+	[ -n "$CERT$KEY" ] || return 0
+	for file in "$CERT" "$KEY"; do
+		case "$file" in /*) ;; *) fail "HTTPS needs the full path of both the certificate and its key." ;; esac
+		as_service test -r "$file" ||
+			fail "the $SERVICE_USER user cannot read $file: give it the right to, then run this again."
+	done
+}
 
 install_service() {
 	step "Creating the $SERVICE_USER user and its service"
 	id "$SERVICE_USER" >/dev/null 2>&1 ||
 		as_root useradd --system --home-dir "$SERVICE_HOME" --create-home --shell /usr/sbin/nologin "$SERVICE_USER"
-	as_root install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 750 "$SERVICE_HOME" "$SERVICE_HOME/bin"
-	as_root install -o "$SERVICE_USER" -g "$SERVICE_USER" -m 755 "$1" "$SERVICE_BIN"
+	as_root install -d -m 750 "$SERVICE_HOME"
+	# Kept by an uninstall, which gave it to root: back to the service, whose number may be new.
+	[ "$(as_root stat -c %U "$SERVICE_HOME")" = "$SERVICE_USER" ] ||
+		as_root chown -Rh "$SERVICE_USER:$SERVICE_USER" "$SERVICE_HOME"
+	choose_access
+	as_service sh -c 'umask 022; mkdir -p "${1%/*}" && cat >"$1.new" && chmod 755 "$1.new" && mv -f "$1.new" "$1"' sh "$SERVICE_BIN" <"$1"
 	# Its settings, in its own data folder: reached from elsewhere, same update channel.
 	as_service "$SERVICE_BIN" remote on
 	as_service "$SERVICE_BIN" update channel "$CHANNEL" >/dev/null
 	tty_in as_service "$SERVICE_BIN" embeddings
-	# A dashboard token that stays the same across restarts, readable by the service only.
-	if ! as_root test -f "$SERVICE_HOME/dashboard.env"; then
-		token=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')
-		printf 'FREE_CONTEXT_DASHBOARD_TOKEN=%s\n' "$token" | as_root tee "$SERVICE_HOME/dashboard.env" >/dev/null
-		as_root chown "$SERVICE_USER:$SERVICE_USER" "$SERVICE_HOME/dashboard.env"
-		as_root chmod 600 "$SERVICE_HOME/dashboard.env"
-	fi
+	# The lines added by hand are kept (not the dashboard token of installs before 0.7.0, no longer used).
+	others=$(as_root cat "$SERVICE_ENV" 2>/dev/null | grep -vE '^FREE_CONTEXT_(DASHBOARD_TOKEN|HOST|TLS_CERT|TLS_KEY)=') || others=
+	as_root install -d -m 755 "$SERVICE_CONF"
+	{
+		printf 'FREE_CONTEXT_HOST=%s\n' "$HOST"
+		[ -z "$CERT" ] || printf 'FREE_CONTEXT_TLS_CERT=%s\nFREE_CONTEXT_TLS_KEY=%s\n' "$CERT" "$KEY"
+		[ -z "$others" ] || printf '%s\n' "$others"
+	} | as_root sh -c 'umask 077; cat >"$1"' sh "$SERVICE_ENV"
 	as_root tee "$UNITS/free-context.service" >/dev/null <<UNIT
 [Unit]
 Description=Free-Context team server
@@ -73,8 +133,8 @@ Wants=network-online.target
 User=$SERVICE_USER
 Group=$SERVICE_USER
 Environment=HOME=$SERVICE_HOME
-EnvironmentFile=$SERVICE_HOME/dashboard.env
-ExecStart=$SERVICE_BIN server --host 0.0.0.0
+EnvironmentFile=$SERVICE_ENV
+ExecStart=$SERVICE_BIN server --host \${FREE_CONTEXT_HOST}
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
@@ -106,9 +166,20 @@ Type=oneshot
 ExecStart=/bin/systemctl try-restart free-context.service
 UNIT
 	as_root systemctl daemon-reload
+	# After many restarts in a few seconds, systemd refuses the next one: not here. (Unknown yet: no counter.)
+	as_root systemctl reset-failed free-context.service 2>/dev/null || true
 	as_root systemctl enable --now free-context.service free-context-restart.path
-	step "Free-Context runs as a service. The first admin token is in: sudo journalctl -u free-context"
-	step "Dashboard token: sudo cat $SERVICE_HOME/dashboard.env"
+	# Already running before this install: with the new settings from now on.
+	as_root systemctl restart free-context.service
+	as_service rm -f "$SERVICE_HOME/dashboard.env"
+	step "Free-Context runs as a service."
+	case "$HOST$CERT" in
+		127.0.0.1* | localhost* | ::1*) step "Only this machine can reach it." ;;
+		*/*) step "The network can reach it, over HTTPS." ;;
+		*) step "Warning: the network can reach it over plain HTTP: tokens and command outputs can be read on the way." ;;
+	esac
+	step "To change who can reach it: edit $SERVICE_ENV, then sudo systemctl restart free-context (see docs/team-server.md)."
+	step "On a new server, the first admin token is in (read it, then delete it): sudo cat $SERVICE_HOME/.local/share/free-context/first-admin-token.txt"
 	step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
 }
 
@@ -117,9 +188,15 @@ uninstall_service() {
 	as_root systemctl disable --now free-context.service free-context-restart.path 2>/dev/null || true
 	as_root rm -f "$UNITS/free-context.service" "$UNITS/free-context-restart.path" "$UNITS/free-context-restart.service"
 	as_root systemctl daemon-reload
-	# The data (accounts, index, settings) is kept: the user goes, its folder stays.
+	# The data (accounts, index, settings) is kept: the user goes, its folder stays, given to root so
+	# that a later user with the same number cannot read it.
 	id "$SERVICE_USER" >/dev/null 2>&1 && as_root userdel "$SERVICE_USER"
-	step "Done. Its data is still in $SERVICE_HOME: delete that folder to remove it too."
+	if as_root test -d "$SERVICE_HOME"; then
+		as_root chown root:root "$SERVICE_HOME"
+		as_root chmod 700 "$SERVICE_HOME"
+		as_root chown -Rh root:root "$SERVICE_HOME"
+	fi
+	step "Done. Its data is still in $SERVICE_HOME and its settings in $SERVICE_CONF: delete both to remove them too."
 }
 if [ "${1:-}" = "--uninstall-service" ]; then
 	uninstall_service
@@ -185,35 +262,46 @@ file_sha256() {
 
 # Without a binary: npm installs the release archive, or the source it builds.
 install_with_npm() {
-	command -v node >/dev/null 2>&1 || fail "no binary to download: Node.js 24 or newer is required to build Free-Context: https://nodejs.org"
+	command -v node >/dev/null 2>&1 || fail "building Free-Context from source needs Node.js 24 or newer: https://nodejs.org"
 	command -v npm >/dev/null 2>&1 || fail "npm is required (it comes with Node.js)."
 	NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 	[ "$NODE_MAJOR" -ge 24 ] || fail "Node.js 24 or newer is required (found $(node -v))."
-	if [ "$CHANNEL" != main ] && fetch -o "$WORK/free-context.tgz" "$DOWNLOAD/free-context.tgz" 2>/dev/null; then
-		PACKAGE="$WORK/free-context.tgz"
-		step "Using the prebuilt archive of the latest release"
+	# The tag of the chosen release, or main.
+	REF=${TAG:-main}
+	step "Building from source ($REF)"
+	mkdir "$WORK/src"
+	if fetch -o "$WORK/source.tgz" "https://api.github.com/repos/$REPO/tarball/$REF" 2>/dev/null; then
+		tar -xzf "$WORK/source.tgz" -C "$WORK/src" --strip-components=1
+		# GitHub names the folder of the archive after the commit.
+		COMMIT=$(tar -tzf "$WORK/source.tgz" | sed -n '1s/.*-\([0-9a-f]\{7\}\)[0-9a-f]*\/$/\1/p')
+	elif command -v git >/dev/null 2>&1 &&
+		git clone --quiet --depth 1 --branch "$REF" "https://github.com/$REPO.git" "$WORK/src" 2>/dev/null; then
+		COMMIT=$(git -C "$WORK/src" rev-parse --short=7 HEAD)
 	else
-		# The tag of the chosen release, or main.
-		REF=${TAG:-main}
-		step "No prebuilt archive: building from source ($REF)"
-		mkdir "$WORK/src"
-		if fetch -o "$WORK/source.tgz" "https://api.github.com/repos/$REPO/tarball/$REF" 2>/dev/null; then
-			tar -xzf "$WORK/source.tgz" -C "$WORK/src" --strip-components=1
-		elif command -v git >/dev/null 2>&1 &&
-			git clone --quiet --depth 1 --branch "$REF" "https://github.com/$REPO.git" "$WORK/src" 2>/dev/null; then
-			:
-		else
-			fail "cannot download $REPO. If the repository is private, either set GITHUB_TOKEN
-(a token that can read it) or make sure 'git clone https://github.com/$REPO.git' works."
-		fi
-		step "Building"
-		(cd "$WORK/src" && npm install --silent --no-audit --no-fund && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
-			fail "the build failed (see the messages above)."
-		PACKAGE=$(ls "$WORK"/free-context-*.tgz)
+		fail "cannot download the source of $REF. Check that this version exists:
+https://github.com/$REPO/tags. If the repository is private, set GITHUB_TOKEN (a token that can read it)."
 	fi
+	# Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
+	BUILT_FROM=$REF
+	[ "$REF" != main ] || BUILT_FROM="main, $COMMIT"
+	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
+	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
+		# Tags before v0.7.0 carry the previous number.
+		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
+		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
+		fail "the build failed (see the messages above)."
+	PACKAGE=$(ls "$WORK"/free-context-*.tgz)
 	step "Installing the free-context command"
-	npm install -g --silent --no-audit --no-fund "$PACKAGE" ||
+	# The binary of an earlier install (npm's own command is a link) would be found first.
+	old="$BIN_DIR/free-context"
+	if [ -f "$old" ] && [ ! -L "$old" ]; then mv -f "$old" "$old.old"; else old=; fi
+	if ! npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
+		[ -z "$old" ] || mv -f "$old.old" "$old"
 		fail "npm could not install globally. On Linux, try with sudo or set an npm prefix you own."
+	fi
+	[ -z "$old" ] || rm -f "$old.old"
+	FC="$(npm prefix -g)/bin/free-context"
+	[ -x "$FC" ] || FC=free-context # found through PATH
 }
 
 BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
@@ -257,9 +345,17 @@ fi
 
 CHANNEL=${FREE_CONTEXT_CHANNEL:-}
 if [ -z "$CHANNEL" ] && has_tty; then
-	printf 'What to install?\n  1. the latest release (default)\n  2. the latest pre-release\n  3. the main branch (built from source, needs Node.js 24+)\nYour choice [1]: '
+	printf 'What to install?\n  1. the latest release (default)\n  2. the latest pre-release\n  3. the main branch (built from source, needs Node.js 24+)\n  4. a version of your choice (built from source, needs Node.js 24+)\nYour choice [1]: '
 	read -r answer </dev/tty || answer=
-	case "$answer" in 2) CHANNEL=prerelease ;; 3) CHANNEL=main ;; *) CHANNEL=stable ;; esac
+	case "$answer" in
+		2) CHANNEL=prerelease ;;
+		3) CHANNEL=main ;;
+		4)
+			printf 'Which version (for example v0.7.0)? '
+			read -r CHANNEL </dev/tty || CHANNEL=
+			;;
+		*) CHANNEL=stable ;;
+	esac
 fi
 CHANNEL=${CHANNEL:-stable}
 
@@ -268,41 +364,46 @@ CHANNEL=${CHANNEL:-stable}
 # as its embedding model. Sorted by numbers, a final version after its test ones (-dev001).
 release_tag() {
 	# The API answers on one line: one field per line first.
-	fetch "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' |
+	fetch "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p; s/.*"draft": *true.*/draft/p' |
+		# A draft, listed to a GITHUB_TOKEN that can write, is not published yet: its tag is dropped.
+		awk '$0 != "draft" { if (tag) print tag; tag = $0 } $0 == "draft" { tag = "" } END { if (tag) print tag }' |
 		awk '{ t = substr($0, 2); n = split(t, p, /[.-]/); d = p[4]; gsub(/[^0-9]/, "", d)
 			printf "%d %d %d %d %d %s\n", p[1], p[2], p[3], (n > 3 ? 0 : 1), d, $0 }' |
 		sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6
 }
 API="https://api.github.com/repos/$REPO/releases"
+SOURCE=0
 case "$CHANNEL" in
 	# releases/latest skips pre-releases; with none, the newest pre-release.
 	stable) TAG=$(release_tag "$API/latest"); [ -n "$TAG" ] || TAG=$(release_tag "$API?per_page=30") ;;
 	prerelease) TAG=$(release_tag "$API?per_page=30") ;; # the newest, pre-releases included
-	main) TAG= ;;
-	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease or main." ;;
+	main) TAG='' SOURCE=1 ;;
+	# A version to build from source. For the updates it is as main: never installed by itself.
+	v[0-9]*.[0-9]*.[0-9]*) TAG=$CHANNEL SOURCE=1 CHANNEL=main ;;
+	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease, main or a version such as v0.7.0." ;;
 esac
 if [ -n "$TAG" ]; then
 	step "Installing $TAG"
 	DOWNLOAD="https://github.com/$REPO/releases/download/$TAG"
 else
 	# API out of reach (rate limit): GitHub's own link to the latest full release.
-	[ "$CHANNEL" = main ] && step "Installing the main branch"
+	[ "$SOURCE" -eq 1 ] && step "Installing the main branch"
 	DOWNLOAD="https://github.com/$REPO/releases/latest/download"
 fi
-if [ "$CHANNEL" != main ] && install_binary; then
+if [ "$SOURCE" -eq 0 ] && install_binary; then
 	FC="$BIN_DIR/free-context"
+	SERVICE=${FREE_CONTEXT_SERVICE:-}
 else
-	install_with_npm
-	FC=free-context
+	install_with_npm # sets FC
+	SERVICE=no       # the service needs the standalone binary, which updates itself
 fi
 
 # The daily update follows the same channel.
 "$FC" update channel "$CHANNEL" >/dev/null 2>&1 || true
 
 if [ "$MODE" = server ]; then
-	SERVICE=${FREE_CONTEXT_SERVICE:-}
-	# Linux with systemd running, and the standalone binary (it updates itself).
-	if [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && [ "$FC" != free-context ]; then
+	# Linux with systemd running.
+	if [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && [ "$SERVICE" != no ]; then
 		if [ -z "$SERVICE" ] && has_tty; then
 			printf 'Run the team server as a systemd service (its own user, started at boot)? [Y/n]: '
 			read -r answer </dev/tty || answer=
@@ -317,13 +418,21 @@ if [ "$MODE" = server ]; then
 		# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 		"$FC" remote on
 		tty_in "$FC" embeddings
-		step "Done. Start the team server with: free-context server --host 0.0.0.0"
+		step "Done. Start the team server with: free-context server"
+		step "To open it to the network: --host 0.0.0.0 --tls-cert <file> --tls-key <file>"
 	fi
 else
 	step "Plugging Free-Context into your agents"
 	if [ "$MODE" = client ]; then
-		tty_in "$FC" install --connect "$TEAM_SERVER" --token "$TEAM_TOKEN" "$@"
+		# Given as a variable: an argument can be read in the list of processes.
+		export FREE_CONTEXT_TOKEN="$TEAM_TOKEN"
+		# Releases before 0.7.0 only know the option.
+		"$FC" --help 2>&1 | grep -q FREE_CONTEXT_TOKEN || set -- --token "$TEAM_TOKEN" "$@"
+		tty_in "$FC" install --connect "$TEAM_SERVER" "$@"
 	else
 		tty_in "$FC" install "$@"
 	fi
 fi
+
+}
+main "$@"

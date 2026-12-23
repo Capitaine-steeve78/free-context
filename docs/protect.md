@@ -2,13 +2,14 @@
 
 # Protect rules
 
-Before each shell command, read, or file write by the agent, Free-Context checks rules that
-either let it through (`allow`), block it (`deny`), or ask for confirmation (`ask`). The same
-rules apply to the shell scripts run by `ctx_execute`.
+Before each shell command, read, or file write by the agent, Free-Context checks rules that either
+let it through (`allow`), block it (`deny`), or ask for confirmation (`ask`). The same rules apply
+to the shell scripts run by `ctx_execute` and `ctx_batch_execute`, and the read rules to the files
+given to `ctx_index` or shown by `code_context`.
 
-Default rules: `rm -rf` on the root, the home folder, or a wildcard (blocked);
-`git push --force` (confirmation, `--force-with-lease` passes); reading a `.env` (confirmation);
-writing outside the project folder (confirmation).
+Default rules: `rm -rf` on the root, the home folder, the whole current folder, or a wildcard
+(blocked); `git push --force` (confirmation, `--force-with-lease` passes); reading a `.env`, also
+from a shell command (confirmation); writing outside the project folder (confirmation).
 
 You can add more in two JSON files, from strongest to weakest:
 
@@ -37,11 +38,11 @@ You can add more in two JSON files, from strongest to weakest:
 }
 ```
 
-`kind` is `shell`, `read_file` or `write_file`; `command` is a regular expression, `path` a glob
-pattern, `outsideProject: true` targets files outside the project. The first level that contains
-a matching rule decides: a team `allow` rule can override a default rule, but never one of your
-personal `deny` rules (the team file comes with the repository you cloned).
-With `"mode": "audit"`, the file's rules block nothing, but each targeted action is logged in
-`protect-audit.jsonl`, so you can test rules before enabling them. In the team file it only
-covers the team rules; in your personal file it also covers the default rules. An invalid team
-file is ignored with a warning, and the other rules still apply.
+`kind` is `shell`, `read_file` or `write_file` (every kind when absent); `command` is a regular
+expression, upper or lower case alike, `path` a glob pattern, `outsideProject: true` targets files
+outside the project. The first level that contains a matching rule decides: a team `allow` rule can
+override a default rule, but never one of your personal `deny` rules (the team file comes with the
+repository you cloned). With `"mode": "audit"`, the file's rules block nothing, but each targeted
+action is logged in `protect-audit.jsonl`, so you can test rules before enabling them. In the team
+file it only covers the team rules; in your personal file it also covers the default rules. An
+invalid team file is ignored with a warning, and the other rules still apply.

@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { builtFrom } from "./assets.js";
 import type { CodeGraph } from "./code/graph.js";
 import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
 import { errorMessage } from "./core/errors.js";
@@ -30,12 +32,14 @@ import { Skills } from "./core/skills.js";
 import { Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
+import { whenToUse } from "./shared/when-to-use.js";
 import {
 	installedVersion,
 	readUpdateSettings,
 	type UpdateResult,
 	update,
 } from "./update.js";
+import { alertForAgent } from "./update-watch.js";
 import { VERSION } from "./version.js";
 import { crawlSite } from "./web/crawl.js";
 import { type FetchedPage, fetchPage } from "./web/fetch.js";
@@ -96,6 +100,8 @@ export interface Deps {
 	code?: CodeGraph;
 	/** Optional semantic search (FREE_CONTEXT_EMBEDDINGS). Without it, ctx_search is full-text only. */
 	embedder?: Embedder | undefined;
+	/** What went wrong at start (a damaged file, a folder that cannot be written): told to the agent. */
+	problems?: string[];
 }
 
 /** Converts a fetched page to text and indexes it under its URL. */
@@ -116,12 +122,20 @@ function indexPage(
 }
 
 function reply(text: string) {
-	return { content: [{ type: "text" as const, text }] };
+	// A critical update to announce goes with the first result that follows.
+	const texts = [text, alertForAgent()].filter((t) => t !== undefined);
+	return { content: texts.map((t) => ({ type: "text" as const, text: t })) };
 }
 
 function failure(text: string) {
 	return { ...reply(text), isError: true };
 }
+
+/**
+ * Claude Code only shows the names of most MCP tools, and agents then keep to Bash and Read. These
+ * two come with their description from the start (about 400 tokens); they lead to the others.
+ */
+const ALWAYS_LOADED = { "anthropic/alwaysLoad": true };
 
 /** Builds the MCP server with all the Free-Context tools. */
 export function createServer(
@@ -131,12 +145,28 @@ export function createServer(
 		dataDir: tmpdir(),
 	},
 ): McpServer {
-	const server = new McpServer({ name: "free-context", version: VERSION });
+	const problems = deps.problems ?? [];
+	const server = new McpServer(
+		{ name: "free-context", version: VERSION },
+		{
+			instructions: [
+				...(problems.length > 0
+					? ["Free-Context started with a problem; tell the user:"]
+					: []),
+				...problems.map((p) => `- ${p}`),
+				whenToUse({
+					runs: !deps.shared || deps.thinClient === true,
+					code: deps.code !== undefined && !deps.shared,
+				}),
+			].join("\n"),
+		},
+	);
 	if (deps.embedder) deps.store.embedInBackground(deps.embedder);
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
-	if (deps.code && !deps.shared) registerCodeTools(server, deps.code);
+	if (deps.code && !deps.shared)
+		registerCodeTools(server, deps.code, deps.protect);
 	registerSkillTools(server, new Skills(deps.dataDir));
 	if (deps.memory)
 		registerMemoryTools(
@@ -153,7 +183,13 @@ export function createServer(
 				description:
 					"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
 			},
-			async () => reply(formatChecks(await runDoctor(deps.dataDir))),
+			async () =>
+				reply(
+					[
+						formatChecks(await runDoctor(deps.dataDir)),
+						...problems.map((p) => `✗ ${p}`),
+					].join("\n"),
+				),
 		);
 	}
 	// On a team server, it is the server's version and update, for its admins only.
@@ -209,10 +245,11 @@ function registerUpdateTool(server: McpServer, deps: Deps): void {
 			const installed = result.updated
 				? (result.latest?.replace(/^v/, "") ?? installedVersion())
 				: installedVersion();
+			const source = builtFrom();
 			const lines = [
 				...(shared ? ["The team server (not this machine):"] : []),
 				`Running: ${VERSION}`,
-				`Installed: ${installed}`,
+				`Installed: ${installed}${source ? ` (built from ${source})` : ""}`,
 				`Channel: ${settings.channel}, newest: ${result.latest ?? "unknown"}`,
 				result.message,
 			];
@@ -264,9 +301,11 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_execute",
 		{
+			_meta: ALWAYS_LOADED,
 			title: "Run code",
 			description:
-				"Runs a script in a separate subprocess that sees only its temporary folder and the project, " +
+				"Runs a script on files or data and returns only what matters of its output: for logs, long files, counts and filters, " +
+				"instead of a shell command that prints a lot. It runs in a separate subprocess that sees only its temporary folder and the project, " +
 				"without network unless the user allowed it. A small output is returned as-is; " +
 				"a large output is indexed and only a preview is returned, along with the passages related to `intent` if you give it.",
 			inputSchema: z.object({
@@ -282,7 +321,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					.string()
 					.optional()
 					.describe(
-						"Working directory, inside the project. Default: an empty temporary directory.",
+						"Working directory, inside the project. Give the project's folder to read its files by relative path: the default is an empty temporary directory.",
 					),
 				timeout_seconds: z.number().positive().max(600).default(30),
 				...precomputed(outcomeSchema),
@@ -515,7 +554,11 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	);
 }
 
-function registerCodeTools(server: McpServer, code: CodeGraph): void {
+function registerCodeTools(
+	server: McpServer,
+	code: CodeGraph,
+	protect = buildProtectConfig(undefined, undefined),
+): void {
 	const cwd = z
 		.string()
 		.optional()
@@ -530,18 +573,26 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 	server.registerTool(
 		"code_context",
 		{
-			title: "Callers and callees of a symbol",
+			_meta: ALWAYS_LOADED,
+			title: "Code, callers and callees of a symbol",
 			description:
-				"Answers structural questions without reading whole files: where a function, class or method " +
-				"is defined, who uses it, what it uses, and what its file imports. Give a name or Class.method. " +
-				"Indexes the project first (only changed files after the first time). TypeScript and JavaScript.",
+				"The code of a function, class or method, where it is, who uses it, what it uses and what its file imports: " +
+				"one call instead of grep then reading files. Give a name or Class.method. TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
 				symbol,
 				cwd,
 			}),
 		},
 		async ({ symbol, cwd }) =>
-			reply(await indexed(cwd, (root) => code.context(root, symbol))),
+			reply(
+				await indexed(cwd, (root) =>
+					code.context(
+						root,
+						symbol,
+						(path) => readRefusal(path, root, protect) === undefined,
+					),
+				),
+			),
 	);
 
 	server.registerTool(
@@ -551,7 +602,7 @@ function registerCodeTools(server: McpServer, code: CodeGraph): void {
 			description:
 				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
 				"with the files involved. Only certain links are followed; uses that could not be linked are counted. " +
-				"Give a name or Class.method. TypeScript and JavaScript.",
+				"Give a name or Class.method. TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
 				symbol,
 				depth: depth.default(3).describe("How many levels of users to follow."),
@@ -674,6 +725,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			const { chunks } = store.index(source, text, {
 				...(ttl_hours === undefined ? {} : { ttlMs: ttl_hours * 3_600_000 }),
 				owner: deps.user,
+				path: path === undefined ? undefined : resolve(projectRoot(), path),
 			});
 			const answer = `Indexed: ${chunks} chunk(s) under '${source}'. Search it with ctx_search.`;
 			stats.record(

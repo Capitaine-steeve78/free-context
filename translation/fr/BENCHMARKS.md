@@ -136,6 +136,25 @@ Les vecteurs des textes en français, anglais, code, espagnol et allemand sont i
 modèle complet (similarité cosinus 1,0000) ; ceux du russe, du chinois et de l'arabe tombent à
 environ 0,83, d'où le choix `all-languages`.
 
+## Une tâche entière : les agents utilisent-ils ces outils, et qu'est-ce que ça économise (v0.7.0, 22/12/2026)
+
+Les chiffres ci-dessus portent sur une seule sortie. Ceux-ci portent sur des tâches entières :
+8 questions et petits changements sur ce dépôt, donnés deux fois chacun au même modèle dans Claude
+Code, sous Linux, avant et après que la v0.7.0 apprenne aux agents quand choisir ces outils.
+
+| Quoi | Avant | Après |
+| ---- | ----- | ----- |
+| Tâches réussies | 16 sur 16 | 16 sur 16 |
+| Appels aux outils de Free-Context | 10 sur 122 | 27 sur 120 |
+| Tokens lus par le modèle, toutes requêtes | 2 370 212 | 2 270 248 (-4 %) |
+| Idem, les 6 tâches courtes | | +9 % |
+| Idem, les 2 tâches longues | | -12 % |
+| Coût | 1,66 $ | 1,81 $ |
+
+Le gain vient donc des tâches longues. Sur les courtes, décrire les outils (environ 550 tokens dans
+chaque requête) coûte plus que ça n'économise. Deux essais de la même tâche diffèrent d'environ
+autant que le coût ici : ces essais ne montrent pas une facture plus basse.
+
 ## Limites de ce banc d'essai
 
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.

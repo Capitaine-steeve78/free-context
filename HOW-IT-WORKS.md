@@ -6,7 +6,7 @@ Free-Context sits in three places around a coding agent. Each one works without 
 
 ```
             ┌──────────── hooks ────────────┐
- agent ─────┤                               ├──── MCP tools (ctx_*, memory_*)
+ agent ─────┤                               ├──── MCP tools (ctx_*, code_*, memory_*, skill_*)
             └── gateway (optional) ── model API
 ```
 
@@ -30,13 +30,16 @@ Indexed outputs expire after 24 hours; indexed documents stay until re-indexed.
 An agent calls `free-context hook --agent <id>` with a JSON event on stdin. The adapter of that
 agent (`src/adapters/`) turns it into an internal event (`session_start`, `user_prompt`,
 `pre_tool_use`, `post_tool_use`, `pre_compact`, `stop`). The core (`src/core/hooks.ts`) decides:
-`allow`, `deny`, `ask`, `rewrite` or `inject`. The adapter writes that decision in the agent's
-own format.
+`allow`, `deny`, `ask`, `rewrite`, `inject`, `replace_output` or `notify_user`. The adapter writes
+that decision in the agent's own format.
 
 - Before a tool runs: Protect rules (`src/core/protect.ts`), then the large-file guard.
-- After a tool runs, and on each prompt: the event is logged (`src/core/session.ts`).
-- At session start: the project memory summary is injected, and after a compaction, the
-  Session Guide (last requests, changed files, last commands).
+- After a tool runs, and on each prompt: the event is logged (`src/core/session.ts`). A shell output
+  over 10 KB goes to the index, and the agent gets its start, its end and the lines that look like
+  problems (Claude Code only).
+- Before a compaction: the agent is told what its summary must keep.
+- At session start: the project memory summary is injected, and after a compaction, the Session
+  Guide (first and latest requests, long outputs still searchable, files changed, commands run).
 
 Adding an agent means writing one adapter and its fixtures; the core does not change.
 `test/adapter-contract.ts` runs the same checks on every adapter.
@@ -51,8 +54,16 @@ same SQLite files, read-only.
 
 ## Data
 
-Everything lives in one data folder (see the README), in SQLite files and JSON lines:
-`index.sqlite`, `stats.sqlite`, `sessions.sqlite`, `gateway.sqlite`, `memory.jsonl`,
-`protect-audit.jsonl`. Nothing is sent anywhere, except by the gateway (to the API you chose),
-`ctx_fetch_and_index` and `ctx_crawl` (to the site the agent asked for) and semantic search (to your Ollama).
+Everything lives in one data folder ([where it is](docs/dashboard.md#where-the-data-is)), in SQLite
+files and JSON lines: `index.sqlite`, `stats.sqlite`, `sessions.sqlite`, `gateway.sqlite`,
+`memory.jsonl`, `protect-audit.jsonl`.
+
+The network is only used by:
+
+- the gateway, to the API you chose;
+- `ctx_fetch_and_index` and `ctx_crawl`, to the site the agent asked for;
+- semantic search, to download its model once (or to your Ollama, if you chose it);
+- updates, to read the newest version on GitHub and download it;
+- a light client, to your own [team server](docs/team-server.md).
+
 A test fails if any other source file can open a network connection.

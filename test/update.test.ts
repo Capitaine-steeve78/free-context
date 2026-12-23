@@ -1,11 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -82,6 +76,7 @@ describe.skipIf(assetName() === undefined)("update", () => {
 			{ tag_name: "v0.5.2", prerelease: false, assets: [] },
 			{ tag_name: "v0.5.3-dev001", prerelease: true, assets: [] },
 			{ tag_name: "v0.5.1", prerelease: false, assets: [] },
+			{ tag_name: "v0.6.0", draft: true, prerelease: false, assets: [] },
 		];
 		const github = (async () => Response.json(listed)) as typeof fetch;
 		expect((await findRelease("stable", github))?.tag_name).toBe("v0.5.2");
@@ -134,14 +129,14 @@ describe.skipIf(assetName() === undefined)("update", () => {
 			}),
 		).rejects.toThrow(/SHA-256/);
 		expect(readFileSync(executable, "utf8")).toBe("old binary");
-		expect(existsSync(`${executable}.new`)).toBe(false);
+		expect(readdirSync(dir)).toEqual(["free-context.exe"]);
 	});
 
 	it("says when it is up to date, only checks with checkOnly, and leaves main alone", async () => {
 		const { dir, executable } = setup();
 		const old = await update(dir, {
 			executable,
-			fetchFn: fakeGitHub("v0.0.1", "x"),
+			fetchFn: fakeGitHub("v0.0.0", "x"),
 		});
 		expect(old.updated).toBe(false);
 		expect(old.message).toMatch(/up to date/);
@@ -153,7 +148,60 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(check.message).toMatch(/v99\.0\.0 is available/);
 		expect(readFileSync(executable, "utf8")).toBe("old binary");
 		saveUpdateSettings(dir, { channel: "main" });
-		expect((await update(dir, { executable })).message).toMatch(/main branch/);
+		expect((await update(dir, { executable })).message).toMatch(/from source/);
+	});
+
+	it("goes straight to the newest version, however many were skipped", async () => {
+		const { dir, executable } = setup();
+		const name = assetName() as string;
+		const downloads: string[] = [];
+		const github = (async (url: string | URL | Request) => {
+			const u = String(url);
+			if (!u.endsWith("?per_page=30")) {
+				downloads.push(u);
+				return new Response(`binary of ${u}`);
+			}
+			return Response.json(
+				["v97.0.0", "v99.1.0", "v98.0.0", "v99.0.0"].map((tag) => ({
+					tag_name: tag,
+					published_at: new Date().toISOString(),
+					assets: [
+						{
+							name,
+							browser_download_url: tag,
+							digest: `sha256:${createHash("sha256").update(`binary of ${tag}`).digest("hex")}`,
+						},
+					],
+				})),
+			);
+		}) as typeof fetch;
+		// By itself: not in the hour after its release.
+		const early = await update(dir, {
+			executable,
+			fetchFn: github,
+			minAgeMs: 60_000,
+		});
+		expect(early).toMatchObject({ updated: false, latest: "v99.1.0" });
+		// A critical one does not wait, but a normal one released just after it does.
+		await update(dir, {
+			executable,
+			fetchFn: github,
+			minAgeMs: 60_000,
+			urgent: "99.0.0",
+		});
+		expect(downloads.splice(0)).toEqual(["v99.0.0"]);
+		await update(dir, { executable, fetchFn: github });
+		expect(downloads).toEqual(["v99.1.0"]);
+		expect(readFileSync(executable, "utf8")).toBe("binary of v99.1.0");
+	});
+
+	it("does not update by itself while update.json is broken", () => {
+		const { dir } = setup();
+		writeFileSync(join(dir, "update.json"), '{ "auto": false, ');
+		expect(readUpdateSettings(dir)).toMatchObject({
+			auto: false,
+			agent: false,
+		});
 	});
 
 	it("keeps the channel and the daily check in update.json", () => {

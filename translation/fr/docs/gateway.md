@@ -16,22 +16,29 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 claude  # Claude Code passe par le gate
 | `/v1/messages`         | `https://api.anthropic.com` | `FREE_CONTEXT_ANTHROPIC_UPSTREAM` |
 | `/v1/chat/completions` | `https://api.openai.com`    | `FREE_CONTEXT_OPENAI_UPSTREAM`    |
 
+L'API Responses d'OpenAI n'est pas encore prise en charge. Quand OpenAI répond en streaming, il ne
+donne le nombre de tokens que si la requête le demande (`stream_options.include_usage`) ; sinon la
+requête est notée sans coût.
+
 Le journal est dans `gateway.sqlite`. Les coûts utilisent les prix fournis avec la version
 (dollars par million de tokens). Pour en changer ou en ajouter un, modifie-le dans le dashboard
 (Réglages, Passerelle) ou dans `prices.json` du dossier de données : ce fichier ne garde que tes
 changements, donc une nouvelle version apporte quand même ses nouveaux prix, et les tiens gagnent.
 `free-context doctor` affiche combien de modèles ont un prix. La carte « $ économisés » du dashboard
-prend le prix d'entrée du premier modèle (les tiens d'abord). [Les prix fournis](../../../assets/prices.json)
+prend le prix d'entrée du premier modèle (les tiens d'abord). [Les prix
+fournis](../../../assets/prices.json)
 sont les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
 5 minutes, cacheWrite1h = celle d'une heure ; sans cacheWrite1h, les deux sont comptées à
 cacheWrite), et les prix de l'API OpenAI du
 21/12/2026, pris sur <https://developers.openai.com/api/docs/pricing> (niveau Standard ;
 cacheRead = l'entrée en cache, et pas de cacheWrite : l'usage renvoyé par
-OpenAI ne compte pas les écritures dans le cache). Un modèle peut avoir `longPrompt` : d'autres prix, pour
+OpenAI ne compte pas les écritures dans le cache). Un modèle peut avoir `longPrompt` : d'autres
+prix, pour
 une requête dont le prompt (entrée, lectures et écritures du cache ensemble) dépasse `over` tokens ;
 toute la requête les prend alors, comme les deux entreprises le facturent (Claude Haiku 5.5
-au-delà de 100 000 tokens, plusieurs modèles OpenAI au-delà de 272 000). Les prix changent : vérifie ces pages avant de
+au-delà de 100 000 tokens, plusieurs modèles OpenAI au-delà de 272 000). Les prix changent : vérifie
+ces pages avant de
 t'y fier. Un nom de modèle suivi d'une date (`gpt-5.4-2026-03-05`) prend le prix de son nom sans la
 date. Chaque entrée :
 
@@ -63,7 +70,8 @@ sans cette ligne ; le texte tapé par l'utilisateur n'est jamais touché.
 
 ## Équipes
 
-Pour partager un gateway entre plusieurs développeurs, crée `gateway.json` dans le dossier de données :
+Pour partager un gateway entre plusieurs développeurs, crée `gateway.json` dans le dossier de
+données :
 
 ```json
 {

@@ -10,24 +10,36 @@ Une page locale pour voir et gérer Free-Context. Elle ne charge rien depuis int
 anglais ou en français : la langue du navigateur par défaut, ou celle choisie dans Réglages. Les
 textes français sont dans `src/dashboard/i18n/fr.ts` ; un test liste tout texte anglais qui n'en
 a pas. Sur ordinateur, les onglets sont dans une bande à gauche ; sur téléphone, un bouton de
-menu affiche l'onglet en cours et ouvre les autres. Quand une nouvelle version est sortie, elle s'affiche en bas
+menu affiche l'onglet en cours et ouvre les autres. Quand une nouvelle version est sortie, elle
+s'affiche en bas
 de la bande (en bas de l'écran sur téléphone), sur tous les onglets, avec un bouton pour l'installer
 et le pourcentage téléchargé. Le dashboard vérifie au plus une fois par heure.
 
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
-| Activity | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
-| Charts   | Tokens (et dollars) économisés par jour sur 30 jours, économies par outil, coût de la passerelle par modèle et par membre de l'équipe. Dessinés par la page elle-même, rien n'est chargé. Rafraîchis toutes les 15 s. |
-| Team     | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
-| Memory   | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
-| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description), et les fichiers texte à côté : références, scripts, exemples (au plus 50 fichiers, 100 Ko chacun, 1 Mo en tout). |
+| Activité | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix, les tiens d'abord (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
+| Graphiques | Tokens (et dollars) économisés par jour sur 30 jours, économies par outil, coût de la passerelle par modèle et par membre de l'équipe. Dessinés par la page elle-même, rien n'est chargé. Rafraîchis toutes les 15 s. |
+| Contexte | Ce qui remplit le contexte de tes dernières sessions Claude Code sur cette machine (10 au plus, sans les sous-agents) : début de session, réponses, sorties du terminal, fichiers, Free-Context lui-même ; ce qui compose le début, par plugin et serveur MCP ; la taille de chaque session. Les totaux sont ceux que Claude Code a notés ; leur répartition est une estimation d'après la longueur des textes. Des tailles seulement, lues sur place, jamais envoyées à un serveur d'équipe (dont le dashboard n'a pas cet onglet). |
+| Équipe   | Ajouter un compte du gateway (son jeton n'est affiché qu'une fois) ou en retirer un.     |
+| Mémoire  | Voir et supprimer tes notes personnelles, tous projets confondus.                        |
 | Code     | Voir les projets du graphe de code (fichiers, symboles, dernière mise à jour) et chercher dans leurs symboles. |
-| Réglages | La langue du dashboard. Puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ : mises à jour (avec des boutons pour en chercher et en installer une), recherche par le sens, sandbox, règles Protect, prix des modèles (un tableau groupé par fournisseur, avec recherche, prix modifiés repérés et retour au prix livré, et les prix des longs prompts à un clic ; le modèle de la carte « $ économisés »), passerelle, accès distant et pages web. Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
+| Skills   | Écrire, activer ou désactiver, modifier et supprimer les skills de l'équipe (`SKILL.md` avec un nom et une description), et les fichiers texte à côté : références, scripts, exemples (au plus 50 fichiers, 100 Ko chacun, 1 Mo en tout), ajoutés un par un ou en important un dossier de skill entier : un aperçu d'abord, une confirmation avant de remplacer un skill, et rien n'est enregistré si un fichier est refusé. Les agents suivent ce que dit un skill : relis chaque fichier d'un skill venu d'internet avant de l'enregistrer. |
+| Réglages | La langue du dashboard, puis un panneau par fichier de réglages, chacun avec ce à quoi il sert et une ligne d'aide sous chaque champ, en quatre groupes. **Général** : mises à jour (avec des boutons pour en chercher et en installer une), sessions trop lourdes, ressources (les cœurs du processeur pour la recherche par le sens, avec combien elle en utilise en ce moment). **Recherche et web** : recherche par le sens, pages web. **Sécurité** : sandbox, règles Protect, accès distant. **Passerelle** : la passerelle, prix des modèles (un tableau groupé par fournisseur, avec recherche, prix modifiés repérés et retour au prix livré, et les prix des longs prompts à un clic ). Le fichier lui-même reste modifiable sous « Modifier le fichier ». Chaque changement est vérifié avant d'être enregistré. |
 
-Pour l'ouvrir au-delà de cette machine, donne un jeton (`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`).
-Chaque modification demande en plus une clé d'écriture que seule la page servie par le dashboard
-connaît : un autre site ouvert dans ton navigateur ne peut rien changer.
+Pour l'ouvrir au-delà de cette machine, donne un jeton d'au moins 16 caractères tirés au hasard
+(`--token` ou `FREE_CONTEXT_DASHBOARD_TOKEN`) : la page le demande, puis un cookie te garde connecté
+12 heures. Après cinq jetons faux, il faut attendre 15 minutes. Sur un client léger d'un serveur
+d'équipe, le dashboard montre les données du serveur, comme ton compte peut les voir, et la commande
+l'ouvre dans ton navigateur, déjà connecté ; seuls la version, l'onglet Contexte et l'onglet Code
+restent ceux de ta machine : voir [le dashboard d'équipe](team-server.md). Chaque modification
+demande en plus une clé d'écriture que seule la page servie par le dashboard connaît : un autre site
+ouvert dans ton navigateur ne peut rien changer.
 
-Les données sont rangées dans `%USERPROFILE%\.free-context` (Windows ; `%LOCALAPPDATA%\free-context` avant la 0.3.0, recopié une fois), `~/.local/share/free-context`
-(Linux) ou `~/Library/Application Support/free-context` (macOS). La variable
-`FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.
+## Où sont les données
+
+- Windows : `%USERPROFILE%\.free-context` (avant la 0.3.0 : `%LOCALAPPDATA%\free-context`, recopié
+  une fois) ;
+- Linux : `~/.local/share/free-context` ;
+- macOS : `~/Library/Application Support/free-context`.
+
+La variable `FREE_CONTEXT_DATA_DIR` permet de changer ce dossier.

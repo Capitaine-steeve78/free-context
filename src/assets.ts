@@ -12,3 +12,16 @@ export function readAsset(name: string): Buffer {
 
 /** True inside the standalone binary. */
 export const isStandalone = () => sea.isSea();
+
+/**
+ * What the install scripts built the program from: a tag ("v0.7.0") or a commit of main
+ * ("main, abc1234"). Undefined for the published binaries.
+ */
+export function builtFrom(): string | undefined {
+	if (sea.isSea()) return undefined;
+	const text = readFileSync(
+		new URL("../package.json", import.meta.url),
+		"utf8",
+	);
+	return (JSON.parse(text) as { builtFrom?: string }).builtFrom;
+}

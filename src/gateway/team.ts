@@ -54,15 +54,15 @@ export class UserStore {
 	readonly #db: DatabaseSync;
 
 	constructor(path: string) {
-		this.#db = openDatabase(path);
-		this.#db.exec(`
-			PRAGMA journal_mode = WAL;
+		this.#db = openDatabase(path, (db) =>
+			db.exec(`
 			CREATE TABLE IF NOT EXISTS gateway_users (
 				name        TEXT PRIMARY KEY,
 				role        TEXT NOT NULL,
 				token_hash  TEXT NOT NULL UNIQUE,
 				created_at  INTEGER NOT NULL
-			);`);
+			);`),
+		);
 	}
 
 	/** Creates a developer and returns their token. It is shown only once and cannot be recovered. */

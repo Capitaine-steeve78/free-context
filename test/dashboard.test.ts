@@ -128,14 +128,24 @@ describe("Insight dashboard", () => {
 		expect(outside.status).toBe(400);
 		expect((await write(file, "DELETE")).status).toBe(200);
 		expect((await fetch(`${base}${file}`)).status).toBe(404);
+		// The whole skill at once: only replaces another one when asked to.
+		const whole = { content, files: [{ path: "a.md", content: "a" }] };
+		expect((await write("/api/skills/review", "PUT", whole)).status).toBe(409);
+		const replaced = { ...whole, replace: true };
+		expect((await write("/api/skills/review", "PUT", replaced)).status).toBe(
+			200,
+		);
+		expect(
+			(await (await fetch(`${base}/api/skills/review`)).json()).files,
+		).toEqual([{ path: "a.md", bytes: 1 }]);
 		expect((await write("/api/skills/review", "DELETE")).status).toBe(200);
 		expect((await fetch(`${base}/api/skills/review`)).status).toBe(404);
 	});
 
-	it("requires the token when one is set", async () => {
+	it("requires the token when one is set, never in the address", async () => {
 		const base = await start("s3cret");
 		expect((await fetch(`${base}/api/overview`)).status).toBe(401);
-		expect((await fetch(`${base}/api/overview?token=s3cret`)).status).toBe(200);
+		expect((await fetch(`${base}/api/overview?token=s3cret`)).status).toBe(401);
 		expect(
 			(
 				await fetch(`${base}/api/overview`, {
@@ -291,10 +301,10 @@ describe("dashboard management", () => {
 		);
 	});
 
-	it("still requires the access token for changes when one is set", async () => {
+	it("still refuses changes without the write key when a token is set", async () => {
 		const { base } = await session("s3cret");
 		expect((await fetch(`${base}/api/team`, { method: "POST" })).status).toBe(
-			401,
+			403,
 		);
 	});
 });

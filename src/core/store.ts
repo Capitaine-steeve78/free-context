@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { chunkText } from "./chunking.js";
+import { mapWithConcurrency } from "./concurrency.js";
 import { columnsOf, openDatabase, transaction } from "./database.js";
 
 /**
@@ -11,6 +12,8 @@ export interface Embedder {
 	readonly model: string;
 	/** `kind`: some models encode a search query differently from the passages it looks for. */
 	embed(texts: string[], kind?: "query" | "passage"): Promise<Float32Array[]>;
+	/** How many requests it computes at the same time (processes of the built-in model). Default 1. */
+	readonly parallel?: number;
 }
 
 /** Texts sent to the embedder in one request. */
@@ -28,14 +31,6 @@ export interface SearchResult {
 }
 
 const SCHEMA = `
-	PRAGMA foreign_keys = ON;
-	-- Hooks and the server write to the same file: wait for each other instead of failing,
-	-- and let readers go on while one writes. NORMAL: no disk flush on every write (the last
-	-- writes may be lost if the machine itself crashes, never corrupted).
-	PRAGMA busy_timeout = 5000;
-	PRAGMA journal_mode = WAL;
-	PRAGMA synchronous = NORMAL;
-
 	CREATE TABLE IF NOT EXISTS sources (
 		id          INTEGER PRIMARY KEY,
 		-- Team server: the member who indexed it, who alone finds it. '': everyone's (web pages,
@@ -47,6 +42,7 @@ const SCHEMA = `
 		-- Command outputs: only this many passages, half at the start and half at the end, get
 		-- a vector (see OUTPUT_MEANING_PASSAGES). NULL: all of them.
 		meaning_passages INTEGER,
+		path        TEXT,             -- the file it was read from, if any
 		UNIQUE (owner, label)
 	);
 
@@ -93,9 +89,8 @@ const VISIBLE = "AND (? IS NULL OR s.owner = '' OR s.owner = ?)";
 function addOwnerColumn(db: DatabaseSync): void {
 	const columns = columnsOf(db, "sources");
 	if (columns.length === 0 || columns.includes("owner")) return;
+	// Foreign keys are off until the setup is over (see openDatabase).
 	db.exec(`
-		PRAGMA foreign_keys = OFF;
-		BEGIN;
 		CREATE TABLE sources_new (
 			id          INTEGER PRIMARY KEY,
 			owner       TEXT NOT NULL DEFAULT '',
@@ -107,16 +102,17 @@ function addOwnerColumn(db: DatabaseSync): void {
 		INSERT INTO sources_new (id, label, indexed_at, expires_at)
 			SELECT id, label, indexed_at, expires_at FROM sources;
 		DROP TABLE sources;
-		ALTER TABLE sources_new RENAME TO sources;
-		COMMIT;
-		PRAGMA foreign_keys = ON;`);
+		ALTER TABLE sources_new RENAME TO sources;`);
 }
 
-/** Indexes made before meaning_passages: the column is added (NULL, every passage as before). */
-function addMeaningColumn(db: DatabaseSync): void {
+/** Indexes made before these columns: they are added, empty (every passage has a vector, no path). */
+function addNewColumns(db: DatabaseSync): void {
 	const columns = columnsOf(db, "sources");
-	if (columns.length > 0 && !columns.includes("meaning_passages"))
+	if (columns.length === 0) return;
+	if (!columns.includes("meaning_passages"))
 		db.exec("ALTER TABLE sources ADD COLUMN meaning_passages INTEGER");
+	if (!columns.includes("path"))
+		db.exec("ALTER TABLE sources ADD COLUMN path TEXT");
 }
 
 /**
@@ -152,11 +148,12 @@ export class Store {
 
 	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
 	constructor(path: string) {
-		this.#db = openDatabase(path);
 		try {
-			addOwnerColumn(this.#db);
-			addMeaningColumn(this.#db);
-			this.#db.exec(SCHEMA);
+			this.#db = openDatabase(path, (db) => {
+				addOwnerColumn(db);
+				addNewColumns(db);
+				db.exec(SCHEMA);
+			});
 		} catch (error) {
 			throw new Error(
 				`Cannot create the index (SQLite without FTS5?): ${error}`,
@@ -167,6 +164,7 @@ export class Store {
 	/**
 	 * Indexes a text under a source name. Re-indexing the same source replaces the old version.
 	 * `owner`: on a team server, the member it belongs to; only they find it and can replace it.
+	 * `path`: the file the text was read from, if any.
 	 * `meaningPassages`: for a command output, how many passages get a vector (the default: all).
 	 */
 	index(
@@ -176,6 +174,7 @@ export class Store {
 			ttlMs?: number;
 			owner?: string | undefined;
 			meaningPassages?: number;
+			path?: string | undefined;
 		} = {},
 	): { chunks: number } {
 		const owner = options.owner ?? "";
@@ -189,9 +188,16 @@ export class Store {
 				.run(source, owner);
 			const { lastInsertRowid: sourceId } = this.#db
 				.prepare(
-					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages) VALUES (?, ?, ?, ?, ?)",
+					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages, path) VALUES (?, ?, ?, ?, ?, ?)",
 				)
-				.run(owner, source, now, expiresAt, options.meaningPassages ?? null);
+				.run(
+					owner,
+					source,
+					now,
+					expiresAt,
+					options.meaningPassages ?? null,
+					options.path ?? null,
+				);
 			const insertChunk = this.#db.prepare(
 				"INSERT INTO chunks (source_id, title, body) VALUES (?, ?, ?)",
 			);
@@ -298,6 +304,48 @@ export class Store {
 		return changes > 0;
 	}
 
+	/**
+	 * The texts indexed since `since` (ms) for everyone on this machine, oldest first, rebuilt
+	 * from their passages (a light client sends them to its server when it is back).
+	 */
+	indexedSince(
+		since: number,
+		/** Only after this source, at the same time `since` (a sending that was interrupted). */
+		afterId = -1,
+	): {
+		id: number;
+		source: string;
+		path: string | null;
+		content: string;
+		indexedAt: number;
+		expiresAt: number | null;
+	}[] {
+		const sources = this.#db
+			.prepare(
+				"SELECT id, label, path, indexed_at, expires_at FROM sources WHERE (indexed_at > ? OR (indexed_at = ? AND id > ?)) AND owner = '' ORDER BY indexed_at, id",
+			)
+			.all(since, since, afterId) as {
+			id: number;
+			label: string;
+			path: string | null;
+			indexed_at: number;
+			expires_at: number | null;
+		}[];
+		const passages = this.#db.prepare(
+			"SELECT body FROM chunks WHERE source_id = ? ORDER BY id",
+		);
+		return sources.map((s) => ({
+			id: s.id,
+			source: s.label,
+			path: s.path,
+			content: (passages.all(s.id) as { body: string }[])
+				.map((p) => p.body)
+				.join("\n\n"),
+			indexedAt: s.indexed_at,
+			expiresAt: s.expires_at,
+		}));
+	}
+
 	/** Whether a source is indexed and not expired (used as a cache, e.g. for fetched web pages). */
 	hasSource(source: string, owner = ""): boolean {
 		this.purgeExpired();
@@ -368,8 +416,10 @@ export class Store {
 		const insert = this.#db.prepare(
 			"INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, vector) VALUES (?, ?, ?)",
 		);
-		for (let i = 0; i < pending.length; i += batchSize) {
-			const batch = pending.slice(i, i + batchSize);
+		const batches: (typeof pending)[] = [];
+		for (let i = 0; i < pending.length; i += batchSize)
+			batches.push(pending.slice(i, i + batchSize));
+		await mapWithConcurrency(batches, embedder.parallel ?? 1, async (batch) => {
 			const vectors = await embedder.embed(
 				batch.map((c) => `${c.title}\n${c.body}`),
 			);
@@ -387,7 +437,7 @@ export class Store {
 					);
 				} catch {}
 			}
-		}
+		});
 		return { embedded: pending.length };
 	}
 

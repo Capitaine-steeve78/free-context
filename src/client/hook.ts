@@ -4,8 +4,8 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { text } from "node:stream/consumers";
+import { contextTokens } from "../adapters/claude-code-transcript.js";
 import { loadConfig } from "../core/config.js";
-import { errorMessage } from "../core/errors.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** A hook must not slow the agent down for long when the server is unreachable. */
@@ -16,19 +16,19 @@ export async function runHook(
 	remote: RemoteConfig,
 ): Promise<void> {
 	const agent = argv[argv.indexOf("--agent") + 1];
+	if (!argv.includes("--agent") || !agent) {
+		console.error("Missing --agent.");
+		process.exit(2);
+	}
+	let input: unknown;
 	try {
-		if (!argv.includes("--agent") || !agent)
-			throw new Error("Missing --agent.");
-		const output = await hookOutput(
-			agent,
-			JSON.parse(await text(process.stdin)),
-			remote,
-		);
+		input = JSON.parse(await text(process.stdin));
+		const output = await hookOutput(agent, input, remote);
 		if (output !== null) process.stdout.write(output);
 	} catch (error) {
-		// Exit code 1: non-blocking error for the agent, as in the all-local mode.
-		console.error(`free-context hook : ${errorMessage(error)}`);
-		process.exit(1);
+		// As in the all-local mode: logged, and the agent goes on, unless it is before a tool call.
+		const { hookFailed } = await import("../hook-runner.js");
+		process.exit(hookFailed(error, input, agent, loadConfig().dataDir));
 	}
 }
 
@@ -42,17 +42,30 @@ export async function hookOutput(
 		typeof (input as { cwd?: unknown }).cwd === "string"
 			? (input as { cwd: string }).cwd
 			: process.cwd();
+	const tokens = contextTokens(input);
 	try {
 		return await forward(remote, {
 			agent,
 			input,
 			teamProtect: readTeamProtect(cwd),
 			fileSizes: fileSizes(input, cwd),
+			...(tokens === undefined ? {} : { contextTokens: tokens }),
 		});
 	} catch {
 		// Server down: same decision as the all-local mode, from this machine's data.
 		const { processHook } = await import("../hook-runner.js");
-		return processHook(agent, input, { dataDir: loadConfig().dataDir }) ?? null;
+		// What a hook indexes now (a long output) is sent to the server once it is back.
+		if (remote.sendOffline !== false)
+			(await import("./offline.js")).markOffline(
+				loadConfig().dataDir,
+				remote.server,
+			);
+		return (
+			processHook(agent, input, {
+				dataDir: loadConfig().dataDir,
+				contextTokens: tokens,
+			}) ?? null
+		);
 	}
 }
 

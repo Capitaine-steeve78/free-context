@@ -2,6 +2,11 @@
 
 # Free-Context
 
+[![GitHub Release](https://img.shields.io/github/v/release/Capitaine-steeve78/free-context?include_prereleases&display_name=release&style=flat&link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context%2Freleases)](https://github.com/Capitaine-steeve78/free-context/releases)
+[![GitHub repo size](https://img.shields.io/github/repo-size/Capitaine-steeve78/free-context?link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context)](https://github.com/Capitaine-steeve78/free-context)
+[![GitHub License](https://img.shields.io/github/license/Capitaine-steeve78/free-context?link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context%3Ftab%3DApache-2.0-1-ov-file)](https://github.com/Capitaine-steeve78/free-context?tab=Apache-2.0-1-ov-file)
+[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Capitaine-steeve78/free-context/total?color=darkblue&link=https%3A%2F%2Fgithub.com%2FCapitaine-steeve78%2Ffree-context)](https://github.com/Capitaine-steeve78/free-context)
+
 Free-Context garde les grosses sorties d'outils hors de la fenêtre de contexte des agents de
 code comme Claude Code. L'agent lance ses commandes, lit ses logs et ses pages web à travers lui,
 et seuls les passages utiles arrivent dans son contexte. Libre (Apache-2.0), auto-hébergeable,
@@ -15,8 +20,9 @@ sans télémétrie.
 
 ## Installation
 
-Chaque release GitHub contient un binaire autonome pour Windows (x64), Linux (x64, arm64) et
-macOS (puces Apple) : rien d'autre à installer.
+Chaque release GitHub contient un binaire autonome pour Windows (x64), Linux (x64, arm64) et macOS
+(puces Apple) : rien d'autre à installer. Seuls les scripts que lance ton agent ont besoin de leur
+langage sur la machine (Node.js, Python...).
 
 ```sh
 # Linux, macOS
@@ -31,20 +37,20 @@ irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/insta
 Le script télécharge le binaire de la dernière release pour ton système, dans `~/.local/bin`
 (Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à ton PATH), puis
 branche Free-Context sur les agents qu'il trouve. Redémarre ensuite ton agent. Sans binaire pour
-ton système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul : une
-fois par jour, quand ton agent le lance, il installe la dernière version du canal choisi, après
-avoir vérifié son empreinte SHA-256 (`free-context update auto off` pour arrêter ;
-`free-context update` pour mettre à jour tout de suite).
+ton système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul
+pendant qu'il tourne, vers la dernière version du canal choisi : environ une heure après sa sortie,
+ou en 15 minutes pour une mise à jour de sécurité critique. La nouvelle version sert une fois ton
+agent redémarré. [Comment marchent les mises à jour](docs/install.md#mises-à-jour).
 
-Le script pose deux questions. D'abord, comment tu vas l'utiliser : tout sur cette machine,
-branché sur tes agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans
-réglage d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du
-serveur et ton jeton. Ensuite, quoi installer : la dernière release (par défaut), la dernière
-pre-release, ou la branche main (construite depuis le code source, il faut Node.js 24+). Sans
+Le script pose deux questions. D'abord, comment tu vas l'utiliser : tout sur cette machine, branché
+sur tes agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans réglage
+d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du serveur et ton
+jeton. Ensuite, quoi installer : la dernière release (par défaut), la dernière pre-release, ou,
+construite depuis le code source avec Node.js 24+, la branche main ou une version de ton choix. Sans
 terminal, les choix par défaut s'appliquent. Des variables répondent sans demander :
-`FREE_CONTEXT_MODE=all|server|client` (avec `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN` pour
-un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
-[Ce que l'installation change](docs/install.md).
+`FREE_CONTEXT_MODE=all|server|client` (avec `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN` pour un
+client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main|v0.7.0`. [Ce que l'installation
+change](docs/install.md).
 
 ## Commandes de base
 
@@ -53,7 +59,7 @@ un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
 | `free-context install`            | Branche Free-Context sur tes agents (`--scope project` : ce dossier seulement). |
 | `free-context uninstall`          | Le retire de tes agents.                                            |
 | `free-context doctor`             | Vérifie l'installation.                                             |
-| `free-context dashboard`          | Ouvre le dashboard local (http://127.0.0.1:8788).                   |
+| `free-context dashboard`          | Lance le dashboard local : ouvre http://127.0.0.1:8788.             |
 | `free-context server`             | Lance un serveur d'équipe : serveur partagé, gateway et dashboard ensemble. |
 | `free-context team add <nom>`     | Crée un compte d'équipe et affiche son jeton.                       |
 | `free-context install --connect <url> --token <fc_...>` | Fait de cette machine un client léger d'un serveur d'équipe. |
@@ -61,16 +67,22 @@ un client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main`.
 | `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, toutes langues, léger ou aucun). |
 | `free-context update`             | Installe tout de suite la dernière version (`--check` pour seulement regarder). |
 
+Dans Claude Code, tape `/free-context` pour voir ce qui a été économisé, vérifier l'installation,
+mettre à jour, ouvrir le dashboard ou chercher
+([la commande](docs/install.md#la-commande-free-context-dans-claude-code)).
+
 ## Ce que fait Free-Context
 
 Un agent qui lit un log de 3 Mo ou une longue page web remplit son contexte de texte qu'il
 n'utilisera jamais, puis oublie le début de la conversation. Free-Context est un serveur MCP avec
 des hooks qui l'évite : les scripts tournent dans un processus à part ([outils MCP](docs/tools.md)),
-les grosses sorties sont indexées dans une base SQLite locale, et l'agent y cherche les lignes
-dont il a besoin. Sur des données générées, un log de 3 Mo arrive dans le contexte en moins de
-5 Ko ([banc d'essai](BENCHMARKS.md)). Les hooks bloquent la lecture complète des très gros
-fichiers, et un court résumé de la session est rendu à l'agent après qu'il a compacté son
-contexte.
+les grosses sorties sont indexées dans une base SQLite locale, et l'agent y cherche les lignes dont
+il a besoin. Sur des données générées, un log de 3 Mo arrive dans le contexte en moins de 5 Ko. Sur
+une session entière, l'économie est bien plus petite : les sorties de commandes ne sont qu'une
+partie de ce que lit le modèle ([banc d'essai et ses limites](BENCHMARKS.md)). Les hooks bloquent la
+lecture complète des fichiers de plus de 50 Ko, et un court résumé de la session est rendu à l'agent
+après qu'il a compacté son contexte. Tu es prévenu quand une session est devenue si grosse que la
+compacter ferait gagner beaucoup.
 
 Autour de ce cœur : une [mémoire de projet](docs/memory.md) gardée d'une session à l'autre, un
 [graphe de code](docs/tools.md) qui dit qui utilise une fonction sans lire les fichiers, la
@@ -84,9 +96,9 @@ app](docs/compatibility.md). Comment c'est construit :
 [architecture](docs/architecture.md), [fonctionnement](HOW-IT-WORKS.md),
 [développement](docs/development.md).
 
-Le code lancé par l'agent ne voit que son dossier temporaire et le projet, sans réseau :
-entièrement sous Linux (bubblewrap) et macOS, pour JavaScript et TypeScript sous Windows. Voir
-[SECURITY.md](SECURITY.md).
+Le code lancé par l'agent ne voit que son dossier temporaire et le projet, sans réseau : dans tous
+les langages sous Linux (avec bubblewrap installé) et macOS, seulement pour JavaScript et TypeScript
+sous Windows. Voir [SECURITY.md](SECURITY.md).
 
 ## Inspiration
 

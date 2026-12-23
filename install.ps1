@@ -10,15 +10,16 @@
 #     light client of a team server (-Connect). $env:FREE_CONTEXT_MODE = all|server|client; for a
 #     client, $env:FREE_CONTEXT_SERVER and $env:FREE_CONTEXT_TOKEN give the server and the token.
 #   - what to install: the latest release (default), the latest pre-release, or the main branch.
-#     -Channel stable|prerelease|main, or $env:FREE_CONTEXT_CHANNEL.
+#     -Channel stable|prerelease|main, or a version to build from its source (v0.7.0);
+#     $env:FREE_CONTEXT_CHANNEL does the same.
 # With no console, the defaults apply (the newest pre-release when there is no full release yet).
 #
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release, which needs nothing else; it goes to
 #      %LOCALAPPDATA%\Programs\free-context, added to your PATH;
-#   2. with Node.js 24+ and npm: the prebuilt archive of the latest release;
-#   3. the source of the latest release, or of the main branch if there is no release;
-#   4. git clone, which uses your own git credentials (useful for a private repository).
+#   2. with Node.js 24+ and npm: the source of the latest release, or of the main branch if there
+#      is no release;
+#   3. git clone, which uses your own git credentials (useful for a private repository).
 # Set $env:GITHUB_TOKEN to download from a private repository without git.
 param([switch]$Server, [string]$Connect, [string]$Token, [string]$Channel)
 $ErrorActionPreference = 'Stop'
@@ -67,12 +68,15 @@ try {
 
     if (-not $Channel) { $Channel = $env:FREE_CONTEXT_CHANNEL }
     if (-not $Channel -and $interactive) {
-        Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)"
+        Write-Host "What to install?`n  1. the latest release (default)`n  2. the latest pre-release`n  3. the main branch (built from source, needs Node.js 24+)`n  4. a version of your choice (built from source, needs Node.js 24+)"
         $answer = Read-Host 'Your choice [1]'
-        $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } default { 'stable' } }
+        $Channel = switch ($answer) { '2' { 'prerelease' } '3' { 'main' } '4' { Read-Host 'Which version (for example v0.7.0)' } default { 'stable' } }
     }
     if (-not $Channel) { $Channel = 'stable' }
-    if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease or main.' }
+    # A version to build from source. For the updates it is as main: never installed by itself.
+    $wanted = $null
+    if ($Channel -match '^v\d+\.\d+\.\d+') { $wanted = $Channel; $Channel = 'main' }
+    if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease, main or a version such as v0.7.0.' }
 
     # A key that sorts versions: v0.5.2-dev001 < v0.5.2-dev002 < v0.5.2 < v0.5.3.
     function Get-VersionKey($tag) {
@@ -83,10 +87,10 @@ try {
     # The tag of a release from the GitHub API, $null when there is none or the API is out of reach.
     function Get-ReleaseTag($url) {
         # The highest version tag (v1.2.3), whatever GitHub's order: other releases hold files Free-Context downloads, such as its embedding model.
-        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { $_.tag_name -match '^v\d' } | Sort-Object { Get-VersionKey $_.tag_name } -Descending)[0].tag_name } catch { return $null }
+        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { -not $_.draft -and $_.tag_name -match '^v\d' } | Sort-Object { Get-VersionKey $_.tag_name } -Descending)[0].tag_name } catch { return $null }
     }
     $api = "https://api.github.com/repos/$Repo/releases"
-    $tag = $null
+    $tag = $wanted
     # releases/latest skips pre-releases; with none, the newest pre-release.
     if ($Channel -eq 'stable') { $tag = Get-ReleaseTag "$api/latest" }
     if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=30" }
@@ -100,7 +104,7 @@ try {
     }
     $binDir = Join-Path $env:LOCALAPPDATA 'Programs\free-context'
     $downloaded = Join-Path $work 'free-context.exe'
-    $package = Join-Path $work 'free-context.tgz'
+    $package = $null # built from source when there is no binary
     # The SHA-256 the release publishes for a file: the digest GitHub computes for it, or else the
     # .sha256 file next to it (releases before GitHub gave digests, or the API out of reach).
     function Get-ExpectedSha256($name) {
@@ -126,11 +130,18 @@ try {
         # Windows refuses to overwrite a running program but lets it be renamed: free-context may be in use.
         # An old copy may itself still be running (a MCP server not restarted yet): it is then left,
         # and removed by a later install.
+        $old = $null
         if (Test-Path $exe) {
             Get-ChildItem "$exe.old*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-            Move-Item $exe "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)" -Force
+            $old = "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)"
+            Move-Item $exe $old -Force
         }
-        Move-Item $downloaded $exe
+        try { Move-Item $downloaded $exe }
+        catch {
+            # An antivirus or a lock: without the old one back, there would be no program left.
+            if ($old) { Move-Item $old $exe }
+            throw
+        }
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
         if (($userPath -split ';') -notcontains $binDir) {
             [Environment]::SetEnvironmentVariable('Path', "$binDir;$userPath", 'User')
@@ -138,49 +149,65 @@ try {
         }
         $env:Path = "$binDir;$env:Path"
     } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Fail 'no binary to download: Node.js 24 or newer is required to build Free-Context: https://nodejs.org'
+        Fail 'building Free-Context from source needs Node.js 24 or newer: https://nodejs.org'
     } elseif ([int]((node --version) -replace '^v(\d+).*', '$1') -lt 24) {
         Fail "Node.js 24 or newer is required (found $(node -v))."
     } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         Fail 'npm is required (it comes with Node.js).'
-    } elseif ($Channel -ne 'main' -and (Fetch "$download/free-context.tgz" $package)) {
-        Step 'Using the prebuilt archive of the latest release'
     } else {
         # The tag of the latest release, or main when there is none.
         $ref = if ($tag) { $tag } else { 'main' }
-        Step "No prebuilt archive: building from source ($ref)"
+        Step "Building from source ($ref)"
         $src = Join-Path $work 'src'
         New-Item -ItemType Directory $src | Out-Null
         $archive = Join-Path $work 'source.tgz'
         if (Fetch "https://api.github.com/repos/$Repo/tarball/$ref" $archive) {
             tar -xzf $archive -C $src --strip-components=1
             if ($LASTEXITCODE -ne 0) { Fail 'could not extract the source archive.' }
+            # GitHub names the folder of the archive after the commit.
+            $commit = (@(tar -tzf $archive)[0] -replace '^.*-([0-9a-f]{7})[0-9a-f]*/$', '$1')
         } else {
             $cloned = $false
             if (Get-Command git -ErrorAction SilentlyContinue) {
                 git clone --quiet --depth 1 --branch $ref "https://github.com/$Repo.git" $src 2>$null
                 $cloned = $LASTEXITCODE -eq 0
+                if ($cloned) { $commit = git -C $src rev-parse --short=7 HEAD }
             }
             if (-not $cloned) {
-                Fail ("cannot download $Repo. If the repository is private, either set `$env:GITHUB_TOKEN " +
-                    "(a token that can read it) or make sure 'git clone https://github.com/$Repo.git' works.")
+                Fail ("cannot download the source of $ref. Check that this version exists: https://github.com/$Repo/tags. " +
+                    "If the repository is private, set `$env:GITHUB_TOKEN (a token that can read it).")
             }
         }
-        Step 'Building'
         Push-Location $src
         try {
-            npm install --silent --no-audit --no-fund
+            # Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
+            $builtFrom = if ($ref -eq 'main') { "main, $commit" } else { $ref }
+            npm pkg set "builtFrom=$builtFrom"
+            # Tags before v0.7.0 carry the previous number.
+            if ($ref -ne 'main' -and (Test-Path scripts/set-version.mjs)) { node scripts/set-version.mjs $ref | Out-Null }
+            if ($LASTEXITCODE -ne 0) { Fail 'the version could not be written.' }
+            npm ci --silent --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { Fail 'the build failed (see the messages above).' }
+            # In the package, so that the global install takes the locked versions.
+            Copy-Item package-lock.json npm-shrinkwrap.json
             npm pack --silent --pack-destination $work | Out-Null
             if ($LASTEXITCODE -ne 0) { Fail 'packing failed (see the messages above).' }
         } finally { Pop-Location }
         $package = (Get-ChildItem $work -Filter 'free-context-*.tgz' | Select-Object -First 1).FullName
     }
 
-    if (Test-Path $package) {
+    if ($package) {
         Step 'Installing the free-context command'
+        # The binary of an earlier install would be found first. Renamed, as it may be running: a later
+        # install of the binary removes it.
+        $exe = Join-Path $binDir 'free-context.exe'
+        $old = "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)"
+        if (Test-Path $exe) { Move-Item $exe $old }
         npm install -g --silent --no-audit --no-fund $package
-        if ($LASTEXITCODE -ne 0) { Fail 'npm could not install globally.' }
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $old) { Move-Item $old $exe }
+            Fail 'npm could not install globally.'
+        }
     }
 
     # The daily update follows the same channel.
@@ -190,10 +217,19 @@ try {
         # A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
         free-context remote on
         free-context embeddings
-        Step 'Done. Start the team server with: free-context server --host 0.0.0.0'
+        Step 'Done. Start the team server with: free-context server'
+        Step 'To open it to the network: --host 0.0.0.0 --tls-cert <file> --tls-key <file>'
     } else {
         Step 'Plugging Free-Context into your agents'
-        if ($mode -eq 'client') { free-context install --connect $Connect --token $Token }
+        if ($mode -eq 'client') {
+            # Given as a variable: an argument can be read in the list of processes.
+            # Releases before 0.7.0 only know the option.
+            if ((cmd /c 'free-context --help 2>&1') -match 'FREE_CONTEXT_TOKEN') {
+                $before = $env:FREE_CONTEXT_TOKEN
+                $env:FREE_CONTEXT_TOKEN = $Token
+                try { free-context install --connect $Connect } finally { $env:FREE_CONTEXT_TOKEN = $before }
+            } else { free-context install --connect $Connect --token $Token }
+        }
         else { free-context install }
     }
 } finally {

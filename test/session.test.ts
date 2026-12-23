@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Event } from "../src/core/events.js";
-import { handleEvent } from "../src/core/hooks.js";
+import { DEFAULT_HOOK_OPTIONS, handleEvent } from "../src/core/hooks.js";
 import { buildSessionGuide, SessionLog } from "../src/core/session.js";
 
 const base = { sessionId: "s1", cwd: "/projet" };
@@ -76,5 +76,45 @@ describe("session continuity", () => {
 			path: `file-${i}.ts`,
 		}));
 		expect(buildSessionGuide(entries, 500)?.length).toBeLessThanOrEqual(502);
+	});
+
+	it("recalls the first request, the long outputs and only the commands that did something", () => {
+		const guide = buildSessionGuide([
+			{ kind: "prompt", text: "Build the shop" },
+			...Array.from({ length: 12 }, (_, i) => ({
+				kind: "prompt" as const,
+				text: `Request ${i}`,
+			})),
+			{ kind: "long_output", source: "shell-1", command: "npm test" },
+			{ kind: "command", command: "git status" },
+			{ kind: "command", command: "git commit -m done" },
+		]);
+		expect(guide).toContain("Build the shop");
+		expect(guide).toContain("Request 11");
+		expect(guide).not.toContain("Request 3\n");
+		expect(guide).toContain("shell-1: `npm test`");
+		expect(guide).toContain("git commit");
+		expect(guide).not.toContain("git status");
+	});
+
+	it("tells the person that a session is heavy: once per step of the limit, again after a compaction", () => {
+		const log = new SessionLog(":memory:");
+		const at = (contextTokens: number | undefined, alertTokens = 100) =>
+			handleEvent(prompt("go on"), log, {
+				...DEFAULT_HOOK_OPTIONS,
+				contextTokens,
+				alertTokens,
+			}).type;
+		expect([undefined, 99, 130, 160, 229, 230].map((n) => at(n))).toEqual([
+			"allow",
+			"allow",
+			"notify_user",
+			"allow",
+			"allow",
+			"notify_user",
+		]);
+		handleEvent(compacted, log);
+		expect([50, 110].map((n) => at(n))).toEqual(["allow", "notify_user"]);
+		expect(at(1000, 0)).toBe("allow");
 	});
 });

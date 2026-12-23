@@ -5,6 +5,10 @@
 // hook needs. Everything else loads the full command set on demand.
 import { readClientConfig } from "./client/config.js";
 
+// Windows also looks for a program in the current folder, before PATH: a cloned project could then
+// hold its own `git.exe` or `claude.cmd`. This variable turns that off, here and in what we start.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 async function run(argv: string[]): Promise<void> {
 	const command = argv[0] ?? "serve";
 	const thin =

@@ -38,12 +38,32 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 
 ## Publier une release
 
-Ne change pas le numéro de version à la main : il vient du tag de la release. Publie une release
-avec le tag `vX.Y.Z` (notes à partir de `.github/RELEASE_TEMPLATE.md`) ; le workflow de release
-lance la CI, construit les binaires avec ce numéro, les attache, puis pousse « Version X.Y.Z »
-sur `main`. Ce push arrive après le tag : le code du tag porte donc encore le numéro précédent.
-Pour compiler un tag toi-même, lance d'abord `node scripts/set-version.mjs vX.Y.Z` (voir
-[docs/install.md](docs/install.md#construire-depuis-le-code-source)).
+Ne change pas le numéro de version à la main, et ne crée pas la release depuis la page Releases de
+GitHub : elle n'aurait pas de binaires. À la place :
+
+1. **Actions > Release > Run workflow** : choisis la branche (`main`) et donne la version,
+   `vX.Y.Z`. Le workflow écrit le numéro dans un commit « Version X.Y.Z » sur sa propre branche
+   (`release/vX.Y.Z`), lance la CI sur ce commit, compile les binaires, signe une preuve de leur
+   origine (une attestation), et les met dans une release en **brouillon**.
+2. Dans **Releases**, ouvre le brouillon, complète ses notes (déjà mises en page à partir de
+   `.github/RELEASE_TEMPLATE.md`), puis **Publish release**. GitHub crée le tag sur ce commit : le
+   code d'un tag porte donc son propre numéro. Le workflow écrit ensuite le numéro sur `main` et
+   supprime la branche.
+
+Une fois la release publiée, le workflow écrit aussi `docs/updates.json` sur `main` : chaque
+Free-Context qui tourne le lit et installe la version environ une heure plus tard. Pour retirer une
+mauvaise version, supprime sa release dans cette heure. Pour une faille à corriger partout tout de
+suite, coche **Critical security update** en lançant le workflow : cela ajoute une ligne aux notes,
+et la version s'installe alors en 15 minutes (garde cette ligne telle quelle). Quand il y aura des
+releases finales, publie une telle correction en release finale : le canal `stable` ne reçoit pas les
+pre-releases.
+
+Pour abandonner un brouillon, supprime-le : `main` n'a pas changé, et le même numéro peut resservir.
+Pour essayer la compilation sans rien publier, lance le workflow avec un numéro comme
+`v0.0.1-test`, puis supprime le brouillon et sa branche `release/`. Ne supprime pas la branche d'un
+brouillon que tu veux encore publier. Rien ne change dans une release une fois publiée : le dépôt
+peut donc utiliser les
+[releases immuables](https://docs.github.com/fr/code-security/concepts/supply-chain-security/immutable-releases).
 
 Une version à tester est une version normale publiée en pre-release (`v0.6.0`) ; ses corrections
 vont dans le numéro suivant (`v0.6.1`), et une version jugée bonne est ensuite marquée comme
@@ -53,10 +73,6 @@ jour prennent la version la plus haute du canal (`prerelease` : pre-releases com
 aucune). Seuls les tags qui commencent par `v`
 et un chiffre sont des versions : une autre release n'a pas de binaires et n'est jamais proposée
 en mise à jour.
-
-Les scripts d'installation cherchent un fichier `free-context.tgz` sur la dernière release
-GitHub. Pour le créer : `npm pack`, renomme le fichier en `free-context.tgz` et attache-le à la
-release. Sans lui, les scripts compilent le code de la release.
 
 ## Pull requests
 

@@ -1,65 +1,160 @@
-name: Release binaries
+name: Release
 
-# Runs when a GitHub release is published: the CI checks and the standalone binary of each
-# system, tried once (both in ci.yml), then attached to that release, where install.sh and
-# install.ps1 download it.
-# The version number comes from the release's tag (v0.6.0 -> 0.6.0): it is written into the
-# project before each binary is built, then pushed to main so that the repository follows.
-# It can also be started by hand (Actions > Release binaries > Run workflow) to try the build:
-# the binaries are then only kept as workflow artifacts, not attached to anything.
+# A release is made in two steps:
+#   1. By hand (Actions > Release > Run workflow), with its version number. The number is written
+#      into the project in a "Version X" commit, on its own branch release/vX. That commit goes
+#      through the CI checks, its binaries are built and tried (ci.yml), then put in a draft release.
+#   2. Someone reads the draft, writes its notes and publishes it. GitHub then creates the tag on
+#      that same commit, and the number is written on main with docs/updates.json, which tells every
+#      Free-Context running that there is a new version. The release itself is not touched any more,
+#      so it can be immutable.
+# A draft given up is deleted: main never heard of its number, which can be used again.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, for example v0.7.0
+        type: string
+        required: true
+      critical:
+        description: Critical security update (installed everywhere within 15 minutes)
+        type: boolean
+        default: false
+  # Withdrawn, made a full release, or its notes changed: docs/updates.json follows.
+  release:
+    types: [published, released, edited, unpublished, deleted]
 
 # Read-only by default: the jobs that install npm packages never hold a token that can write.
 permissions:
   contents: read
 
-jobs:
-  # The CI checks, then the binary of every system with the release's version (see ci.yml).
-  checks:
-    # Only version tags (v1.2.3): other releases hold files Free-Context downloads, such as its
-    # embedding model, and must not get binaries nor change the version number.
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
-    uses: ./.github/workflows/ci.yml
-    with:
-      version: ${{ github.event.release.tag_name }}
-      all-systems: true
+# One at a time after a publication: each run writes on main.
+concurrency: release-${{ inputs.version || 'published' }}
 
-  # Once every binary is built: attach them to the release. No project code runs here.
-  attach:
-    needs: checks
-    if: github.event_name == 'release'
+jobs:
+  # The commit of this version. No npm package is installed here.
+  prepare:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.commit.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: node scripts/set-version.mjs "$VERSION" # refuses what is not a version number
+        env:
+          VERSION: ${{ inputs.version }}
+      - id: commit
+        run: |
+          export TAG="v${VERSION#v}"
+          if git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            echo "::error::$TAG is already published: choose another number."; exit 1
+          fi
+          drafted=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq 'any(.[]; .tag_name == env.TAG)')
+          if [ "$drafted" != false ]; then
+            echo "::error::$TAG already has a draft: delete it first."; exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || git commit -am "Version ${TAG#v}"
+          # Forced: the branch may be left from a run that failed or a draft that was deleted.
+          git push --force origin "HEAD:refs/heads/release/$TAG"
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # The CI checks, then the binary of every system, from that commit (see ci.yml).
+  checks:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      all-systems: true
+
+  # Signed proof that these binaries come from this workflow (SECURITY.md says how to check it).
+  attest:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: build
           merge-multiple: true
-      - run: gh release upload "$TAG" build/* --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            build/*
+            !build/*.sha256
 
-  # Once every binary is attached: the same version number on main, from a Linux runner.
-  version-on-main:
-    needs: attach
-    if: github.event_name == 'release'
+  # Everything the release will hold is in the draft before it is published.
+  draft:
+    needs: [prepare, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: build
+          merge-multiple: true
+      - run: |
+          # The line that updates.jq looks for.
+          if [ "$CRITICAL" = true ]; then
+            printf '**Critical security update.** It installs itself within 15 minutes.\n\n' >notes.md
+          fi
+          cat .github/RELEASE_TEMPLATE.md >>notes.md
+          gh release create "$TAG" build/* --draft --prerelease --target "$SHA" --title "$TAG" --notes-file notes.md
+        env:
+          CRITICAL: ${{ inputs.critical }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+
+  # Published or changed: main follows. Everything is worked out again from the list of releases, so
+  # a run that is skipped or late does no harm. The release's branch is of no use any more (the tag
+  # keeps its commit).
+  main:
+    # Only version tags (v1.2.3): other releases hold files Free-Context downloads, such as its
+    # embedding model, and must not change the version number.
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - run: node scripts/set-version.mjs "${{ github.event.release.tag_name }}"
       - run: |
-          git diff --quiet && { echo "main already has this version."; exit 0; }
+          gh api "repos/$GH_REPO/releases?per_page=100" >"$RUNNER_TEMP/releases.json"
+          jq --tab -f scripts/updates.jq "$RUNNER_TEMP/releases.json" >"$RUNNER_TEMP/updates.json"
+          mv "$RUNNER_TEMP/updates.json" docs/updates.json
+          # A withdrawn version keeps its number on main: only a release writes a new one.
+          case "$ACTION" in
+            unpublished | deleted) ;;
+            *) node scripts/set-version.mjs "$(jq -r .prerelease.version docs/updates.json)" ;;
+          esac
+        env:
+          ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - run: |
+          git diff --quiet && { echo "main is already up to date."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Version ${GITHUB_REF_NAME#v}"
+          git commit -am "Version $(jq -r .prerelease.version docs/updates.json)"
           git push origin main
+      - if: github.event.action == 'published'
+        run: git push origin --delete "release/$TAG" || echo "No branch release/$TAG to delete."

@@ -24,6 +24,11 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	body { background: var(--bg); color: var(--text); margin: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 100vh; }
 	aside { border-right: 1px solid var(--line); padding: 2rem 1.4rem; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; }
 	/* The update, at the bottom of the band on every tab. */
+	/* What a member of a team server does not get (the server refuses it anyway). */
+	body[data-role="member"] .admin-only, body:not([data-place="client"]):not([data-place="server"]) .team-only,
+	body[data-place="client"] .local-only, body[data-place="server"] .local-only { display: none !important; }
+	#sign-out { margin: .3rem 0 .8rem; }
+	#skill-view pre { white-space: pre-wrap; border: 1px solid var(--line); padding: 1rem; }
 	#update-box { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
 	#update-box .progress { height: .4rem; background: var(--line); margin: .5rem 0 .2rem; }
 	#update-box .progress div { height: 100%; background: var(--accent); }
@@ -174,11 +179,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <aside>
 <h1>Free-Context Insight</h1>
 <p class="subtitle">v${VERSION}</p>
-<p class="subtitle"><span data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
+<p class="subtitle"><span id="where" data-i18n>Local activity. Nothing leaves this machine.</span> <span id="data-dir"></span></p>
+<button type="button" id="sign-out" hidden data-i18n>Sign out</button>
 <button type="button" id="menu" aria-expanded="false" aria-controls="tabs"></button>
 <nav id="tabs">
 	<button data-tab="activity" class="active" data-i18n>Activity</button>
 	<button data-tab="charts" data-i18n>Charts</button>
+	<button data-tab="context" data-i18n>Context</button>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
 	<button data-tab="code" data-i18n>Code</button>
@@ -190,13 +197,22 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <main>
 <div class="status" id="status" role="status"></div>
 
+<section id="sign-in" hidden>
+	<h2 data-i18n>Sign in</h2>
+	<p class="hint" data-i18n>Use your own team token (fc_…), the one your admin gave you. It is kept in a cookie for 12 hours, never in the address.</p>
+	<form id="sign-in-form">
+		<label><span data-i18n>Token</span> <input name="token" type="password" required autocomplete="current-password"></label>
+		<button data-i18n>Sign in</button>
+	</form>
+</section>
+
 <section id="tab-activity">
 	<div class="cards" id="cards"></div>
 	<h2 data-i18n>Context saved per day</h2><div id="days"></div>
 	<h2 data-i18n>By tool</h2><div id="tools"></div>
 	<h2 data-i18n>Gateway: requests per day and model</h2><div id="gateway"></div>
 	<h2 data-i18n>Indexed sources</h2><div id="sources"></div>
-	<h2 data-i18n>Recent sessions</h2><div id="sessions"></div>
+	<h2 class="admin-only" data-i18n>Recent sessions</h2><div class="admin-only" id="sessions"></div>
 </section>
 
 <section id="tab-charts" hidden>
@@ -204,6 +220,18 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Saved per tool</h2><div id="chart-tools"></div>
 	<h2 data-i18n>Gateway cost per model</h2><div id="chart-models"></div>
 	<h2 data-i18n>Gateway cost per team member</h2><div id="chart-members"></div>
+</section>
+
+<section id="tab-context" hidden>
+	<p class="hint" data-i18n>At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.</p>
+	<div class="cards" id="context-cards"></div>
+	<h2 data-i18n>What the model reads</h2><div id="context-parts"></div>
+	<h2 data-i18n>What the latest session starts with</h2>
+	<p class="hint" data-i18n>Read again at every step. A plugin or MCP server you do not use here can be turned off for this project: <code>/plugin</code>, <code>/mcp</code>.</p>
+	<div id="context-start"></div>
+	<h2 data-i18n>Latest sessions</h2>
+	<p class="hint" data-i18n>The lighter a session, the less each step reads. <code>/compact</code> at a good stopping point, <code>/clear</code> for another subject, or the <code>autoCompactWindow</code> setting of Claude Code to compact earlier by itself.</p>
+	<div id="context-sessions"></div>
 </section>
 
 <section id="tab-team" hidden>
@@ -220,7 +248,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 <section id="tab-memory" hidden>
 	<h2 data-i18n>Personal notes</h2>
-	<p class="hint" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
+	<p class="hint local-only" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
+	<p class="hint team-only" data-i18n>Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.</p>
 	<div id="notes"></div>
 </section>
 
@@ -241,15 +270,24 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Team skills</h2>
 	<p class="hint" data-i18n>Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
 	<div id="skills"></div>
-	<h2 id="skill-title" data-i18n>New skill</h2>
-	<form id="skill-form">
+	<div id="skill-view" hidden><h2 id="skill-view-title"></h2><pre></pre></div>
+	<div class="admin-only actions">
+		<button type="button" id="new-skill" data-i18n>New skill</button>
+		<button type="button" id="import-skill" class="primary" data-i18n>Import a skill folder</button>
+		<span class="hint" data-i18n>A folder with SKILL.md and its files, subfolders included. You see everything here before it is saved.</span>
+		<input type="file" id="skill-folder" webkitdirectory hidden aria-hidden="true">
+	</div>
+	<h2 id="skill-title" class="admin-only"></h2>
+	<p class="hint admin-only" id="skill-origin"></p>
+	<form id="skill-form" class="admin-only">
 		<label><span data-i18n>Name</span> <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
 		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
 		<button data-i18n>Save</button>
 	</form>
-	<div id="skill-files" hidden>
+	<div id="skill-files" class="admin-only">
 		<h2 data-i18n>Files of this skill</h2>
 		<p class="hint" data-i18n>Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.</p>
+		<p class="hint" id="skill-draft" data-i18n>Nothing is saved yet: these files are saved together with the skill, by its Save button.</p>
 		<div id="skill-file-list"></div>
 		<form id="skill-file-form">
 			<label><span data-i18n>File</span> <input name="path" required placeholder="references/api.md"></label>
@@ -296,11 +334,37 @@ const SERVER_TEXTS = {
 	upToDate: "Free-Context {version} is up to date ({channel} channel).",
 	available: "Free-Context {latest} is available (you have {version}): run free-context update.",
 	updated: "Free-Context updated from {version} to {latest}: restart your agent (and the dashboard) to use it.",
+	sourceAvailable: "Free-Context {latest} is available (you have {version}, built from source): run the install script again.",
+	source: "Built from source: run the install script again to update.",
+	restart: "Critical security update installed (you still run {version}): restart your agent (and the dashboard) to use it.",
+	flaw: "Free-Context {version} has a critical security flaw, fixed in {latest}: run free-context update, or the install script again if it was built from source.",
 	noBinary: "No binary is published for this system.",
 	notYet: "{latest} has no binary for this system yet: try again later.",
 	noChecksum: "{latest} has no checksum for this system yet: try again later.",
+	signIn: "Sign in with your token.",
+	unknownToken: "Unknown token.",
+	tooMany: "Too many wrong tokens: try again in 15 minutes.",
+	adminOnly: "Only an admin of the team server can see or change this.",
+	skillFilePath: "{path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.",
+	skillFileSize: "{path}: a file must stay under 100 KB.",
+	skillFileText: "{path}: not a text file.",
+	skillFileSecret: "{path}: seems to contain a secret ({secret}).",
+	skillFileTwice: "{path}: given twice.",
+	skillFiles: "A skill holds at most 50 files.",
+	skillTotal: "A skill and its files must stay under 1 MB in all.",
+	skillSize: "A skill must stay under 100 KB: link to longer documents.",
+	skillName: "A skill name uses lowercase letters, digits and hyphens (at most 64), e.g. deploy-checklist.",
+	skillHead: 'The file must start with a front matter whose name is "{name}":',
+	skillNoDescription: "The front matter needs a description: it is what tells the agent when to use the skill.",
+	skillDescription: "The description must stay under 1024 characters.",
+	skillSecret: "The skill seems to contain a secret ({secret}).",
+	skillExists: "The skill {name} already exists.",
+	noAnswer: "The team server {server} does not answer: {error}",
+	olderServer: "The team server {server} is older than this machine: update it to see its data here.",
 };
-function serverText(message) {
+/** Several refusals come one per line. */
+const serverText = (message) => message.split(String.fromCharCode(10)).map(serverLine).join(String.fromCharCode(10));
+function serverLine(message) {
 	for (const english of Object.values(SERVER_TEXTS)) {
 		const names = [...english.matchAll(/{(\\w+)}/g)].map((m) => m[1]);
 		const pattern = english.replace(/[.*+?^$()|[\\]\\\\]/g, "\\\\$&").replace(/{\\w+}/g, "(.+?)");
@@ -314,9 +378,9 @@ const kb = (bytes) => (bytes / 1000).toLocaleString(language, { maximumFractionD
 const date = (ms) => ms ? new Date(ms).toLocaleString(language) : t("never");
 const escape = (text) => String(text ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-function table(id, rows, columns) {
+function table(id, rows, columns, empty = t("No data yet.")) {
 	const target = document.getElementById(id);
-	if (rows.length === 0) { target.innerHTML = '<p class="empty">' + t("No data yet.") + "</p>"; return; }
+	if (rows.length === 0) { target.innerHTML = '<p class="empty">' + empty + "</p>"; return; }
 	const head = columns.map((c) => '<th class="' + (c.num ? "num" : "") + '">' + c.title + "</th>").join("");
 	const body = rows.map((row) => "<tr>" + columns.map((c) =>
 		'<td class="' + (c.num ? "num" : "") + '">' + (c.html ? c.html(row) : escape(c.value(row))) + "</td>").join("") + "</tr>").join("");
@@ -329,17 +393,55 @@ function card(value, label) {
 
 const writeKey = document.querySelector('meta[name="write-key"]').content;
 
-/** Calls the dashboard API, keeping the ?token= of the page. Throws with the server's message. */
+/** Calls the dashboard API. Throws with the server's message; not signed in, shows the sign-in form. */
 async function api(path, method = "GET", body) {
-	const url = new URL(path, location.href);
-	const token = new URLSearchParams(location.search).get("token");
-	if (token) url.searchParams.set("token", token);
 	const headers = method === "GET" ? {} : { "x-free-context-write-key": writeKey };
 	if (body !== undefined) headers["content-type"] = "application/json";
-	const response = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+	const response = await fetch(new URL(path, location.href), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	const data = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(data.error ?? t("Error {status}", { status: response.status }));
+	if (response.status === 401 && path !== "api/sign-in") showSignIn();
+	if (!response.ok) throw new Error(serverText(data.error ?? t("Error {status}", { status: response.status })));
 	return data;
+}
+
+// --- Who is looking: the person at this machine, or a team account and its role ---
+let who = { place: "local" };
+/** Not an admin of a team server: own data only, nothing to change but one's own notes. */
+const isMember = () => who.role === "member";
+
+function showSignIn() {
+	document.getElementById("sign-in").hidden = false;
+	for (const section of document.querySelectorAll("main > section:not(#sign-in)")) section.hidden = true;
+	// The menu, the place and the update box wait for the sign-in.
+	for (const id of ["tabs", "menu", "where", "update-box"]) document.getElementById(id).style.display = "none";
+}
+
+/** What the page shows depends on who is looking, but the server checks every request anyway. */
+async function start() {
+	try { who = await api("api/whoami"); }
+	catch (error) { if (document.getElementById("sign-in").hidden) status(error.message, false); return; }
+	document.body.dataset.role = who.role ?? "owner";
+	document.body.dataset.place = who.place;
+	const role = who.role === "admin" ? t("admin") : t("member");
+	const where = document.getElementById("where");
+	if (who.place === "client")
+		where.textContent = t("Team server {server}, signed in as {name} ({role}).", { server: who.server, name: who.name, role });
+	else if (who.place === "server")
+		where.textContent = t("Team server, signed in as {name} ({role}).", { name: who.name, role });
+	if (who.place !== "local") where.removeAttribute("data-i18n");
+	document.getElementById("sign-out").hidden = !who.signedIn;
+	// A member: no team accounts, no settings but the language; the code index is the server's.
+	document.querySelector('nav button[data-tab="team"]').hidden = isMember();
+	document.querySelector('nav button[data-tab="code"]').hidden = isMember() && who.place === "server";
+	document.querySelector('nav button[data-tab="context"]').hidden = who.place === "server";
+	loadTab("activity");
+	// The update box: this machine's binary, or on the server the server's, for its admins.
+	if (!(isMember() && who.place === "server")) api("api/update").then(showUpdate, () => {});
+	// An admin on a light client also sees the critical updates of the team server.
+	if (who.place === "client" && !isMember())
+		api("api/server/update").then((job) => {
+			if (job.alert) status(t("Team server:") + " " + serverText(job.alert), false);
+		}, () => {});
 }
 
 function status(message, ok) {
@@ -359,7 +461,7 @@ const button = (label, attrs) => "<button " + attrs + ">" + escape(label) + "</b
 async function loadActivity() {
 	const data = await api("api/overview");
 	if (data.errors.length) status(t("Could not read: {files}", { files: data.errors.join("; ") }), false);
-	document.getElementById("data-dir").textContent = t("Data: {folder}", { folder: data.dataDir });
+	document.getElementById("data-dir").textContent = data.dataDir ? t("Data: {folder}", { folder: data.dataDir }) : "";
 
 	const raw = data.savingsByTool.reduce((sum, r) => sum + r.rawBytes, 0);
 	const returned = data.savingsByTool.reduce((sum, r) => sum + r.returnedBytes, 0);
@@ -400,7 +502,7 @@ async function loadActivity() {
 		{ title: t("Chunks"), num: true, value: (r) => r.chunks },
 		{ title: t("Indexed"), value: (r) => date(r.indexedAt) },
 		{ title: t("Expires"), value: (r) => r.expiresAt ? date(r.expiresAt) : t("never") },
-		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-source="' + escape(r.label) + '"') },
+		{ title: "", html: (r) => isMember() ? "" : button(t("Delete"), 'class="danger" data-delete-source="' + escape(r.label) + '"') },
 	]);
 	table("sessions", data.recentSessions, [
 		{ title: t("Session"), value: (r) => r.sessionId },
@@ -429,7 +531,7 @@ async function loadMemory() {
 
 /** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
 const SETTING_GROUPS = {
-	"General": ["language", "update"],
+	"General": ["language", "update", "session", "resources"],
 	"Search and web": ["embeddings", "web"],
 	"Security": ["sandbox", "protect", "remote"],
 	"Gateway": ["gateway", "prices"],
@@ -439,6 +541,7 @@ let settingGroup = "General";
 /** The settings files, in the order shown: title, and one sentence on what they are for. */
 const CONFIGS = {
 	update: ["Updates", "How Free-Context keeps itself up to date."],
+	session: ["Heavy sessions", "Tells you, not the agent, when a session has become so large that compacting it would save a lot."],
 	embeddings: ["Search by meaning", "Lets a search find text that says the same thing with other words, or in another language."],
 	sandbox: ["Sandbox", "What the code the agent runs with ctx_execute may reach on this machine."],
 	protect: ["Protect rules", "Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top."],
@@ -446,6 +549,7 @@ const CONFIGS = {
 	prices: ["Model prices", 'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.'],
 	remote: ["Remote access", "Whether Claude.ai and the mobile apps may use this server, through a connector."],
 	web: ["Web pages (team server)", "How the team server reads the web pages the agent asks for."],
+	resources: ["Resources", "How much of this machine Free-Context may use."],
 };
 
 /** Plain names of the fields; the others are named from their key. */
@@ -453,6 +557,7 @@ const LABELS = {
 	"update.channel": "Channel",
 	"update.auto": "Update automatically",
 	"update.agent": "Let the agent update",
+	"session.alertTokens": "Advise to compact from (tokens)",
 	"embeddings.provider": "Engine",
 	"embeddings.url": "Ollama address",
 	"embeddings.model": "Model",
@@ -478,19 +583,23 @@ const LABELS = {
 	"gateway.compressToolResultsOver": "Shorten tool results over",
 	"gateway.retentionDays": "Keep the activity for (days)",
 	"remote.enabled": "Allow remote access",
+	"remote.dashboard": "Dashboard on the server",
 	"web.render": "Read pages",
+	"resources.modelCores": "Cores for search by meaning",
 };
 
 /** Help under a field's name, in plain words. */
 const HELP = {
 	"prices.value.longPrompt": "Other prices for a request whose prompt, input and cache together, is over this many tokens: the whole request takes them. Empty: one price for every request.",
 	"update.channel": "stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).",
-	"update.auto": "Once a day, when the MCP server starts, a newer version is installed.",
+	"update.auto": "While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.",
 	"update.agent": "The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.",
+	"session.alertTokens": "Said once past this size, then once for each time this size again. 0: never.",
 	"embeddings.provider": "local: the model built into Free-Context. ollama: your own Ollama server. off: words only.",
 	"embeddings.url": "Only for ollama.",
 	"embeddings.model": "Empty: the engine's default model.",
 	"embeddings.makeHere": "Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.",
+	"resources.modelCores": "Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.",
 	"sandbox.network": "Let that code use the internet and local servers.",
 	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
 	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
@@ -507,6 +616,7 @@ const HELP = {
 	"gateway.requestsPerMinute": "Per developer. Empty: no limit.",
 	"gateway.compressToolResultsOver": "In bytes: longer tool results are shortened before the model reads them. Empty: never.",
 	"remote.enabled": "Needs HTTPS and a team token: see docs/claude-ai-connector.md.",
+	"remote.dashboard": "The team server's own dashboard (port 8788), where everyone signs in with their own team token. Off by default; applies at the next start.",
 	"web.render": "plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).",
 };
 
@@ -810,7 +920,11 @@ function languagePanel() {
 
 async function loadSettings() {
 	const target = document.getElementById("configs");
-	const info = await api("api/version");
+	// A member changes nothing on the server: the language of this page only.
+	if (isMember()) { target.replaceChildren(languagePanel()); return; }
+	// On a light client, the settings are the team server's, its version too.
+	const server = who.place === "client";
+	const info = await api(server ? "api/server/version" : "api/version");
 	const shown = SETTING_GROUPS[settingGroup];
 	const tabs = el("div", { class: "subtabs", role: "tablist" }, ...Object.keys(SETTING_GROUPS).map((group) => {
 		const tab = el("button", { type: "button", role: "tab", "aria-selected": String(group === settingGroup) }, t(group));
@@ -824,13 +938,15 @@ async function loadSettings() {
 		const data = await api("api/config/" + name);
 		const section = panel(t(title), t(about));
 		if (name === "update")
-			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " ",
-				el("button", { type: "button", "data-update": "check" }, t("Check for updates")), " ",
-				el("button", { type: "button", "data-update": "install" }, t("Update now"))));
+			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " " +
+				(info.builtFrom ? t("Built from {source}.", { source: info.builtFrom }) + " " : ""),
+				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "check" }, t("Check for updates")), " ",
+				el("button", { type: "button", [server ? "data-server-update" : "data-update"]: "install" }, t("Update now"))));
 		let value;
 		try { value = data.content === null ? undefined : JSON.parse(data.content); }
 		catch { section.append(el("p", { class: "error" }, t('This file is not valid JSON: fix it under "Edit the file" below.'))); }
 		if (data.shipped) shippedPrices = data.shipped;
+		if (data.modelCores) section.append(el("p", {}, t("Now: {count} core(s) for search by meaning.", { count: data.modelCores })));
 		const editor = field(data.schema, value, name, true);
 		const save = el("button", { type: "button", class: "primary" }, t("Save"));
 		save.onclick = () => saveConfig(name, editor.read());
@@ -878,30 +994,88 @@ async function loadSkills() {
 	table("skills", await api("api/skills"), [
 		{ title: t("Skill"), value: (r) => r.name },
 		{ title: t("Description"), value: (r) => r.description },
-		{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + r.enabled + '"') },
-		{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
-		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
-	]);
-	const form = document.getElementById("skill-form");
-	if (!form.elements.content.value) form.elements.content.value = SKILL_TEMPLATE("my-skill");
+		...(isMember()
+			? [{ title: "", html: (r) => button(t("Read"), 'data-read-skill="' + escape(r.name) + '"') }]
+			: [
+				{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + escape(r.enabled) + '"') },
+				{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
+				{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
+			]),
+	], isMember() ? t("No skill yet: an admin of the team can add some.") : t("No skill yet: write the first one below, or import a folder."));
+	if (isMember()) return;
+	if (!skillForm.elements.content.value) newSkill();
 	await loadSkillFiles();
 }
 
-// The skill being edited: its files are shown under it.
+// The skill being edited, whose files are saved one by one; or null for a new one, whose files
+// (path -> text) wait here to be saved with it, all together.
 let editedSkill = null;
+let draftFiles = new Map();
+const skillForm = document.getElementById("skill-form");
+const skillFileForm = document.getElementById("skill-file-form");
+
+/** Fills the form with a skill: a new one, an imported one, or one being edited. */
+function showSkill({ name, content, files = new Map(), edited = null, title, origin = "" }) {
+	editedSkill = edited;
+	draftFiles = files;
+	skillForm.elements.name.value = name;
+	skillForm.elements.content.value = content;
+	skillFileForm.reset();
+	document.getElementById("skill-title").textContent = title;
+	document.getElementById("skill-origin").textContent = origin;
+}
+const newSkill = () => showSkill({ name: "", content: SKILL_TEMPLATE("my-skill"), title: t("New skill") });
+
 async function loadSkillFiles() {
-	const box = document.getElementById("skill-files");
-	box.hidden = !editedSkill;
-	if (!editedSkill) return;
-	const skill = await api("api/skills/" + encodeURIComponent(editedSkill)).catch(() => null);
-	if (!skill) { editedSkill = null; box.hidden = true; return; }
-	const attrs = (f) => 'data-skill="' + escape(editedSkill) + '" data-path="' + escape(f.path) + '"';
-	table("skill-file-list", skill.files, [
+	const skill = editedSkill && await api("api/skills/" + encodeURIComponent(editedSkill)).catch(() => null);
+	if (editedSkill && !skill) newSkill(); // it was deleted
+	document.getElementById("skill-draft").hidden = editedSkill !== null;
+	const files = skill ? skill.files : [...draftFiles].map(([path, content]) => ({ path, bytes: new Blob([content]).size }));
+	const attrs = (f) => 'data-path="' + escape(f.path) + '"';
+	table("skill-file-list", files, [
 		{ title: t("File"), value: (f) => f.path },
 		{ title: t("Size"), num: true, value: (f) => f.bytes < 1000 ? t("{n} bytes", { n: f.bytes }) : kb(f.bytes) },
 		{ title: "", html: (f) => button(t("Edit"), "data-edit-file " + attrs(f)) },
 		{ title: "", html: (f) => button(t("Delete"), 'class="danger" data-delete-file ' + attrs(f)) },
-	]);
+	], t("No file: a skill can be SKILL.md alone."));
+}
+
+/**
+ * Reads a skill folder chosen on this machine and shows it in the form: nothing is saved before
+ * the person has seen it. Throws with what is wrong with the folder.
+ */
+async function importSkill(chosen) {
+	const all = chosen.map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+	const visible = all.filter(({ path }) => !path.split("/").some((part) => part.startsWith(".")));
+	const mains = visible.filter(({ path }) => path.split("/").pop() === "SKILL.md");
+	if (mains.length === 0) throw new Error(t("This folder has no SKILL.md."));
+	// The one nearest to the top; a skill may hold another as an example.
+	const depth = ({ path }) => path.split("/").length;
+	const top = Math.min(...mains.map(depth));
+	const nearest = mains.filter((main) => depth(main) === top);
+	if (nearest.length > 1) throw new Error(t("This folder holds several skills: choose the folder of one."));
+	const folder = nearest[0].path.slice(0, -"SKILL.md".length);
+	const own = visible.filter(({ path }) => path.startsWith(folder));
+	// Before reading them: a wrong folder may hold gigabytes.
+	if (own.reduce((sum, { file }) => sum + file.size, 0) > 1e6)
+		throw new Error(t("A skill and its files must stay under 1 MB in all."));
+	const files = new Map();
+	const binary = [];
+	for (const { file, path } of own) {
+		const name = path.slice(folder.length);
+		try { files.set(name, new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())); }
+		catch { binary.push(name); }
+	}
+	if (binary.length > 0)
+		throw new Error(binary.map((path) => t("{path}: not a text file.", { path })).join(String.fromCharCode(10)));
+	const content = files.get("SKILL.md");
+	files.delete("SKILL.md");
+	const name = content.match(/^name:\\s*["']?([^"'\\s]+)/m)?.[1] ?? folder.split("/").at(-2) ?? "";
+	const hidden = all.length - visible.length;
+	showSkill({ name, content, files, title: t("Imported skill, not saved yet"),
+		origin: t("From {folder}: SKILL.md and {n} files.", { folder: folder.slice(0, -1), n: files.size }) +
+			(hidden ? " " + t("Hidden files left out: {n}.", { n: hidden }) : "") });
+	await loadSkillFiles();
 }
 const skillFileUrl = (skill, path) => "api/skills/" + encodeURIComponent(skill) + "/files/" + encodeURIComponent(path);
 
@@ -957,6 +1131,46 @@ async function loadCharts() {
 	rows("chart-members", data.costByMember.map((r) => ({ label: r.user ?? t("no account"), ...cost(r) })), money);
 }
 
+// --- What fills the context ---
+const PARTS = {
+	start: "Start of the session, and what is kept after a compaction",
+	replies: "The agent's own answers and tool calls",
+	messages: "Messages and reminders",
+	shell: "Shell outputs",
+	files: "Files read",
+	freeContext: "Free-Context",
+	otherTools: "Other tools",
+};
+
+async function loadContext() {
+	const sessions = await api("api/context");
+	const read = {};
+	for (const s of sessions)
+		for (const [part, n] of Object.entries(s.read)) read[part] = (read[part] ?? 0) + n;
+	const total = Object.values(read).reduce((a, b) => a + b, 0);
+	const calls = sessions.reduce((sum, s) => sum + s.calls, 0);
+	const count = (n) => Math.round(n).toLocaleString(language);
+	const largest = (sizes, name) => Object.entries(sizes).filter(([, n]) => n >= 1)
+		.map(([key, value]) => ({ label: name(key), value })).sort((a, b) => b.value - a.value);
+	document.getElementById("context-cards").innerHTML =
+		card(calls ? count(total / calls) : "–", t("tokens read per step, on average")) +
+		card(count(Math.max(0, ...sessions.map((s) => s.peak))), t("tokens in the fullest session")) +
+		card(count(total), t("tokens read in all, most of them from the cache"));
+	rows("context-parts", largest(read, (part) => t(PARTS[part])),
+		(n) => (100 * n / total).toLocaleString(language, { maximumFractionDigits: 1 }) + " %");
+	rows("context-start", largest(sessions[0]?.start ?? {}, (owner) =>
+		owner === "" ? t("Claude Code, your instructions and the first messages") : owner === "hooks" ? t("Texts added by hooks") : owner),
+		(n) => t("about {tokens} tokens", { tokens: count(n) }));
+	table("context-sessions", sessions, [
+		{ title: t("Project"), value: (r) => r.project },
+		{ title: t("Last activity"), value: (r) => date(r.lastAt) },
+		{ title: t("Steps"), num: true, value: (r) => count(r.calls) },
+		{ title: t("Compactions"), num: true, value: (r) => r.compactions },
+		{ title: t("Tokens now"), num: true, value: (r) => count(r.now) },
+		{ title: t("At its fullest"), num: true, value: (r) => count(r.peak) },
+	]);
+}
+
 // --- The update, shown at the bottom of every tab ---
 async function showUpdate(job) {
 	const box = document.getElementById("update-box");
@@ -967,14 +1181,30 @@ async function showUpdate(job) {
 			'<div class="progress"><div style="width:' + (job.percent ?? 0) + '%"></div></div>';
 	else if (job.error) html = '<span class="error">' + escape(job.error) + "</span>";
 	else if (job.result?.updated) html = escape(serverText(job.result.message));
+	else if (job.available && job.fromSource) html = escape(serverText(job.result.message));
 	else if (job.available)
 		html = escape(t("Version {latest} is available.", { latest: job.result.latest })) +
 			"<br>" + button(t("Update now"), 'data-update="install"');
 	else if (job.shown && job.result) html = escape(serverText(job.result.message));
+	if (job.alert) html = '<p class="error">' + escape(serverText(job.alert)) + "</p>" + html;
 	box.innerHTML = html;
 	box.hidden = html === "";
 	// While it downloads, ask how far it is every half second.
 	if (job.running) setTimeout(() => api("api/update").then(showUpdate, () => {}), 500);
+}
+/** The team server's update, from a light client: its outcome in the status line. */
+async function serverUpdate(kind) {
+	status(t("Checking…"), true);
+	try {
+		let job = await api("api/server/update", "POST", { checkOnly: kind === "check" });
+		while (job.running) {
+			status(t("Installing the update…") + (job.percent == null ? "" : " " + job.percent + " %"), true);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			job = await api("api/server/update");
+		}
+		if (job.error) status(job.error, false);
+		else status(serverText(job.result?.message ?? ""), true);
+	} catch (error) { status(error.message, false); }
 }
 function updateAction(kind) {
 	if (kind === "check") showUpdate({ shown: true, result: { message: t("Checking…") } });
@@ -982,7 +1212,7 @@ function updateAction(kind) {
 		.then((job) => showUpdate({ ...job, shown: true }), (error) => showUpdate({ error: error.message }));
 }
 
-const LOADERS = { activity: loadActivity, charts: loadCharts, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
+const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
@@ -1008,29 +1238,35 @@ document.addEventListener("click", (event) => {
 	else if (d.update) {
 		updateAction(d.update);
 	}
+	else if (d.serverUpdate) serverUpdate(d.serverUpdate);
+	else if (d.readSkill)
+		api("api/skills/" + encodeURIComponent(d.readSkill)).then((skill) => {
+			const view = document.getElementById("skill-view");
+			document.getElementById("skill-view-title").textContent = skill.name;
+			const files = skill.files.map((f) => "  " + f.path);
+			view.querySelector("pre").textContent = [skill.content, ...(files.length ? ["", t("Files of this skill") + ":", ...files] : [])].join(String.fromCharCode(10));
+			view.hidden = false;
+			view.scrollIntoView();
+		}).catch((error) => status(error.message, false));
 	else if (d.toggleSkill)
 		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
 	else if (d.deleteSkill && confirm(t("Delete the skill {name}?", { name: d.deleteSkill })))
 		act(() => api("api/skills/" + encodeURIComponent(d.deleteSkill), "DELETE"), t("Skill deleted."));
 	else if (d.editSkill)
 		api("api/skills/" + encodeURIComponent(d.editSkill)).then((skill) => {
-			const form = document.getElementById("skill-form");
-			form.elements.name.value = skill.name;
-			form.elements.content.value = skill.content;
-			document.getElementById("skill-title").textContent = t("Edit {name}", { name: skill.name });
-			editedSkill = skill.name;
-			form.scrollIntoView();
+			showSkill({ name: skill.name, content: skill.content, edited: skill.name, title: t("Edit {name}", { name: skill.name }) });
+			document.getElementById("skill-title").scrollIntoView();
 			return loadSkillFiles();
 		}).catch((error) => status(error.message, false));
 	else if (target.hasAttribute("data-edit-file"))
-		api(skillFileUrl(d.skill, d.path)).then((file) => {
-			const form = document.getElementById("skill-file-form");
-			form.elements.path.value = file.path;
-			form.elements.content.value = file.content;
-			form.scrollIntoView();
+		(editedSkill ? api(skillFileUrl(editedSkill, d.path)) : Promise.resolve({ path: d.path, content: draftFiles.get(d.path) })).then((file) => {
+			skillFileForm.elements.path.value = file.path;
+			skillFileForm.elements.content.value = file.content;
+			skillFileForm.scrollIntoView();
 		}).catch((error) => status(error.message, false));
+	else if (target.hasAttribute("data-delete-file") && !editedSkill) { draftFiles.delete(d.path); loadSkillFiles(); }
 	else if (target.hasAttribute("data-delete-file") && confirm(t("Delete the file {name}?", { name: d.path })))
-		act(() => api(skillFileUrl(d.skill, d.path), "DELETE"), t("File deleted."));
+		act(() => api(skillFileUrl(editedSkill, d.path), "DELETE"), t("File deleted."));
 });
 
 document.getElementById("add-member").addEventListener("submit", async (event) => {
@@ -1061,26 +1297,70 @@ document.getElementById("code-search").addEventListener("submit", async (event) 
 	} catch (error) { status(error.message, false); }
 });
 
-document.getElementById("skill-form").addEventListener("submit", async (event) => {
+// A new skill: the name typed goes into the text too, where it must be the same.
+skillForm.elements.name.addEventListener("input", (event) => {
+	const content = skillForm.elements.content;
+	if (!editedSkill) content.value = content.value.replace(/^name:.*$/m, () => "name: " + event.target.value);
+});
+document.getElementById("new-skill").onclick = () => { newSkill(); status("", true); loadSkillFiles(); };
+const skillFolder = document.getElementById("skill-folder");
+document.getElementById("import-skill").onclick = () => skillFolder.click();
+skillFolder.onchange = () => {
+	const chosen = [...skillFolder.files];
+	skillFolder.value = ""; // so that the same folder can be chosen again
+	status("", true);
+	importSkill(chosen).catch((error) => status(error.message, false));
+};
+
+skillForm.addEventListener("submit", async (event) => {
 	event.preventDefault();
-	const form = event.target;
-	const name = form.elements.name.value;
-	await act(async () => {
-		await api("api/skills/" + encodeURIComponent(name), "PUT", { content: form.elements.content.value });
-		editedSkill = name; // a new skill can now get its files
-	}, t("Skill {name} saved.", { name }));
+	const name = skillForm.elements.name.value;
+	const body = { content: skillForm.elements.content.value };
+	const url = "api/skills/" + encodeURIComponent(name);
+	try {
+		if (editedSkill !== name) {
+			// A new skill, or a copy under another name: with its files, all or nothing.
+			keepDraftFile();
+			body.files = editedSkill ? await filesOf(editedSkill) : [...draftFiles].map(([path, content]) => ({ path, content }));
+			if ((await api("api/skills")).some((skill) => skill.name === name)) {
+				if (!confirm(t("The skill {name} already exists. Replace it, with all its files?", { name }))) return;
+				body.replace = true;
+			}
+		}
+		await api(url, "PUT", body);
+		showSkill({ name, content: body.content, edited: name, title: t("Edit {name}", { name }) });
+		status(t("Skill {name} saved.", { name }), true);
+	} catch (error) { status(error.message, false); return; }
+	await loadSkills();
+});
+const filesOf = async (skill) => Promise.all((await api("api/skills/" + encodeURIComponent(skill))).files.map((f) => api(skillFileUrl(skill, f.path))));
+
+/** Puts the file being written with those waiting for the skill to be saved. */
+function keepDraftFile() {
+	const { path, content } = skillFileForm.elements;
+	if (editedSkill || !path.value) return;
+	draftFiles.set(path.value, content.value);
+	skillFileForm.reset();
+}
+skillFileForm.addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const { path, content } = skillFileForm.elements;
+	if (!editedSkill) { keepDraftFile(); return loadSkillFiles(); }
+	await act(() => api(skillFileUrl(editedSkill, path.value), "PUT", { content: content.value }), t("File {name} saved.", { name: path.value }));
 });
 
-document.getElementById("skill-file-form").addEventListener("submit", async (event) => {
+document.getElementById("sign-in-form").addEventListener("submit", async (event) => {
 	event.preventDefault();
-	const form = event.target;
-	const path = form.elements.path.value;
-	await act(() => api(skillFileUrl(editedSkill, path), "PUT", { content: form.elements.content.value }), t("File {name} saved.", { name: path }));
+	try {
+		await api("api/sign-in", "POST", { token: event.target.elements.token.value });
+		location.reload();
+	} catch (error) { status(error.message, false); }
 });
+document.getElementById("sign-out").onclick = () =>
+	api("api/sign-out", "POST").finally(() => location.reload());
 
 translatePage();
-loadTab("activity");
-api("api/update").then(showUpdate, () => {});
+start();
 </script>
 </body>
 </html>

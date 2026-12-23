@@ -1,7 +1,7 @@
 <!--
 🇬🇧 English version: .github/RELEASE_TEMPLATE.md
 Traduction pour la lecture : les notes publiées sur GitHub sont en anglais.
-Copier le modèle dans les notes d'une nouvelle release (GitHub ne le fait pas tout seul).
+Le workflow Release met ce texte dans le brouillon d'une nouvelle release : le compléter avant de publier.
 Tag : vX.Y.Z    Titre : vX.Y.Z - Les principaux changements en quelques mots
 Dire ce qui change pour l'utilisateur, pas comment le code a changé. Retirer les sections vides.
 -->
@@ -26,4 +26,4 @@ Détails dans [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context
 
 ## Mise à jour
 
-Free-Context se met à jour tout seul en moins d'un jour. Pour le faire maintenant, lancer `free-context update`.
+Free-Context se met à jour tout seul en une heure environ. Pour le faire maintenant, lancer `free-context update`.

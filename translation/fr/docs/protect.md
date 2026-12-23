@@ -4,11 +4,13 @@
 
 Avant chaque commande shell, lecture ou écriture de fichier de l'agent, Free-Context vérifie des
 règles qui laissent passer (`allow`), bloquent (`deny`) ou demandent confirmation (`ask`). Les mêmes
-règles s'appliquent aux scripts shell lancés par `ctx_execute`.
+règles s'appliquent aux scripts shell lancés par `ctx_execute` et `ctx_batch_execute`, et les règles
+de lecture aux fichiers donnés à `ctx_index` ou montrés par `code_context`.
 
-Règles par défaut : `rm -rf` sur la racine, le dossier personnel ou un joker (bloqué) ;
-`git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un `.env` (confirmation) ;
-écriture hors du dossier du projet (confirmation).
+Règles par défaut : `rm -rf` sur la racine, le dossier personnel, tout le dossier courant ou un
+joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
+`.env`, aussi depuis une commande shell (confirmation) ; écriture hors du dossier du projet
+(confirmation).
 
 Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 
@@ -37,12 +39,13 @@ Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 }
 ```
 
-`kind` vaut `shell`, `read_file` ou `write_file` ; `command` est une expression régulière, `path` un
-motif glob, `outsideProject: true` vise les fichiers hors du projet. Le premier niveau qui contient
-une règle correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut, mais
-jamais une de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt cloné).
-Avec `"mode": "audit"`, les règles du fichier ne bloquent rien mais chaque action visée est notée
-dans `protect-audit.jsonl`, pour tester des règles avant de les activer. Dans le fichier d'équipe,
-il ne couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par
-défaut. Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles
-s'appliquent toujours.
+`kind` vaut `shell`, `read_file` ou `write_file` (toutes les actions s'il est absent) ; `command`
+est une expression régulière, sans différence entre majuscules et minuscules, `path` un motif glob,
+`outsideProject: true` vise les fichiers hors du projet. Le premier niveau qui contient une règle
+correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut, mais jamais une
+de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt cloné). Avec `"mode":
+"audit"`, les règles du fichier ne bloquent rien mais chaque action visée est notée dans
+`protect-audit.jsonl`, pour tester des règles avant de les activer. Dans le fichier d'équipe, il ne
+couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par défaut.
+Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles s'appliquent
+toujours.

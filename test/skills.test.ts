@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -62,6 +62,9 @@ describe("team skills", () => {
 			name: "a",
 			description: "b: c",
 		});
+		expect(
+			frontMatter("---\nname: a\ndescription: >-\n  on two\n  lines\n---\n"),
+		).toEqual({ name: "a", description: "on two lines" });
 		expect(frontMatter("no front matter")).toEqual({});
 	});
 
@@ -119,6 +122,43 @@ describe("team skills", () => {
 		).toBe(true);
 	});
 
+	it("saves a whole skill at once, or nothing of it", () => {
+		const dir = mkdtempSync(join(tmpdir(), "fc-skills-"));
+		const skills = new Skills(dir);
+		const file = (path: string, content = "x") => ({ path, content });
+		skills.saveWhole("deploy", deploy, [file("a.md"), file("lib/b.sh")]);
+		expect(skills.files("deploy").map((f) => f.path)).toEqual([
+			"a.md",
+			"lib/b.sh",
+		]);
+		// Every refusal is given, by file, and the skill stays as it was.
+		const refused = [
+			file("ok.md"),
+			file("../up.md"),
+			file("logo.png", "PNG\0"),
+			file("OK.md"),
+		];
+		expect(() => skills.saveWhole("deploy", deploy, refused)).toThrow(
+			/^\.\.\/up\.md: a file path .*\nlogo\.png: not a text file\.\nOK\.md: given twice\.$/,
+		);
+		expect(() =>
+			skills.saveWhole(
+				"deploy",
+				deploy,
+				Array.from({ length: 51 }, (_, i) => file(`f${i}`)),
+			),
+		).toThrow(/50 files/);
+		// "a" cannot be a file and a folder: found while writing.
+		expect(() =>
+			skills.saveWhole("deploy", deploy, [file("a"), file("a/b")]),
+		).toThrow();
+		expect(skills.files("deploy")).toHaveLength(2);
+		// Replaced: the files that are gone do not stay.
+		skills.saveWhole("deploy", deploy, [file("c.md")]);
+		expect(skills.files("deploy").map((f) => f.path)).toEqual(["c.md"]);
+		expect(readdirSync(join(dir, "skills"))).toEqual(["deploy"]);
+	});
+
 	it("keeps files beside a skill, within limits", () => {
 		const dir = mkdtempSync(join(tmpdir(), "fc-skills-"));
 		const skills = new Skills(dir);
@@ -140,6 +180,11 @@ describe("team skills", () => {
 			"a/../../x",
 			".hidden",
 			"SKILL.md",
+			"skill.md",
+			"con.md",
+			"lib/NUL",
+			"a.",
+			"a./b.md",
 			"/etc/x",
 			"a\\b",
 			"a/b/c/d/e.md",

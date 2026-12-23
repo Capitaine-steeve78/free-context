@@ -331,7 +331,7 @@ function killTree(pid: number | undefined): void {
 /**
  * Stops every process still carrying this run's mark (pentest finding 6). bubblewrap already
  * does it with its own process namespace; this covers macOS, Linux without it, and isolation off.
- * shortcut: a process that empties its own environment escapes it; Windows needs a Job Object.
+ * shortcut: a process that empties its own environment escapes it.
  */
 function killMarked(mark: string): void {
 	const stop = (pid: number) => {
@@ -364,6 +364,33 @@ function killMarked(mark: string): void {
 		}
 	} catch {
 		// Nothing to stop, or no way to list processes here.
+	}
+}
+
+/**
+ * Windows: stops every process descended from the run's first one, even those whose parent has
+ * already exited (Windows keeps the parent's number). Only processes created since the run
+ * started count, so a number used again by another program is left alone. In the background:
+ * PowerShell takes about a second to start, and the result does not wait for it.
+ * shortcut: a process may live that second; a Job Object would stop it at once, but needs native code.
+ */
+function killDescendants(rootPid: number | undefined, startedMs: number): void {
+	if (rootPid === undefined) return;
+	const script = [
+		`$since = [DateTimeOffset]::FromUnixTimeMilliseconds(${startedMs - 1000}).LocalDateTime`,
+		"$all = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $since }",
+		`$run = @{ ${rootPid} = $true }`,
+		"do { $added = $false; foreach ($p in $all) { if (-not $run[$p.ProcessId] -and $run[$p.ParentProcessId]) { $run[$p.ProcessId] = $true; $added = $true } } } while ($added)",
+		`$run.Keys | Where-Object { $_ -ne ${rootPid} } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }`,
+	].join("; ");
+	try {
+		spawn(
+			"powershell.exe",
+			["-NoProfile", "-NonInteractive", "-Command", script],
+			{ windowsHide: true, stdio: "ignore" },
+		).on("error", () => {});
+	} catch {
+		// No PowerShell: taskkill still stops what is attached to the run.
 	}
 }
 
@@ -403,7 +430,8 @@ function run(
 
 		const stopAll = () => {
 			killTree(child.pid);
-			killMarked(`FREE_CONTEXT_RUN=${runId}`);
+			if (process.platform === "win32") killDescendants(child.pid, started);
+			else killMarked(`FREE_CONTEXT_RUN=${runId}`);
 		};
 		const timer = setTimeout(() => {
 			timedOut = true;
@@ -417,8 +445,9 @@ function run(
 		child.on("close", (exitCode) => {
 			clearTimeout(timer);
 			// Nothing outlives the run: background processes, and those that left the group (setsid).
-			// Not on Windows: the process is gone, and its number may already belong to another one.
-			if (process.platform !== "win32") stopAll();
+			// On Windows the first process is gone and its number may belong to another one: only its descendants.
+			if (process.platform === "win32") killDescendants(child.pid, started);
+			else stopAll();
 			resolve({
 				exitCode,
 				stdout: stdout.text(),

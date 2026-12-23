@@ -1,5 +1,6 @@
 // Installs Free-Context into Claude Code: declares the MCP server (via the "claude mcp"
-// command) and adds the hooks to settings.json. Everything is reversible with uninstall.
+// command), adds the hooks to settings.json and the /free-context command. Everything is
+// reversible with uninstall.
 import { exec } from "node:child_process";
 import {
 	copyFileSync,
@@ -11,6 +12,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { addCommand, removeCommand } from "./claude-code-command.js";
 import type { InstallOptions } from "./types.js";
 
 const MCP_NAME = "free-context";
@@ -29,6 +31,7 @@ const HOOKS: { event: string; matcher?: string }[] = [
 	},
 	{ event: "UserPromptSubmit" },
 	{ event: "PostToolUse", matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit" },
+	{ event: "PreCompact" }, // what the summary must keep
 	{ event: "SessionStart" }, // every start: project memory; after a compaction: Session Guide too
 ];
 
@@ -117,6 +120,7 @@ export async function install(options: InstallOptions): Promise<string[]> {
 	return [
 		`Hooks added to ${file}`,
 		`MCP server '${MCP_NAME}' declared (scope ${options.scope})`,
+		addCommand(dirname(file)),
 	];
 }
 
@@ -127,6 +131,8 @@ export async function uninstall(options: InstallOptions): Promise<string[]> {
 		updateSettingsFile(file, removeHooks);
 		done.push(`Hooks removed from ${file}`);
 	}
+	const command = removeCommand(dirname(file));
+	if (command) done.push(command);
 	try {
 		await removeMcpServer(options);
 		done.push(`MCP server '${MCP_NAME}' removed (scope ${options.scope})`);

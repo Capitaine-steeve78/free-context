@@ -29,6 +29,7 @@ function englishTexts(): Set<string> {
 		"HELP",
 		"SERVER_TEXTS",
 		"PRICE_COLUMNS",
+		"PARTS",
 	]) {
 		const start = DASHBOARD_HTML.indexOf(`const ${name} = {`);
 		const block = DASHBOARD_HTML.slice(
@@ -51,6 +52,18 @@ function englishTexts(): Set<string> {
 		texts.add(config.appliesWhen);
 	return texts;
 }
+
+describe("dashboard settings", () => {
+	it("shows every settings file under one of the sub-tabs", () => {
+		const start = DASHBOARD_HTML.indexOf("const SETTING_GROUPS = {");
+		const groups = DASHBOARD_HTML.slice(
+			start,
+			DASHBOARD_HTML.indexOf("\n};", start),
+		);
+		for (const name of Object.keys(CONFIG_FILES))
+			expect(groups).toContain(`"${name}"`);
+	});
+});
 
 describe("dashboard translation", () => {
 	const texts = englishTexts();

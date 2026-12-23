@@ -7,21 +7,25 @@ run Free-Context on one server and keep only a light client on each machine:
 
 | On each developer's machine: the light client | On the server: everything else |
 | --------------------------------------------- | ------------------------------ |
-| Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
+| Started by the agent like the local version. Runs the commands of `ctx_execute` and `ctx_batch_execute` (that is where the project is) and sends their raw output to the server. Forwards the hooks and the other tool calls. No database, except while the server does not answer. | Indexing and search, previews and passages, memory (team notes, and personal notes per member), Protect rules, statistics, session journal, gateway and dashboard. |
 
-**On the server**, one command starts the shared server (port 8789), the gateway (8787) and the
-dashboard (8788):
+**On the server**, one command starts the shared server (port 8789) and the gateway (8787), and
+the dashboard (8788) if it is turned on:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --server
-free-context server --host 0.0.0.0
+free-context server
 ```
 
-On its first start it creates an `admin` account and prints its token; add one account per
-developer with `free-context team add <name>` or from the dashboard. Without `--token`, the
-dashboard gets a new token at each start, printed in the output. The gateway only starts beyond
-this machine once `"auth": "required"` is set in `gateway.json`. Each part can also run alone:
-`free-context serve --http`, `free-context gateway`, `free-context dashboard`.
+It then only answers this machine, for a reverse proxy with HTTPS for example. To open it to the
+network, give it a certificate: `free-context server --host 0.0.0.0 --tls-cert <file> --tls-key
+<file>`. Without one, tokens and command outputs can be read on the way.
+
+On its first start it creates an `admin` account and prints its token (with no terminal, it writes
+it in `first-admin-token.txt` in the data folder instead of the logs); add one account per developer
+with `free-context team add <name>` (`--admin` for an admin) or from the dashboard. The gateway only
+starts beyond this machine once `"auth": "required"` is set in `gateway.json`. Each part can also
+run alone: `free-context serve --http`, `free-context gateway`, `free-context dashboard`.
 
 **As a systemd service (Linux).** When systemd runs, the server install asks whether to run the
 server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
@@ -29,17 +33,47 @@ server as a service (`FREE_CONTEXT_SERVICE=yes` or `no` answers ahead). It then:
 - runs as its own `free-context` user, without root rights, with its binary and data in
   `/var/lib/free-context` (so it can update itself);
 - starts at boot and restarts after a crash;
-- restarts when its binary changes, so an update (its daily one, `ctx_update` by an admin, or a
+- restarts when its binary changes, so an update (its automatic one, `ctx_update` by an admin, or a
   new install) is used at once;
-- keeps the dashboard token in `/var/lib/free-context/dashboard.env`, the same across restarts.
+- keeps who may reach it in `/etc/free-context/server.env`, readable by root only.
 
-The first `admin` token is in `sudo journalctl -u free-context`. Accounts are added with
+**Who may reach the service.** The install asks: this machine only (default), the network over
+HTTPS (it asks for the certificate and its key, which the `free-context` user must be able to
+read), or the network over plain HTTP. `FREE_CONTEXT_HOST` (`127.0.0.1` or `0.0.0.0`),
+`FREE_CONTEXT_TLS_CERT` and `FREE_CONTEXT_TLS_KEY` answer ahead. A later install keeps the answer,
+and a service installed before v0.7.0 stays open to the network as it was. To change it, edit these
+same names in `/etc/free-context/server.env`, then `sudo systemctl restart free-context`.
+
+The first `admin` token is in `/var/lib/free-context/.local/share/free-context/first-admin-token.txt`:
+read it with `sudo cat`, then delete the file. Accounts are added with
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <name>`, or from the
-dashboard. To remove the service (its data stays in `/var/lib/free-context`):
+dashboard. To remove the service (its data stays in `/var/lib/free-context`, its settings in
+`/etc/free-context`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
 ```
+
+**The team dashboard.** Each developer opens the dashboard on their own machine, as usual
+(`free-context dashboard`): on a light client it shows the team server's data, read with the token
+the client already keeps. The command opens it in your browser, already signed in, with a link that
+works once; in another browser, sign in with your team token. What each one sees depends on their
+account, and the server checks it at every request:
+
+| Account | Sees and may change |
+| ------- | ------------------- |
+| member  | Their own activity, charts and gateway costs, their own memory notes (and may delete them), and the team's skills, to read. |
+| admin   | Everything: the whole team's activity, the accounts, the server's settings and its updates, the skills. |
+
+The version and its update button, the Context tab and the Code tab stay those of the developer's
+own machine: to update the server without waiting, an admin asks their agent for `ctx_update`.
+Anything a member is not given is refused by the server, whatever the page shows. An admin's token
+can manage the server and its accounts from any machine, even when the server's own dashboard is
+off: work with a member account day to day, and keep the admin one for managing. The server's own
+dashboard (port 8788) is off by default; `free-context remote dashboard on` turns it on, from the
+next start. There, everyone signs in with their own team token: the sign-in lasts 12 hours, in a
+cookie, and ends at once if the account is removed. Since 0.7.0 there is no single dashboard token
+any more: `--token` and `FREE_CONTEXT_DASHBOARD_TOKEN` are not used by `free-context server`.
 
 **On each developer's machine**, install as usual and give the server and your token:
 
@@ -53,11 +87,20 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 (Already installed: `free-context install --connect http://<server>:8789 --token fc_...`.) The
 address and token are saved in `client.json` in the data folder; `free-context uninstall`
-removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file.
+removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file. With
+`FREE_CONTEXT_TOKEN` set, `install --connect` needs no `--token`.
 
 **If the server does not answer** (at start within 5 seconds, or during a session), the client
-switches to the all-local mode for the rest of the session: same tools, with this machine's
-data. A command is never run twice when that happens. Restart the agent to use the server again.
+switches to the all-local mode: same tools, with this machine's data. A command is never run twice
+when that happens. Every minute it tries the server again, and goes back to it once it has
+answered twice in a row, so a server that comes and goes does not toss the session.
+
+It then sends the server, in the background, what was indexed on this machine while it was away,
+so the team finds it there: only that, never what the machine indexed before it joined the team.
+What a Protect rule (the project's, the server's, yours or a default one) refuses, or what looks like a
+secret, stays on this machine. The agent is told what was sent, and tells you. If the server goes
+away again meanwhile, the rest is sent the next time, without duplicates. To keep it all on this
+machine, add `"sendOffline": false` to `client.json`.
 
 The project's team rules (`.free-context/protect.json`) still apply: the client sends them with
 each check. The server's own `protect.json` (editable in the dashboard) is the personal level.
@@ -70,15 +113,14 @@ Each member's command outputs and the texts they index with `ctx_index` are thei
 others' searches do not find them. Web pages (`ctx_fetch_and_index`, `ctx_crawl`) are shared by
 the whole team. A file given to `ctx_index` is read by the client, on the developer's machine.
 
-**Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in
-`web.json` (dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML
-pages in the Chrome or Edge installed on the server, so text built by scripts is indexed too.
-Nothing is downloaded: it needs `playwright-core` in the data folder
-(`npm install playwright-core` there; the npm install already has it) and Chrome, Edge or
-Chromium (or `FREE_CONTEXT_BROWSER` set to one). Without them the page is indexed as before and
-the server log says why. It is slower and runs the site's code, which is why it stays on the
-server. Every request the page makes is checked like a plain fetch; downloads and pop-ups are
-refused; 20 s per page.
+**Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in `web.json`
+(dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML pages in the
+Chrome or Edge installed on the server, so text built by scripts is indexed too. Nothing is
+downloaded: it needs `playwright-core` in the data folder (`npm install playwright-core` there; an
+install built from source already has it) and Chrome, Edge or Chromium (or `FREE_CONTEXT_BROWSER`
+set to one). Without them the page is indexed as before and the server log says why. It is slower
+and runs the site's code, which is why it stays on the server. Every request the page makes is
+checked like a plain fetch; downloads and pop-ups are refused; 20 s per page.
 
 Other MCP clients can also use the server's index and memory directly, without running code:
 `claude mcp add --transport http free-context-team http://<server>:8789/mcp --header "Authorization: Bearer fc_..."`.

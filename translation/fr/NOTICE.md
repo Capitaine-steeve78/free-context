@@ -35,7 +35,8 @@ Les noms de produits cités appartiennent à leurs propriétaires respectifs.
 
 ## Aucune télémétrie
 
-Free-Context n'envoie aucune donnée d'usage, aucune statistique et aucun rapport d'erreur
-à qui que ce soit. Tout reste sur ta machine. Les seules connexions réseau sont celles que
-tu demandes explicitement (par exemple une page web à indexer, ou le gateway vers ton propre
-fournisseur de modèle).
+Free-Context n'envoie aucune donnée d'usage, aucune statistique et aucun rapport d'erreur à qui que
+ce soit. Tout reste sur ta machine. Le réseau ne sert qu'à ce que tu demandes (une page web à
+indexer, le gateway vers ton propre fournisseur de modèle, ton propre serveur d'équipe), à
+télécharger le modèle de recherche une fois, et à lire et télécharger les nouvelles versions sur
+GitHub.
