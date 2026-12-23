@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      ref:
-        description: Commit to check and build (a release's "Version X" commit), instead of the run's own.
+      version:
+        description: Version number written into the binaries (a release), instead of the one in the repository.
         type: string
         default: ""
       all-systems:
@@ -42,8 +42,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
@@ -65,8 +63,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -90,8 +86,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -110,13 +104,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26 # node --build-sea needs Node 25.5 or newer
-          cache: npm
+          package-manager-cache: false # a release's binaries take nothing from a cache shared between runs
       - run: npm ci
+      # The same change as the release's "Version X" commit.
+      - if: inputs.version
+        run: node scripts/set-version.mjs "$VERSION"
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
       - run: npm run build:binary -- --out build/${{ matrix.name }}
       # A quick try on its own system: starts, finds its data folder, and answers as an MCP server.
       - run: |
@@ -150,8 +148,6 @@ jobs:
       FREE_CONTEXT_CHANNEL: stable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: free-context-linux-x64

@@ -43,7 +43,7 @@ GitHub : elle n'aurait pas de binaires. À la place :
 
 1. **Actions > Release > Run workflow** : choisis la branche (`main`) et donne la version,
    `vX.Y.Z`. Le workflow écrit le numéro dans un commit « Version X.Y.Z » sur sa propre branche
-   (`release/vX.Y.Z`), lance la CI sur ce commit, compile les binaires, signe une preuve de leur
+   (`release/vX.Y.Z`), lance la CI, compile les binaires avec ce numéro, signe une preuve de leur
    origine (une attestation), et les met dans une release en **brouillon**.
 2. Dans **Releases**, ouvre le brouillon, complète ses notes (déjà mises en page à partir de
    `.github/RELEASE_TEMPLATE.md`), puis **Publish release**. GitHub crée le tag sur ce commit : le
