@@ -12,7 +12,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 ## After the update
 
-1. **Restart your agent**: it keeps the old version until then.
+1. **Restart every open Claude Code session** (or other agent), in every project: a session keeps the old version until then, and the two versions should not run side by side.
 2. Coming from v0.6.1 or older? Run `free-context install` again: v0.7.0 added a hook and the `/free-context` command.
 3. To be asked fewer questions by Claude Code: run `free-context permissions` in a terminal (on Windows, PowerShell).
 4. On a team server: update and restart the server, then the light clients. The chat needs v0.8.0 on both sides.
