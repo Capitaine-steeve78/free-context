@@ -134,8 +134,7 @@ jobs:
   # a run that is skipped or late does no harm. The release's branch is of no use any more (the tag
   # keeps its commit).
   main:
-    # Only version tags (v1.2.3): other releases hold files Free-Context downloads, such as its
-    # embedding model, and must not change the version number.
+    # Only version tags (v1.2.3): any other release must not change the version number.
     if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     permissions:
