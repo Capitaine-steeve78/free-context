@@ -34,10 +34,10 @@ Qualité de recherche : chacun des 20 sujets de la doc est cherché par son nom 
 
 | Mesure | Free-Context | Date | Testé sur |
 | ------ | ------------ | ---- | --------- |
-| [Résultats](#résultats) | v0.4.0 en développement (commit `c293258`) | 21/12/2026 | données générées |
-| [Fidélité : cas difficiles](#fidélité--cas-difficiles) | v0.4.0 en développement (commit `c293258`) | 21/12/2026 | données générées |
-| [Graphe de code sur un gros dépôt](#graphe-de-code-sur-un-gros-dépôt) | v0.4.0 en développement (commit `c293258`) | 21/12/2026 | Django, `main` de ce jour-là (commit non noté) |
-| [Vitesse et mémoire](#vitesse-et-mémoire-v040-contre-v050-21122026) | v0.4.0 contre v0.5.0 (commit `64a05f3`) | 21/12/2026 | données générées |
+| [Résultats](#résultats) | v0.4.0 en développement (commit `2404f5a`) | 21/12/2026 | données générées |
+| [Fidélité : cas difficiles](#fidélité--cas-difficiles) | v0.4.0 en développement (commit `2404f5a`) | 21/12/2026 | données générées |
+| [Graphe de code sur un gros dépôt](#graphe-de-code-sur-un-gros-dépôt) | v0.4.0 en développement (commit `2404f5a`) | 21/12/2026 | Django, `main` de ce jour-là (commit non noté) |
+| [Vitesse et mémoire](#vitesse-et-mémoire-v040-contre-v050-21122026) | v0.4.0 contre v0.5.0 (commit `f570948`) | 21/12/2026 | données générées |
 | [Vitesse et mémoire](#vitesse-et-mémoire-v052-22122026) | v0.5.2, en partant de la v0.5.1 | 22/12/2026 | données générées |
 | [Une tâche entière](#une-tâche-entière--les-agents-utilisent-ils-ces-outils-et-quest-ce-que-ça-économise-v070-22122026) | v0.7.0, sans et avec un changement | 22/12/2026 | ce dépôt |
 | [La même chose](#la-même-chose-v080-contre-v070-23122026) | v0.7.0 contre v0.8.0 | 23/12/2026 | ce dépôt, Hono 5.0.5, Django 5.2, TypeORM 0.3.20 |
@@ -47,7 +47,7 @@ une version plus récente, sauf si elle a sa propre ligne.
 
 ## Résultats
 
-v0.4.0 en développement (commit `c293258`), Node v26.13.0, Windows 10, 21/12/2026 :
+v0.4.0 en développement (commit `2404f5a`), Node v26.13.0, Windows 10, 21/12/2026 :
 
 | Scénario                                | Sans (brut)                 | Avec Free-Context    | Économie (tokens) | Estimation 4 car. | Réponse gardée |
 | --------------------------------------- | --------------------------- | -------------------- | ----------------- | ----------------- | -------------- |
@@ -103,7 +103,7 @@ corrections, elle sauvait le cas français et celui de fin de log, et en perdait
 ## Graphe de code sur un gros dépôt
 
 `node bench/code-graph.mjs <dépôt>` (après `npm run build`). Django (copie superficielle de
-`main`, 21/12/2026, commit non noté), Free-Context v0.4.0 en développement (commit `c293258`),
+`main`, 21/12/2026, commit non noté), Free-Context v0.4.0 en développement (commit `2404f5a`),
 Node v26.13.0, Windows 10 :
 
 | Mesure                                    | Résultat                       |
@@ -118,7 +118,7 @@ Node v26.13.0, Windows 10 :
 ## Vitesse et mémoire, v0.4.0 contre v0.5.0 (21/12/2026)
 
 Portable avec un Intel i5-4210U (2 cœurs, 2014), Windows 10, Node v26.13.0. La v0.5.0 a été
-mesurée juste avant sa sortie (commit `64a05f3`). Les chiffres sur Django ci-dessus datent d'avant ces
+mesurée juste avant sa sortie (commit `f570948`). Les chiffres sur Django ci-dessus datent d'avant ces
 changements.
 
 | Quoi                                             | v0.4.0          | v0.5.0         | Pourquoi |
