@@ -31,7 +31,7 @@ export const PERMISSIONS = {
 	run: {
 		tools: [...READ, ...RUN],
 		label:
-			"never ask for those, nor before running a script (ctx_execute): the agent then runs code without your approval",
+			"never ask for the tools that only read, nor before running a script (ctx_execute): the agent then runs code without your approval",
 	},
 };
 type Permission = keyof typeof PERMISSIONS;
