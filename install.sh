@@ -354,6 +354,7 @@ CHANNEL=${CHANNEL:-stable}
 announced() {
 	printf '%s\n' "$UPDATES" | awk -v channel="\"$CHANNEL\":" -v field="\"$1\":" '
 		$1 == channel { found = 1 }
+		found && /^\t}/ { exit } # the end of this channel: never the SHA-256 of the other one
 		found && $1 == field { gsub(/[",]/, "", $2); print $2; exit }'
 }
 SOURCE=0

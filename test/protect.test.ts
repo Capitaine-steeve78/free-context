@@ -11,6 +11,7 @@ import {
 	findRule,
 	loadTeamProtectFile,
 	protectFileSchema,
+	scriptRefusal,
 } from "../src/core/protect.js";
 
 const cwd = process.platform === "win32" ? "C:\\projet" : "/projet";
@@ -218,5 +219,38 @@ describe("ctx_execute honors Protect rules", () => {
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("echo-interdit");
 		expect(result.text).not.toContain("exit code");
+	});
+
+	it("checks scripts of every language", () => {
+		const config = buildProtectConfig(undefined, undefined);
+		const refusal = (code: string) => scriptRefusal({ code }, tmpdir(), config);
+		expect(refusal(`console.log(readFileSync(".env", "utf8"))`)).toMatch(
+			/shell-env-file/,
+		);
+		expect(refusal(`print(open('app/.env').read())`)).toMatch(/shell-env-file/);
+		expect(refusal("console.log(process.env.HOME)")).toBeUndefined();
+	});
+
+	it("asks before the agent gives itself more rights", () => {
+		const config = buildProtectConfig(undefined, undefined);
+		const rule = (action: ToolAction) =>
+			findRule(action, "/work/app", config)?.rule.id;
+		const write = (path: string): ToolAction => ({ kind: "write_file", path });
+		expect(rule(write("/work/app/.claude/settings.json"))).toBe(
+			"agent-settings",
+		);
+		expect(rule(write("/work/app/.claude/settings.local.json"))).toBe(
+			"agent-settings",
+		);
+		expect(rule(write("/work/app/.claude/agents/a.md"))).toBeUndefined();
+		expect(
+			rule({
+				kind: "shell",
+				command: '"C:/x/free-context.exe" permissions run',
+			}),
+		).toBe("agent-permissions");
+		expect(
+			rule({ kind: "shell", command: "free-context permissions ask" }),
+		).toBeUndefined();
 	});
 });

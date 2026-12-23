@@ -273,6 +273,13 @@ describe.skipIf(!osIsolated)(
 			expect(existsSync(hook)).toBe(false);
 		}, 30_000);
 
+		it("keeps a missing .claude out of reach, even while the script runs", async () => {
+			const plant = "mkdir -p .claude; echo x > .claude/a && echo pong";
+			expect((await run("shell", plant, "off")).stdout).toContain("pong"); // control
+			expect((await run("shell", plant)).stdout).not.toContain("pong");
+			expect(existsSync(join(project, ".claude"))).toBe(false);
+		}, 30_000);
+
 		it("lowers the process and file size limits", async () => {
 			const result = await run("shell", "ulimit -u; ulimit -f");
 			const [processes, blocks] = result.stdout.trim().split("\n").map(Number);

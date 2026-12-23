@@ -50,8 +50,8 @@ what it runs in its own shell until doctor shows full isolation.
 
 **Protect rules are a seatbelt, not a lock.** They catch common mistakes (`rm -rf ~`, a forced
 push, reading `.env`) with regular expressions and glob patterns. A determined script can avoid
-them, for example by building the command at run time. They only look at shell and PowerShell
-code: a Python or JavaScript script that starts `git push --force` itself is not checked.
+them, for example by building the command or the file name at run time: they test the text of a
+script, whatever its language, not what it does.
 
 **What is designed to resist attacks:**
 

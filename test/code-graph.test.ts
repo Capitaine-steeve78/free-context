@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -265,6 +266,21 @@ describe("code graph", () => {
 			expect(existsSync(join(root, name)), name).toBe(false);
 		expect(answer).toContain("runs programs");
 	}, 20_000);
+
+	it.skipIf(process.platform === "win32")(
+		"leaves out a link to a file outside the project",
+		async () => {
+			const root = project();
+			const outside = join(mkdtempSync(join(tmpdir(), "fc-out-")), "x.ts");
+			writeFileSync(outside, "export function elsewhere() {}\n");
+			symlinkSync(outside, join(root, "src", "link.ts"));
+			execFileSync("git", ["init", "-q"], { cwd: root });
+			const graph = new CodeGraph(":memory:");
+			await graph.index(root);
+			expect(graph.search(root, "elsewhere")).not.toContain("link.ts");
+			expect(graph.search(root, "twice")).toContain("util.ts");
+		},
+	);
 
 	it("reads changed lines from a git diff", () => {
 		const diff = [

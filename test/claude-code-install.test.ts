@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	addCommand,
 	COMMAND_SKILL,
@@ -10,6 +10,7 @@ import {
 } from "../src/adapters/claude-code-command.js";
 import {
 	addHooks,
+	choosePermissions,
 	hookCommand,
 	removeHooks,
 	updateSettingsFile,
@@ -125,6 +126,63 @@ describe("tools Claude Code may use without asking", () => {
 			"ctx_execute",
 			"ctx_batch_execute",
 		]);
+	});
+});
+
+const answers: string[] = [];
+vi.mock("node:readline/promises", () => ({
+	createInterface: () => ({
+		question: async () => answers.shift() ?? "",
+		close: () => {},
+	}),
+}));
+
+describe("free-context permissions", () => {
+	/** The tools allowed after `choice`, on a machine that isolates nothing. */
+	async function allowedAfter(choice: string, terminal: boolean) {
+		const home = mkdtempSync(join(tmpdir(), "free-context-home-"));
+		writeFileSync(join(home, "sandbox.json"), '{ "isolation": "off" }');
+		for (const name of ["HOME", "USERPROFILE", "FREE_CONTEXT_DATA_DIR"])
+			vi.stubEnv(name, home);
+		for (const stream of [process.stdin, process.stdout])
+			Object.defineProperty(stream, "isTTY", {
+				value: terminal,
+				configurable: true,
+			});
+		vi.spyOn(console, "log").mockReturnValue();
+		vi.spyOn(console, "error").mockReturnValue();
+		vi.spyOn(process, "exit").mockImplementation((code) => {
+			throw new Error(`exit ${code}`);
+		});
+		await choosePermissions(choice);
+		const file = join(home, ".claude", "settings.json");
+		return existsSync(file)
+			? JSON.parse(readFileSync(file, "utf8")).permissions.allow
+			: [];
+	}
+	const terminal = [process.stdin.isTTY, process.stdout.isTTY];
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+		for (const [i, stream] of [process.stdin, process.stdout].entries())
+			Object.defineProperty(stream, "isTTY", {
+				value: terminal[i],
+				configurable: true,
+			});
+	});
+
+	it("allows more only from a terminal", async () => {
+		await expect(allowedAfter("read", false)).rejects.toThrow("exit 2");
+		await expect(allowedAfter("run", false)).rejects.toThrow("exit 2");
+		expect(await allowedAfter("read", true)).not.toHaveLength(0);
+	});
+
+	it("asks twice before allowing scripts that nothing isolates", async () => {
+		answers.push("", "yes");
+		expect(await allowedAfter("run", true)).toEqual([]);
+		expect(await allowedAfter("run", true)).toContain(
+			"mcp__free-context__ctx_execute",
+		);
 	});
 });
 

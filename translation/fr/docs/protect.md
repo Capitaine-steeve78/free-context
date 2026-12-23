@@ -4,13 +4,16 @@
 
 Avant chaque commande shell, lecture ou écriture de fichier de l'agent, Free-Context vérifie des
 règles qui laissent passer (`allow`), bloquent (`deny`) ou demandent confirmation (`ask`). Les mêmes
-règles s'appliquent aux scripts shell lancés par `ctx_execute` et `ctx_batch_execute`, et les règles
-de lecture aux fichiers donnés à `ctx_index` ou montrés par `code_context`.
+règles s'appliquent aux scripts lancés par `ctx_execute` et `ctx_batch_execute`, dans tous les
+langages (c'est le texte du script qui est testé : un script qui construit un nom de fichier pendant
+son exécution passe au travers), et les règles de lecture aux fichiers donnés à `ctx_index` ou
+montrés par `code_context`.
 
 Règles par défaut : `rm -rf` sur la racine, le dossier personnel, tout le dossier courant ou un
 joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
-`.env`, aussi depuis une commande shell (confirmation) ; écriture hors du dossier du projet
-(confirmation).
+`.env`, aussi depuis une commande shell ou un script (confirmation) ; écriture hors du dossier du
+projet (confirmation) ; changer les réglages de Claude Code ou lancer `free-context permissions` pour
+autoriser plus (confirmation).
 
 Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 

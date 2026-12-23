@@ -7,9 +7,11 @@ import {
 	accessSync,
 	constants,
 	existsSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
 } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -231,6 +233,42 @@ class HeadTailCapture {
 /** Project folders a script may read but not change: git's and the agents' settings run programs. */
 const PROTECTED_DIRS = [".git", ".claude", ".free-context"];
 
+/** Those that did not exist, and how many runs count on it: scripts can run at the same time. */
+const absent = new Map<string, number>();
+
+/**
+ * Keeps scripts from creating the protected folders that do not exist (a git config or agent
+ * settings that would run programs later). On Linux an empty one is made for the run, since only a
+ * folder that exists can be mounted read-only. Returns what to call after the run: it removes them,
+ * with what a script put there where nothing prevents it, and says which ones it had filled.
+ */
+function holdAbsent(dirs: string[]): () => string[] {
+	const held = dirs.filter((dir) => absent.has(dir) || !existsSync(dir));
+	for (const dir of held) {
+		absent.set(dir, (absent.get(dir) ?? 0) + 1);
+		if (process.platform !== "linux") continue;
+		try {
+			mkdirSync(dir, { recursive: true });
+		} catch {
+			// A project this user cannot write to: the script cannot either.
+		}
+	}
+	return () =>
+		held.filter((dir) => {
+			const others = (absent.get(dir) ?? 1) - 1;
+			if (others > 0) {
+				absent.set(dir, others);
+				return false;
+			}
+			absent.delete(dir);
+			if (!existsSync(dir)) return false;
+			const filled =
+				process.platform !== "linux" || readdirSync(dir).length > 0;
+			rmSync(dir, { recursive: true, force: true });
+			return filled;
+		});
+}
+
 export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	const {
 		language,
@@ -251,11 +289,14 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		options.cwd === undefined
 			? undefined
 			: insideProject(options.cwd, projectDir);
-	// Read-only for the script. A missing one cannot be protected that way, so one the script
-	// creates (a git config or agent settings that would run programs later) is removed after.
-	const protectedDirs = PROTECTED_DIRS.map((dir) => join(projectDir, dir));
-	const missing = protectedDirs.filter((dir) => !existsSync(dir));
+	const tooBroad = isTooBroad(projectDir);
+	// Read-only for the script. Not opened at all when the project is too broad.
+	const protectedDirs = tooBroad
+		? []
+		: PROTECTED_DIRS.map((dir) => join(projectDir, dir));
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
+	const release = holdAbsent(protectedDirs);
+	let result: ExecuteResult | undefined;
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
 		await writeFile(script, code, "utf8");
@@ -267,25 +308,24 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				language,
 				cwd: cwd ?? workDir,
 				timeoutMs,
-				dirs: isTooBroad(projectDir) ? [workDir] : [workDir, projectDir],
+				dirs: tooBroad ? [workDir] : [workDir, projectDir],
 				readOnly: protectedDirs,
 				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
 			},
 			isolationTools(),
 		);
-		const result = await run(
+		result = await run(
 			isolated.command,
 			isolated.args,
 			cwd ?? workDir,
 			timeoutMs,
 			maxOutputBytes,
 		);
-		for (const dir of missing.filter((d) => existsSync(d))) {
-			await rm(dir, { recursive: true, force: true });
-			result.stderr += `\n[Free-Context: ${dir} was created by the script and removed: scripts cannot create it.]`;
-		}
 		return result;
 	} finally {
+		for (const dir of release())
+			if (result)
+				result.stderr += `\n[Free-Context: ${dir} was created by the script and removed: scripts cannot create it.]`;
 		await rm(workDir, { recursive: true, force: true });
 	}
 }

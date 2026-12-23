@@ -140,6 +140,15 @@ export function isolate(
 	return { command, args, level: "none", networkBlocked: false };
 }
 
+/** Is every language isolated here, not only JavaScript and TypeScript? */
+export const isolatesEverything = (
+	settings: SandboxSettings,
+	tools: IsolationTools,
+): boolean =>
+	settings.isolation === "docker" ||
+	(settings.isolation === "auto" &&
+		(tools.bwrap ?? tools.sandboxExec) !== undefined);
+
 function dockerCommand(tools: IsolationTools): string {
 	if (tools.platform === "win32")
 		throw new Error(

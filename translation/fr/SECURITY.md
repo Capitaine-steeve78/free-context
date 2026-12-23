@@ -52,9 +52,9 @@ comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une iso
 
 **Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
 courantes (`rm -rf ~`, un push forcé, la lecture d'un `.env`) avec des expressions régulières et
-des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande à
-l'exécution. Elles ne regardent que le code shell et PowerShell : un script Python ou JavaScript
-qui lance lui-même `git push --force` n'est pas vérifié.
+des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande ou le
+nom du fichier à l'exécution : elles testent le texte d'un script, quel que soit son langage, pas ce
+qu'il fait.
 
 **Ce qui est conçu pour résister aux attaques :**
 

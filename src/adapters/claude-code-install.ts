@@ -12,9 +12,13 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { loadConfig } from "../core/config.js";
+import { isolatesEverything, readSandboxSettings } from "../core/isolation.js";
+import { isolationTools } from "../core/sandbox.js";
 import { addCommand, removeCommand } from "./claude-code-command.js";
 import {
 	askPermission,
+	confirmRun,
 	hasPermissions,
 	isPermission,
 	PERMISSIONS,
@@ -111,7 +115,8 @@ const readSettings = (file: string): Settings =>
 
 /**
  * Saves which tools Claude Code may use without asking, for every project, or asks for a choice in
- * a terminal. Without a terminal, nothing changes. `onlyIfUnset`: keep tools already allowed.
+ * a terminal. Allowing more needs a terminal: the agent must not do it for the person.
+ * `onlyIfUnset`: keep tools already allowed.
  */
 export async function choosePermissions(
 	choice?: string,
@@ -119,8 +124,9 @@ export async function choosePermissions(
 ): Promise<void> {
 	const file = settingsPath({ scope: "user", projectDir: "" });
 	if (onlyIfUnset && hasPermissions(readSettings(file))) return;
+	const terminal = process.stdin.isTTY && process.stdout.isTTY;
 	if (choice === undefined) {
-		if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+		if (!terminal) return;
 		choice = await askPermission();
 	}
 	if (!isPermission(choice)) {
@@ -130,6 +136,23 @@ export async function choosePermissions(
 		process.exit(2);
 	}
 	const permission = choice;
+	if (permission !== "ask" && !terminal) {
+		console.error(
+			"Only you can allow this: run it yourself in a terminal (on Windows, PowerShell rather than Git Bash). Nothing changed.",
+		);
+		process.exit(2);
+	}
+	if (
+		permission === "run" &&
+		!isolatesEverything(
+			readSandboxSettings(loadConfig().dataDir),
+			isolationTools(),
+		) &&
+		!(await confirmRun())
+	) {
+		console.log("Nothing changed.");
+		return;
+	}
 	updateSettingsFile(file, (s) => setPermissions(s, permission));
 	console.log(
 		`Permissions: ${PERMISSIONS[permission].label}. Saved in ${file}`,
