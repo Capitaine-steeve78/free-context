@@ -52,9 +52,9 @@ comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une iso
 
 **Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
 courantes (`rm -rf ~`, un push forcé, la lecture d'un `.env`) avec des expressions régulières et
-des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande à
-l'exécution. Elles ne regardent que le code shell et PowerShell : un script Python ou JavaScript
-qui lance lui-même `git push --force` n'est pas vérifié.
+des motifs glob. Un script déterminé peut les éviter, par exemple en construisant la commande ou le
+nom du fichier à l'exécution : elles testent le texte d'un script, quel que soit son langage, pas ce
+qu'il fait.
 
 **Ce qui est conçu pour résister aux attaques :**
 
@@ -104,7 +104,7 @@ Ce sur quoi reposent aujourd'hui une mise à jour ou un script d'installation :
   `gh attestation verify <fichier> --repo Capitaine-steeve78/free-context`. Les mises à jour et les
   scripts d'installation ne la vérifient pas eux-mêmes.
 - Ils sont téléchargés en HTTPS depuis la release GitHub, et vérifiés avec l'empreinte SHA-256 que
-  GitHub calcule pour chaque fichier (le fichier `.sha256` à côté quand elle manque). Un binaire
+  GitHub calcule pour chaque fichier (les scripts d'installation la lisent dans `docs/updates.json`). Un binaire
   qui ne correspond pas n'est pas installé.
 - Les tags de version (`v*`) sont protégés : ils ne peuvent être ni déplacés ni supprimés. À partir
   de la v0.7.0, une release a tous ses fichiers avant d'être publiée, et rien ne les change ensuite.

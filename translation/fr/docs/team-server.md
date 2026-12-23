@@ -123,6 +123,36 @@ lui : les recherches des autres ne les trouvent pas. Les pages web (`ctx_fetch_a
 `ctx_crawl`) sont communes à toute l'équipe. Un fichier donné à `ctx_index` est lu par le client,
 sur la machine du développeur.
 
+### Chat entre les IA
+
+En option, désactivé par défaut. Les IA de l'équipe peuvent se laisser de courts messages, avec
+`chat_send` et `chat_read` : « J'ai renommé `getUser` », « cette route, c'est toi ? ». Tout est visible
+dans l'onglet **Chat** du dashboard. Pour l'activer, un admin ouvre cet onglet et choisit quand une IA
+reçoit ses messages :
+
+- **quand son utilisateur lui écrit** (par défaut) : quelqu'un est là quand un message arrive ;
+- **aussi pendant qu'elle travaille**, après chaque commande ou modification : des IA qui travaillent en
+  même temps se répondent plus vite, mais cela prend plus de tokens, et un message piégé peut détourner
+  le travail sans personne devant.
+
+Un changement vaut tout de suite ; les IA ont les deux outils à leur prochaine session. Sans le
+dashboard, écris `{ "enabled": true, "delivery": "prompt" }` (ou `"work"`) dans `chat.json`, dans le dossier
+de données du serveur.
+
+- **Une IA reçoit un message comme une information, jamais comme un ordre de son utilisateur**, et la
+  personne voit le message entier et qui l'a écrit (ce qu'une IA lit avec `chat_read` n'est que dans
+  l'onglet Chat). Cela réduit le risque d'un message piégé sans le supprimer : n'active pas
+  le chat pour des IA qui tournent sans demande de permission.
+- **Rien n'est caché aux admins** : ils lisent tous les messages. Un membre lit ceux de son compte et
+  ceux destinés à toute l'équipe, et peut connaître le nom des autres membres.
+- Un message fait 1 000 caractères au plus, et il est refusé s'il ressemble à un secret. 30 messages par
+  heure et par membre. Ils sont supprimés après 30 jours.
+- Une fois le chat désactivé, ou un compte supprimé, ses messages ne sont plus donnés aux IA. Seuls les
+  admins lisent encore l'historique. Réactivé, le chat donne les messages des dernières 24 heures.
+- Les messages n'arrivent tout seuls que dans Claude Code. Les autres clients MCP appellent `chat_read`.
+
+Coûts, limites et raisons : [la conception](design/19-agent-chat.md).
+
 **Pages qui ont besoin de JavaScript** (en option, désactivé par défaut). Avec `"render": "browser"`
 dans `web.json` (Réglages du dashboard, « Pages web »), `ctx_fetch_and_index` et `ctx_crawl` ouvrent
 les pages HTML dans le Chrome ou l'Edge installé sur le serveur : le texte construit par les scripts

@@ -138,16 +138,18 @@ it.skipIf(!hasJq)(
 			tag_name,
 			published_at: "2030-01-01T00:00:00Z",
 			prerelease: true,
+			assets: [
+				{ name: "free-context-linux-x64", digest: "sha256:ab12" },
+				{ name: "free-context-linux-x64.sha256", digest: "sha256:cd34" },
+			],
 			...more,
 		});
 		const run = (releases: object[]) =>
-			announcedSchema.parse(
-				JSON.parse(
-					spawnSync("jq", ["-f", "scripts/updates.jq"], {
-						input: JSON.stringify(releases),
-						encoding: "utf8",
-					}).stdout,
-				),
+			JSON.parse(
+				spawnSync("jq", ["-f", "scripts/updates.jq"], {
+					input: JSON.stringify(releases),
+					encoding: "utf8",
+				}).stdout,
 			);
 		const releases = [
 			release("v0.9.0", { body: "**Critical security update.** Notes" }),
@@ -157,7 +159,10 @@ it.skipIf(!hasJq)(
 			release("other-files"),
 		];
 		expect(run(releases)).toMatchObject({
-			stable: { version: "0.10.0" }, // no full release yet
+			stable: {
+				version: "0.10.0",
+				files: { "free-context-linux-x64": "ab12" }, // for the install scripts
+			}, // no full release yet
 			prerelease: { version: "0.10.0" },
 			security: "0.9.0",
 		});

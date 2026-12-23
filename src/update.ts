@@ -253,42 +253,28 @@ export async function update(
 		);
 
 	const asset = release.assets.find((a) => a.name === name);
-	// GitHub's own digest of the binary; the .sha256 file next to it for releases without one.
-	const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest ?? "")?.[1];
-	const sum = release.assets.find((a) => a.name === `${name}.sha256`);
-	if (!asset || (!digest && !sum))
+	const expected = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? "")?.[1];
+	if (!asset || !expected)
 		return unchanged(
 			`${release.tag_name} has no ${asset ? "checksum" : "binary"} for this system yet: try again later.`,
 			release.tag_name,
 		);
-	const download = async (
-		url: string,
-		onProgress?: (received: number, total: number) => void,
-	) => {
-		const response = await fetchFn(url, {
-			headers: { "user-agent": "free-context-updater" },
-			signal: AbortSignal.timeout(600_000),
-		});
-		if (!response.ok || !response.body)
-			throw new Error(`Download failed (HTTP ${response.status}): ${url}`);
-		const total = Number(response.headers.get("content-length")) || 0;
-		const parts: Uint8Array[] = [];
-		let received = 0;
-		for await (const part of response.body) {
-			parts.push(part);
-			received += part.length;
-			onProgress?.(received, total);
-		}
-		return Buffer.concat(parts);
-	};
-	const expected = (
-		digest ??
-		(await download(sum?.browser_download_url ?? ""))
-			.toString("utf8")
-			.trim()
-			.split(/\s+/)[0]
-	)?.toLowerCase();
-	const binary = await download(asset.browser_download_url, options.onProgress);
+	const url = asset.browser_download_url;
+	const response = await fetchFn(url, {
+		headers: { "user-agent": "free-context-updater" },
+		signal: AbortSignal.timeout(600_000),
+	});
+	if (!response.ok || !response.body)
+		throw new Error(`Download failed (HTTP ${response.status}): ${url}`);
+	const total = Number(response.headers.get("content-length")) || 0;
+	const parts: Uint8Array[] = [];
+	let received = 0;
+	for await (const part of response.body) {
+		parts.push(part);
+		received += part.length;
+		options.onProgress?.(received, total);
+	}
+	const binary = Buffer.concat(parts);
 	const actual = createHash("sha256").update(binary).digest("hex");
 	if (actual !== expected)
 		throw new Error(

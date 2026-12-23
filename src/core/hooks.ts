@@ -9,7 +9,7 @@ import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
 import type { Memory } from "./memory.js";
-import { problemLines } from "./output.js";
+import { problemLines, showsSource } from "./output.js";
 import {
 	buildProtectConfig,
 	findRule,
@@ -120,7 +120,7 @@ export function handleEvent(
 				? keepShellOutput(
 						event.action,
 						event.result,
-						options.maxShellOutputBytes,
+						options,
 						options.outputs,
 						(source, command) =>
 							log?.record(event.sessionId, {
@@ -150,7 +150,7 @@ const INDEX_NOW_BYTES = 2_000_000;
 function keepShellOutput(
 	action: ToolAction,
 	result: unknown,
-	maxBytes: number,
+	options: HookOptions,
 	{ store, stats, owner, indexLater }: NonNullable<HookOptions["outputs"]>,
 	onKept: (source: string, command: string) => void,
 ): Decision {
@@ -161,6 +161,9 @@ function keepShellOutput(
 	const output =
 		typeof stderr === "string" && stderr ? `${stdout}\n${stderr}` : stdout;
 	const bytes = Buffer.byteLength(output);
+	const maxBytes = showsSource(action.command)
+		? options.maxReadBytes
+		: options.maxShellOutputBytes;
 	if (bytes <= maxBytes) return { type: "allow" };
 
 	const source = `shell-${new Date().toISOString()}`;

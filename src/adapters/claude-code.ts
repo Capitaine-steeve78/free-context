@@ -6,7 +6,12 @@ import { install, uninstall } from "./claude-code-install.js";
 import { detectCommand } from "./detect.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
-const base = { session_id: z.string(), cwd: z.string() };
+const base = {
+	session_id: z.string(),
+	cwd: z.string(),
+	/** Only inside a subagent. */
+	agent_id: z.string().optional(),
+};
 const toolCall = {
 	...base,
 	tool_name: z.string(),
@@ -45,7 +50,11 @@ const sessionSources = ["startup", "resume", "clear", "compact"] as const;
 
 function parseEvent(raw: unknown): Event {
 	const input = hookInput.parse(raw);
-	const common = { sessionId: input.session_id, cwd: input.cwd };
+	const common = {
+		sessionId: input.session_id,
+		cwd: input.cwd,
+		...(input.agent_id ? { subagent: true } : {}),
+	};
 	switch (input.hook_event_name) {
 		case "SessionStart": {
 			const known = sessionSources.find((s) => s === input.source);
@@ -173,6 +182,27 @@ function renderDecision(event: Event, decision: Decision): string | undefined {
 	);
 }
 
+function addContext(
+	event: Event,
+	output: string | undefined,
+	texts: { agent: string; person: string },
+): string {
+	const answer = output ? JSON.parse(output) : {};
+	const both = (...parts: unknown[]) => parts.filter(Boolean).join("\n\n");
+	return JSON.stringify({
+		...answer,
+		systemMessage: both(answer.systemMessage, texts.person),
+		hookSpecificOutput: {
+			...answer.hookSpecificOutput,
+			hookEventName: hookEventName[event.type],
+			additionalContext: both(
+				answer.hookSpecificOutput?.additionalContext,
+				texts.agent,
+			),
+		},
+	});
+}
+
 export const claudeCode: AgentAdapter = {
 	info: {
 		id: "claude-code",
@@ -191,6 +221,7 @@ export const claudeCode: AgentAdapter = {
 	detect: () => detectCommand("claude"),
 	parseEvent,
 	renderDecision,
+	addContext,
 	install,
 	uninstall,
 };

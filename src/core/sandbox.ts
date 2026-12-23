@@ -7,9 +7,14 @@ import {
 	accessSync,
 	constants,
 	existsSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmdirSync,
+	rmSync,
+	statSync,
+	writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -231,6 +236,58 @@ class HeadTailCapture {
 /** Project folders a script may read but not change: git's and the agents' settings run programs. */
 const PROTECTED_DIRS = [".git", ".claude", ".free-context"];
 
+/** Left by each run in the folders it holds, so that no other run removes them meanwhile. */
+const HOLD_PREFIX = ".free-context-run-";
+/** A mark this old was left by a crash: a script lasts 10 minutes at most. */
+const STALE_HOLD_MS = 60 * 60_000;
+
+/** Is this folder missing, empty, or only held by other runs? */
+function isAbsent(dir: string): boolean {
+	try {
+		return readdirSync(dir).every((name) => name.startsWith(HOLD_PREFIX));
+	} catch {
+		return !existsSync(dir);
+	}
+}
+
+/**
+ * Makes the protected folders that do not exist, for the time of a run: only a folder that exists
+ * can be mounted read-only. Returns what to call after the run. Other runs, of this process or of
+ * another session, may hold the same ones: a folder goes away with its last mark, and never with a
+ * file in it, which the script could not have written.
+ */
+function holdAbsent(dirs: string[]): () => void {
+	const mark = `${HOLD_PREFIX}${randomUUID()}`;
+	const held = dirs.filter(isAbsent);
+	// Again when another run removes the folder between the two calls.
+	for (const dir of held)
+		for (let tries = 0; tries < 5; tries++)
+			try {
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(join(dir, mark), "");
+				break;
+			} catch {
+				// Or a project this user cannot write to: the script cannot either.
+			}
+	return () => {
+		for (const dir of held)
+			try {
+				rmSync(join(dir, mark), { force: true });
+				for (const name of readdirSync(dir)) {
+					const file = join(dir, name);
+					if (
+						name.startsWith(HOLD_PREFIX) &&
+						Date.now() - statSync(file).mtimeMs > STALE_HOLD_MS
+					)
+						rmSync(file, { force: true });
+				}
+				rmdirSync(dir); // refuses when something is left
+			} catch {
+				// Still held, or the person wrote there.
+			}
+	};
+}
+
 export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 	const {
 		language,
@@ -251,11 +308,23 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		options.cwd === undefined
 			? undefined
 			: insideProject(options.cwd, projectDir);
-	// Read-only for the script. A missing one cannot be protected that way, so one the script
-	// creates (a git config or agent settings that would run programs later) is removed after.
-	const protectedDirs = PROTECTED_DIRS.map((dir) => join(projectDir, dir));
-	const missing = protectedDirs.filter((dir) => !existsSync(dir));
+	const tooBroad = isTooBroad(projectDir);
+	// Read-only for the script. Not opened at all when the project is too broad.
+	const protectedDirs = tooBroad
+		? []
+		: PROTECTED_DIRS.map((dir) => join(projectDir, dir));
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
+	const settings = options.sandbox ?? readSandboxSettings(loadConfig().dataDir);
+	const tools = isolationTools();
+	const mounts =
+		settings.isolation === "docker" ||
+		(settings.isolation === "auto" && tools.bwrap !== undefined);
+	const release = mounts ? holdAbsent(protectedDirs) : () => {};
+	// macOS's sandbox refuses to create them. Elsewhere, what the script creates is removed after.
+	const missing =
+		mounts || (settings.isolation === "auto" && tools.sandboxExec)
+			? []
+			: protectedDirs.filter((dir) => !existsSync(dir));
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
 		await writeFile(script, code, "utf8");
@@ -267,11 +336,11 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				language,
 				cwd: cwd ?? workDir,
 				timeoutMs,
-				dirs: isTooBroad(projectDir) ? [workDir] : [workDir, projectDir],
+				dirs: tooBroad ? [workDir] : [workDir, projectDir],
 				readOnly: protectedDirs,
-				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
+				settings,
 			},
-			isolationTools(),
+			tools,
 		);
 		const result = await run(
 			isolated.command,
@@ -286,6 +355,7 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		}
 		return result;
 	} finally {
+		release();
 		await rm(workDir, { recursive: true, force: true });
 	}
 }
@@ -379,7 +449,8 @@ function killDescendants(rootPid: number | undefined, startedMs: number): void {
 	const script = [
 		`$since = [DateTimeOffset]::FromUnixTimeMilliseconds(${startedMs - 1000}).LocalDateTime`,
 		"$all = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $since }",
-		`$run = @{ ${rootPid} = $true }`,
+		// [uint32], the type of ProcessId: PowerShell finds a key only by its exact type.
+		`$run = @{ [uint32]${rootPid} = $true }`,
 		"do { $added = $false; foreach ($p in $all) { if (-not $run[$p.ProcessId] -and $run[$p.ParentProcessId]) { $run[$p.ProcessId] = $true; $added = $true } } } while ($added)",
 		`$run.Keys | Where-Object { $_ -ne ${rootPid} } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }`,
 	].join("; ");

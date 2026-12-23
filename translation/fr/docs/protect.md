@@ -4,13 +4,16 @@
 
 Avant chaque commande shell, lecture ou écriture de fichier de l'agent, Free-Context vérifie des
 règles qui laissent passer (`allow`), bloquent (`deny`) ou demandent confirmation (`ask`). Les mêmes
-règles s'appliquent aux scripts shell lancés par `ctx_execute` et `ctx_batch_execute`, et les règles
-de lecture aux fichiers donnés à `ctx_index` ou montrés par `code_context`.
+règles s'appliquent aux scripts lancés par `ctx_execute` et `ctx_batch_execute`, dans tous les
+langages (c'est le texte du script qui est testé : un script qui construit un nom de fichier pendant
+son exécution passe au travers), et les règles de lecture aux fichiers donnés à `ctx_index` ou
+montrés par `code_context`.
 
 Règles par défaut : `rm -rf` sur la racine, le dossier personnel, tout le dossier courant ou un
 joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
-`.env`, aussi depuis une commande shell (confirmation) ; écriture hors du dossier du projet
-(confirmation).
+`.env`, aussi depuis une commande shell ou un script (confirmation) ; écriture hors du dossier du
+projet (confirmation) ; changer les réglages de Claude Code ou lancer `free-context permissions` pour
+autoriser plus (confirmation).
 
 Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 
@@ -49,3 +52,8 @@ de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt 
 couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par défaut.
 Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles s'appliquent
 toujours.
+
+Quand une règle demande une confirmation, Claude Code ne propose pas « toujours autoriser » : la
+règle perdrait son sens. Pour qu'elle ne demande plus, ajoute une règle personnelle du même genre
+avec l'action `allow`, aussi étroite que possible (dashboard, Réglages, Sécurité, « Règles Protect »,
+ou `protect.json`).

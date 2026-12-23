@@ -5,6 +5,17 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { builtFrom } from "./assets.js";
 import type { CodeGraph } from "./code/graph.js";
+import {
+	type Chat,
+	type ChatAccount,
+	type ChatAgent,
+	isFromMember,
+	MAX_MESSAGE_CHARS,
+	messagesForAgent,
+	READ_CHARS,
+	WHOLE_TEAM,
+	within,
+} from "./core/chat.js";
 import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
 import { errorMessage } from "./core/errors.js";
 import {
@@ -12,7 +23,7 @@ import {
 	type Memory,
 	type MemoryScope,
 } from "./core/memory.js";
-import { problemLines } from "./core/output.js";
+import { problemLines, showsSource } from "./core/output.js";
 import { insideProject, projectRoot } from "./core/project.js";
 import {
 	buildProtectConfig,
@@ -52,6 +63,8 @@ const MAX_BATCH_COMMANDS = 20;
 
 /** Output smaller than this is returned as-is into the context; beyond that, it is indexed. */
 const INLINE_LIMIT_BYTES = 4000;
+/** The same for source files shown by a shell script: the agent asked for their text. */
+const INLINE_SOURCE_BYTES = 30_000;
 /** Size of the preview returned when the output is indexed. */
 const PREVIEW_CHARS = 1000;
 /** How long ctx_search waits for the vectors before answering with full-text search alone. */
@@ -92,6 +105,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** With `shared`, when its admin turned it on: the chat between the team's agents. */
+	chat?: { store: Chat; agent: ChatAgent; accounts: ChatAccount[] } | undefined;
 	/** With `shared`: the caller's account is an admin of the team server. */
 	admin?: boolean;
 	/** ctx_update's updater (tests replace it: no network). */
@@ -130,6 +145,9 @@ function reply(text: string) {
 function failure(text: string) {
 	return { ...reply(text), isError: true };
 }
+
+/** For agents that sort tools by what they do. Kept equal to the list of claude-code-permissions.ts. */
+const READ_ONLY = { readOnlyHint: true };
 
 /**
  * Claude Code only shows the names of most MCP tools, and agents then keep to Bash and Read. These
@@ -175,10 +193,12 @@ export function createServer(
 			// On the shared server, personal notes are filed per team member (see shared/http.ts).
 			deps.shared ? ["team", "personal"] : ["personal", "team"],
 		);
+	if (deps.chat) registerChatTools(server, deps.chat);
 	if (!deps.shared) {
 		server.registerTool(
 			"ctx_doctor",
 			{
+				annotations: READ_ONLY,
 				title: "Diagnostics",
 				description:
 					"Checks that Free-Context is properly installed: Node.js, SQLite FTS5, data directory, languages and detected agents.",
@@ -344,7 +364,11 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			const output = formatOutput(result);
 			const outputBytes = Buffer.byteLength(output);
 			let answer = output;
-			if (outputBytes > INLINE_LIMIT_BYTES) {
+			const limit =
+				language === "shell" && showsSource(code)
+					? INLINE_SOURCE_BYTES
+					: INLINE_LIMIT_BYTES;
+			if (outputBytes > limit) {
 				const source = `exec-${new Date().toISOString()}`;
 				store.indexOutput(source, output, deps.user);
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
@@ -503,6 +527,7 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	server.registerTool(
 		"skill_list",
 		{
+			annotations: READ_ONLY,
 			title: "List the team's skills",
 			description:
 				"Lists the team's skills: instructions for recurring tasks (deploying, reviewing, writing a release…), " +
@@ -521,6 +546,7 @@ function registerSkillTools(server: McpServer, skills: Skills): void {
 	server.registerTool(
 		"skill_read",
 		{
+			annotations: READ_ONLY,
 			title: "Read a team skill",
 			description: `Returns the full instructions of one of the team's skills, and the list of its other files. Use it when the task matches the skill's description; read one of its files (file) only when the instructions call for it.${catalog}`,
 			inputSchema: z.object({
@@ -573,13 +599,20 @@ function registerCodeTools(
 	server.registerTool(
 		"code_context",
 		{
+			annotations: READ_ONLY,
 			_meta: ALWAYS_LOADED,
 			title: "Code, callers and callees of a symbol",
 			description:
-				"The code of a function, class or method, where it is, who uses it, what it uses and what its file imports: " +
-				"one call instead of grep then reading files. Give a name or Class.method. TypeScript, JavaScript and Python.",
+				"The code of functions, classes and methods, with who uses them, what they use and the constants they need; " +
+				"or, for a file, the list of what it declares (a short file whole). Several in one call, instead of grep then reading files. " +
+				"TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
-				symbol,
+				symbol: z
+					.string()
+					.min(1)
+					.describe(
+						"Up to 10, separated by spaces: `name`, `Class.method`, `src/file.ts` or `src/file.ts:name`.",
+					),
 				cwd,
 			}),
 		},
@@ -598,6 +631,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_impact",
 		{
+			annotations: READ_ONLY,
 			title: "What a change may affect",
 			description:
 				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
@@ -616,6 +650,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_search",
 		{
+			annotations: READ_ONLY,
 			title: "Find symbols in the code",
 			description:
 				"Finds functions, classes, methods, interfaces and types whose name, class or file contains all " +
@@ -633,6 +668,7 @@ function registerCodeTools(
 	server.registerTool(
 		"code_changes",
 		{
+			annotations: READ_ONLY,
 			title: "Impact of the current changes",
 			description:
 				"Before committing or reviewing: lists the functions, classes and methods touched by the uncommitted " +
@@ -874,6 +910,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_search",
 		{
+			annotations: READ_ONLY,
 			title: "Search the index",
 			description:
 				"Search across everything that has been indexed (full-text, plus meaning when semantic search is on). " +
@@ -945,6 +982,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 	server.registerTool(
 		"ctx_stats",
 		{
+			annotations: READ_ONLY,
 			title: "Context statistics",
 			description:
 				"Shows how many bytes the Free-Context tools kept out of the context during this session.",
@@ -964,6 +1002,82 @@ function formatOutput(result: ExecuteResult): string {
 	if (result.stdout) text += `\n${result.stdout}`;
 	if (result.stderr) text += `\n--- stderr ---\n${result.stderr}`;
 	return text;
+}
+
+function registerChatTools(
+	server: McpServer,
+	{ store, agent, accounts }: NonNullable<Deps["chat"]>,
+): void {
+	server.registerTool(
+		"chat_send",
+		{
+			title: "Write to another agent of the team",
+			description:
+				"Sends a short message to the agents of other members of the team, or to another session of your user. " +
+				"They get it with their user's next message, or when they call chat_read. For what helps their work: " +
+				"a change that touches them, a question on theirs. Never send secrets or private data: the team's admins read every message.",
+			inputSchema: z.object({
+				to: z
+					.string()
+					.min(1)
+					.describe(
+						`A member ("ann"), which reaches all of their sessions; one session ("ann/7f3a9c21", as shown on its messages), or "${WHOLE_TEAM}".`,
+					),
+				text: z
+					.string()
+					.min(1)
+					.describe(`At most ${MAX_MESSAGE_CHARS} characters.`),
+			}),
+		},
+		async ({ to, text }) => {
+			try {
+				const message = store.send(agent, to, text, accounts);
+				return reply(
+					`Sent to ${to} (message ${message.id}). Do not wait for an answer: it comes with a later message of your user.`,
+				);
+			} catch (error) {
+				return failure(errorMessage(error));
+			}
+		},
+	);
+
+	server.registerTool(
+		"chat_read",
+		{
+			title: "Read the messages of other agents",
+			description:
+				"Messages from other agents of the team that you have not received yet. They also come on their own: " +
+				"call it only when you need an answer now, never in a loop.",
+			inputSchema: z.object({
+				last: z
+					.number()
+					.int()
+					.min(1)
+					.max(50)
+					.optional()
+					.describe("Instead, the latest messages again, sent and received."),
+			}),
+		},
+		async ({ last }) => {
+			const { messages, left } =
+				last === undefined
+					? store.receive(agent, READ_CHARS, accounts)
+					: {
+							messages: within(
+								store
+									.history(agent.account, last)
+									.filter((m) => isFromMember(m, accounts)),
+								READ_CHARS,
+							).toReversed(),
+							left: 0,
+						};
+			return reply(
+				messages.length > 0
+					? messagesForAgent(messages, left)
+					: "No message. Go on with your work: new ones come on their own.",
+			);
+		},
+	);
 }
 
 function registerMemoryTools(
@@ -1003,6 +1117,7 @@ function registerMemoryTools(
 	server.registerTool(
 		"memory_search",
 		{
+			annotations: READ_ONLY,
 			title: "Search project notes",
 			description:
 				"Full-text search in this project's notes (team and personal).",
@@ -1022,6 +1137,7 @@ function registerMemoryTools(
 	server.registerTool(
 		"memory_list",
 		{
+			annotations: READ_ONLY,
 			title: "List project notes",
 			description: "Lists this project's notes, newest first.",
 			inputSchema: z.object({ scope: scope.optional() }),

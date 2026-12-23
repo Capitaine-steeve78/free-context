@@ -10,7 +10,9 @@ For Claude Code, `install` declares the MCP server (via `claude mcp add`) and ad
 a Bash command prints more than 10 KB, the whole output goes to the index for 24 hours and the agent
 only sees its start, its end, the lines that look like problems, and the name to search it with
 (`ctx_search` with `source`). The bytes kept out are counted in the stats as "Bash (hook)". Past 2
-MB, the agent gets its answer at once and the output can be searched a few seconds later.
+MB, the agent gets its answer at once and the output can be searched a few seconds later. A command
+that only shows source files (`cat`, `sed -n`…, not a `.log` or `.csv`) keeps its output up to 50 KB,
+like a file read: cut, the agent would read the same files again.
 
 Other hooks record the session (user requests, modified files, commands run). When Claude Code
 compacts its context, it is told what its summary must keep (your goal, decisions and rules, what is
@@ -96,6 +98,33 @@ The plugin brings the same command. Claude Code then names it after the plugin,
 `/free-context:free-context`, and `/free-context` works too as long as no other command has that
 name. With the plugin, do not also run `free-context install`, as said above: you would have the
 command twice.
+
+## Stop Claude Code asking for each tool
+
+"Always allow" in Claude Code covers one tool in one project, so the question comes back in the next
+project. To answer once for all of them:
+
+```sh
+free-context permissions        # asks which tools; or give ask, read or run
+```
+
+| Choice | Claude Code no longer asks for |
+| ------ | ------------------------------ |
+| `ask`  | nothing: it asks each time (default; also takes back an earlier choice). |
+| `read` | the tools that only read: `code_*`, `ctx_search`, `ctx_stats`, `ctx_doctor`, `memory_search`, `memory_list`, `skill_list`, `skill_read`. |
+| `run`  | those, plus `ctx_execute` and `ctx_batch_execute`: the agent then runs code without your approval. |
+
+Only you can allow more: the command refuses `read` and `run` outside a terminal. `run` is meant for
+a machine that isolates every script (macOS, or Linux with bubblewrap). On Windows, or on Linux
+without bubblewrap, a script can do what you can do, such as allowing itself more: the command says so
+and asks a second time.
+
+Updates, the chat, saving or deleting notes, indexing and web pages still ask, and your own `deny`
+and `ask` rules in Claude Code still apply. The [Protect rules](protect.md) still check each script,
+but a script can hide from them what it does: with `run`, a file of the project such as `.env` can be
+read without your being asked. The choice is written
+in `~/.claude/settings.json`, whatever the project. `free-context install` offers it too, and
+`free-context uninstall` removes it.
 
 ## Build from source
 

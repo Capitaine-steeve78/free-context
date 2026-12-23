@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,22 +69,71 @@ describe("code graph", () => {
 		expect(format).toContain("function format (exported) — src/util.ts:1-3");
 		// Called through an alias of a named import.
 		expect(format).toContain("User.render — src/user.ts:8");
-		expect(format).toContain("helper() line 2 → helper in src/util.ts:4");
+		expect(format).toContain("helper() line 2 → helper in this file:4");
 		// `list.format()` may or may not be this function: counted, not guessed.
-		expect(format).toContain('+ 1 other use of a "format" could not be linked');
+		expect(format).toContain('+ 1 use of a "format" not linked');
 
 		const render = graph.context(root, "User.render");
 		expect(render).toContain("this.save() line 7 → Base.save in src/base.ts:2");
 		expect(render).toContain("util.twice() line 8 → twice in src/util.ts:7");
 		// `new User().render()` would need types: counted as a possible use, not linked.
-		expect(render).toContain('+ 1 other use of a "render"');
+		expect(render).toContain('+ 1 use of a "render" not linked');
 
 		const base = graph.context(root, "Base");
 		expect(base).toContain("User — src/user.ts:4 (extends)");
 		expect(graph.context(root, "Named")).toContain("(implements)");
-		expect(graph.context(root, "User")).toContain(
-			"Imports of src/user.ts (2):",
+	});
+
+	it("answers for several names, and gives the outline of a file", async () => {
+		const root = project();
+		writeFileSync(
+			join(root, "src", "limits.ts"),
+			"/** Bytes. */\nexport const MAX_SIZE =\n\t20;\n",
 		);
+		writeFileSync(
+			join(root, "src", "check.ts"),
+			[
+				`import { MAX_SIZE } from "./limits.js";`,
+				`const MIN_SIZE = 3;`,
+				`// Both ends are allowed.`,
+				`export function check(n: number) {`,
+				`\treturn n >= MIN_SIZE && n <= MAX_SIZE;`,
+				`}`,
+			].join("\n"),
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+
+		const both = graph.context(root, "check, helper check");
+		expect(both.match(/^function check/gm)).toHaveLength(1);
+		expect(both).toContain("function helper — src/util.ts:4-6");
+		// The values the code depends on, and the comment above it.
+		expect(both).toContain("const MIN_SIZE = 3; — src/check.ts:2");
+		expect(both).toContain("export const MAX_SIZE = 20; — src/limits.ts:2");
+		expect(both).toContain("Code:\n// Both ends are allowed.\nexport function");
+
+		expect(graph.context(root, "check.ts")).toContain(
+			"the whole file:\nimport",
+		);
+		// A file longer than 150 lines is only listed.
+		for (const file of ["user.ts", "check.ts"])
+			appendFileSync(join(root, "src", file), "\nMIN_SIZE.x = 1;".repeat(150));
+		await graph.index(root);
+		const outline = graph.context(root, "src/user.ts");
+		expect(outline).toContain("4-10 export class User extends Base");
+		expect(outline).toContain("    6-9 render() {");
+		expect(graph.context(root, "check.ts")).toContain(
+			"2-2 const MIN_SIZE = 3;",
+		);
+		// Setting a property of a constant is not a declaration.
+		expect(graph.context(root, "check.ts")).not.toContain("MIN_SIZE.x");
+		const hidden = (path: string) => path !== "src/limits.ts";
+		expect(graph.context(root, "check src/limits.ts", hidden)).not.toContain(
+			"= 20",
+		);
+
+		const many = Array.from({ length: 12 }, (_, i) => `name${i}`).join(" ");
+		expect(graph.context(root, many)).toContain("Ask again for: name10 name11");
 	});
 
 	it("re-reads only changed files and forgets deleted ones", async () => {
@@ -99,7 +150,9 @@ describe("code graph", () => {
 		expect(await graph.index(root)).toMatchObject({ changed: 1, removed: 1 });
 		expect(graph.context(root, "helper")).toContain('No symbol named "helper"');
 		// The import of the deleted file no longer resolves.
-		expect(graph.context(root, "User.render")).toContain("not linked");
+		const render = graph.context(root, "User.render");
+		expect(render).toContain("this.save()"); // in its code only
+		expect(render).not.toContain("Base.save");
 		expect(graph.context(root, "format")).toContain(
 			"User.render — src/user.ts:8",
 		);
@@ -214,6 +267,90 @@ describe("code graph", () => {
 		expect(answer).toContain("runs programs");
 	}, 20_000);
 
+	it.skipIf(process.platform === "win32")(
+		"leaves out a link to a file outside the project",
+		async () => {
+			const root = project();
+			const outside = join(mkdtempSync(join(tmpdir(), "fc-out-")), "x.ts");
+			writeFileSync(outside, "export function elsewhere() {}\n");
+			symlinkSync(outside, join(root, "src", "link.ts"));
+			execFileSync("git", ["init", "-q"], { cwd: root });
+			const graph = new CodeGraph(":memory:");
+			await graph.index(root);
+			expect(graph.search(root, "elsewhere")).not.toContain("link.ts");
+			expect(graph.search(root, "twice")).toContain("util.ts");
+		},
+	);
+
+	it("shows the code of a name declared several times, or says how to choose", async () => {
+		const root = project();
+		const body = (n: number) => "\tx();\n".repeat(n);
+		for (const [file, lines] of [
+			["a.ts", 2],
+			["b.ts", 100],
+			["c.ts", 100],
+		] as const)
+			writeFileSync(
+				join(root, "src", file),
+				`export function run() {\n${body(lines)}}\nexport function only${file[0]}() {\n${body(3)}}\n`,
+			);
+		writeFileSync(join(root, "src", "d.ts"), "export function go() {}\n");
+		mkdirSync(join(root, "old", "src"), { recursive: true });
+		writeFileSync(
+			join(root, "old", "src", "d.ts"),
+			"export function go() {}\n",
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+
+		// Short enough: every one with its code.
+		expect(graph.context(root, "go").match(/export function go/g)).toHaveLength(
+			2,
+		);
+		// Too long together: where they are, and what to ask.
+		const run = graph.context(root, "run");
+		expect(run).toContain("src/c.ts:1-102");
+		expect(run).toContain("Give file:name");
+		expect(run).not.toContain("x();");
+		// Narrowed by the file, given with the name or in the same question.
+		expect(graph.context(root, "src/a.ts:run")).toMatch(
+			/a\.ts:1-4[\s\S]*x\(\);/,
+		);
+		const near = graph.context(root, "src/b.ts run");
+		expect(near).toMatch(/b\.ts:1-102[\s\S]*Code:/);
+		expect(near).toContain('2 other files or classes have a "run"');
+		expect(graph.context(root, "src/a.ts:onlyb")).toContain("It is in:");
+		// The exact path, even when another one ends the same way.
+		expect(graph.context(root, "src/d.ts")).toContain("the whole file");
+		// Protected: never the code, however it is asked for.
+		const hidden = (path: string) => !path.endsWith("a.ts");
+		expect(graph.context(root, "src/a.ts:run", hidden)).not.toContain("x();");
+		expect(graph.context(root, "src/a.ts run", hidden)).not.toContain("x();");
+	});
+
+	it("shows a long function whole, what a long class holds, and an exported constant", async () => {
+		const root = project();
+		const lines = "\t\tx();\n".repeat(200);
+		writeFileSync(
+			join(root, "src", "long.ts"),
+			`export const KEPT = {\n\tsize: 3,\n};\nexport class Big {\n\tfirst() {\n${lines}\t\tlast();\n\t}\n\tsecond() {}\n}\n`,
+		);
+		writeFileSync(
+			join(root, "src", "uses.ts"),
+			`import { KEPT } from "./long.js";\nexport const n = () => KEPT;\n`,
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+		expect(graph.context(root, "Big.first")).toContain("last();");
+		const big = graph.context(root, "Big");
+		expect(big).toContain("208-208 second() {}");
+		expect(big).not.toContain("x();");
+		expect(graph.context(root, "KEPT")).toBe(
+			"constant KEPT — src/long.ts:1\nexport const KEPT = {\n\tsize: 3,\n};",
+		);
+		expect(graph.context(root, "KEPT", () => false)).toContain("No symbol");
+	});
+
 	it("reads changed lines from a git diff", () => {
 		const diff = [
 			"diff --git a/src/a.ts b/src/a.ts",
@@ -281,7 +418,7 @@ describe("code graph", () => {
 		);
 		expect(render).toContain("f() line 12 → fmt in app/util.py:1");
 		expect(render).toContain("u.fmt() line 12 → fmt in app/util.py:1");
-		expect(render).toContain("op.join()");
+		expect(render).toContain("op.join('a')");
 
 		expect(graph.context(root, "_helper")).toContain(
 			"function _helper — app/util.py:4-5",

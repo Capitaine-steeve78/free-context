@@ -91,16 +91,45 @@ describe("secret detector", () => {
 		[`AKIA${"ABCDEFGHIJKLMNOP"}`, "AWS key"],
 		["password = hunter2hunter2", "plain-text password or key"],
 		[`-----BEGIN RSA ${"PRIVATE KEY-----"}`, "private key"],
+		[`token fc_${"aB3-".repeat(8)}`, "Free-Context team token"],
+		[`npm_${"a1B2".repeat(9)}`, "npm token"],
+		[`glpat-${"a1B2".repeat(5)}`, "GitLab token"],
+		[`sk_live_${"a1B2".repeat(6)}`, "Stripe key"],
+		[`Authorization: Bearer ${"a1B2".repeat(8)}`, "authorization token"],
+		[`postgres://admin:${"S3cr3t99"}@db/app`, "password in an address"],
+		[`DB_PASSWORD=${"hunter2hunter2"}`, "plain-text password or key"],
+		[`"access_token": "${"hunter2hunter2"}"`, "plain-text password or key"],
+		[`mot de passe : ${"hunter2hunter2"}`, "plain-text password or key"],
+		[`hf_${"aB3d".repeat(9)}`, "Hugging Face token"],
+		[`DISCORD_TOKEN=${"MTk4.a1B2-".repeat(4)}`, "plain-text password or key"],
+		[`password: ${"$Ab1$xyz9!"}`, "plain-text password or key"],
+		// Split by characters that do not show.
+		[`AKIA\u3164${"ABCDEFGH"}\u034fIJKL\u2800MNOP`, "AWS key"],
 	])("finds %s", (text, kind) => {
 		expect(findSecret(text)).toBe(kind);
 	});
 
-	it.each(["Run npm test before pushing", "The password field must be hidden"])(
-		"lets '%s' through",
-		(text) => {
-			expect(findSecret(text)).toBeUndefined();
-		},
-	);
+	it.each([
+		"Run npm test before pushing",
+		"The password field must be hidden",
+		"The password is read from DB_PASSWORD, never written in the code",
+		"DB_PASSWORD=$DB_PASSWORD",
+		"password: $config->password",
+		"DISCORD_TOKEN=your-token-goes-here-please",
+		"DISCORD_TOKEN=$DISCORD_TOKEN_NUMBER_2",
+		"const secret = findSecret(text)",
+		"password: process.env.DB_PASSWORD",
+		"DB_PASSWORD=<your password>",
+		"postgres://user:password@host/db",
+		"DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+		"Every request needs Authorization: Bearer <token>",
+		"We use bearer authentication-with-refresh-tokens here",
+		"mot de passe : obligatoire pour les admins",
+		"fc_read_the_configuration_file_of_the_project()",
+		"Open http://localhost:8788/#chat then git@github.com:ann/app.git",
+	])("lets '%s' through", (text) => {
+		expect(findSecret(text)).toBeUndefined();
+	});
 });
 
 describe("memory MCP tools", () => {

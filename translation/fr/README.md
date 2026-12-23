@@ -64,6 +64,7 @@ change](docs/install.md).
 | `free-context team add <nom>`     | Crée un compte d'équipe et affiche son jeton.                       |
 | `free-context install --connect <url> --token <fc_...>` | Fait de cette machine un client léger d'un serveur d'équipe. |
 | `free-context remote on\|off`     | Ouvre ou ferme le serveur d'équipe à Claude.ai et aux applis mobiles. |
+| `free-context permissions`       | Choisit les outils que Claude Code peut utiliser sans demander.       |
 | `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, toutes langues, léger ou aucun). |
 | `free-context update`             | Installe tout de suite la dernière version (`--check` pour seulement regarder). |
 
@@ -89,10 +90,11 @@ Autour de ce cœur : une [mémoire de projet](docs/memory.md) gardée d'une sess
 [recherche sémantique](docs/semantic-search.md) avec un modèle intégré, des [règles Protect](docs/protect.md)
 qui bloquent les commandes risquées, une [gateway auto-hébergée](docs/gateway.md) qui compte les
 jetons et les coûts par développeur, et un [dashboard Insight](docs/dashboard.md). Une équipe peut
-partager un [serveur](docs/team-server.md), avec des clients légers et l'accès depuis
-[Claude.ai et le mobile](docs/claude-ai-connector.md). Claude Code est pris en charge aujourd'hui,
+partager un [serveur](docs/team-server.md), avec des clients légers, l'accès depuis
+[Claude.ai et le mobile](docs/claude-ai-connector.md) et, si un admin l'active, un [chat entre les
+IA](docs/team-server.md#chat-entre-les-ia). Claude Code est pris en charge aujourd'hui,
 et [OpenClaw](docs/openclaw.md) par un plugin : voir [ce qui marche dans quelle
-app](docs/compatibility.md). Comment c'est construit :
+app](docs/compatibility.md) et [avec quels langages](docs/languages.md). Comment c'est construit :
 [architecture](docs/architecture.md), [fonctionnement](HOW-IT-WORKS.md),
 [développement](docs/development.md).
 

@@ -50,8 +50,8 @@ what it runs in its own shell until doctor shows full isolation.
 
 **Protect rules are a seatbelt, not a lock.** They catch common mistakes (`rm -rf ~`, a forced
 push, reading `.env`) with regular expressions and glob patterns. A determined script can avoid
-them, for example by building the command at run time. They only look at shell and PowerShell
-code: a Python or JavaScript script that starts `git push --force` itself is not checked.
+them, for example by building the command or the file name at run time: they test the text of a
+script, whatever its language, not what it does.
 
 **What is designed to resist attacks:**
 
@@ -96,7 +96,7 @@ What an update or an install script relies on today:
   check one: `gh attestation verify <file> --repo Capitaine-steeve78/free-context`. Updates and
   install scripts do not check it themselves.
 - They are downloaded over HTTPS from the GitHub release, and checked against the SHA-256 digest
-  GitHub computes for each file (the `.sha256` file beside it when there is none). A binary that
+  GitHub computes for each file (the install scripts read it in `docs/updates.json`). A binary that
   does not match is not installed.
 - Release tags (`v*`) are protected: they cannot be moved or deleted. From v0.7.0, a release has
   all its files before it is published, and nothing changes them afterwards.

@@ -17,8 +17,7 @@
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release, which needs nothing else; it goes to
 #      %LOCALAPPDATA%\Programs\free-context, added to your PATH;
-#   2. with Node.js 24+ and npm: the source of the latest release, or of the main branch if there
-#      is no release;
+#   2. with Node.js 24+ and npm: the source of that release, or of the main branch;
 #   3. git clone, which uses your own git credentials (useful for a private repository).
 # Set $env:GITHUB_TOKEN to download from a private repository without git.
 param([switch]$Server, [string]$Connect, [string]$Token, [string]$Channel)
@@ -78,48 +77,22 @@ try {
     if ($Channel -match '^v\d+\.\d+\.\d+') { $wanted = $Channel; $Channel = 'main' }
     if ('stable', 'prerelease', 'main' -notcontains $Channel) { Fail '-Channel must be stable, prerelease, main or a version such as v0.7.0.' }
 
-    # A key that sorts versions: v0.5.2-dev001 < v0.5.2-dev002 < v0.5.2 < v0.5.3.
-    function Get-VersionKey($tag) {
-        if ($tag -notmatch '^v(\d+)\.(\d+)\.(\d+)(-\D*(\d*))?') { return '' }
-        $final = if ($Matches[4]) { 0 } else { 1 }
-        '{0:D6}{1:D6}{2:D6}{3}{4:D6}' -f [int]$Matches[1], [int]$Matches[2], [int]$Matches[3], $final, [int]"0$($Matches[5])"
+    # The release workflow writes the newest version of each channel in this file, with the SHA-256 GitHub
+    # computed for its files. Unlike GitHub's API, it has no limit of requests per hour.
+    $release = $null
+    if ($Channel -ne 'main') {
+        try { $release = ((Invoke-WebRequest "https://raw.githubusercontent.com/$Repo/main/docs/updates.json" -Headers $headers -UseBasicParsing).Content | ConvertFrom-Json).$Channel }
+        catch { Fail 'cannot read the list of versions from GitHub: check your connection, then try again.' }
     }
-    # The tag of a release from the GitHub API, $null when there is none or the API is out of reach.
-    function Get-ReleaseTag($url) {
-        # The highest version tag (v1.2.3), whatever GitHub's order: other releases hold files Free-Context downloads, such as its embedding model.
-        try { return @(Invoke-RestMethod $url -Headers $headers | Where-Object { -not $_.draft -and $_.tag_name -match '^v\d' } | Sort-Object { Get-VersionKey $_.tag_name } -Descending)[0].tag_name } catch { return $null }
-    }
-    $api = "https://api.github.com/repos/$Repo/releases"
-    $tag = $wanted
-    # releases/latest skips pre-releases; with none, the newest pre-release.
-    if ($Channel -eq 'stable') { $tag = Get-ReleaseTag "$api/latest" }
-    if ($Channel -ne 'main' -and -not $tag) { $tag = Get-ReleaseTag "${api}?per_page=30" }
-    if ($tag) {
-        Step "Installing $tag"
-        $download = "https://github.com/$Repo/releases/download/$tag"
-    } else {
-        # API out of reach (rate limit): GitHub's own link to the latest full release.
-        if ($Channel -eq 'main') { Step 'Installing the main branch' }
-        $download = "https://github.com/$Repo/releases/latest/download"
-    }
+    $tag = if ($release) { "v$($release.version)" } else { $wanted }
+    Step "Installing $(if ($tag) { $tag } else { 'the main branch' })"
+    $download = "https://github.com/$Repo/releases/download/$tag"
     $binDir = Join-Path $env:LOCALAPPDATA 'Programs\free-context'
     $downloaded = Join-Path $work 'free-context.exe'
     $package = $null # built from source when there is no binary
-    # The SHA-256 the release publishes for a file: the digest GitHub computes for it, or else the
-    # .sha256 file next to it (releases before GitHub gave digests, or the API out of reach).
-    function Get-ExpectedSha256($name) {
-        $sum = $null
-        if ($tag) {
-            try { $sum = @((Invoke-RestMethod "$api/tags/$tag" -Headers $headers).assets | Where-Object { $_.name -eq $name })[0].digest } catch { }
-        }
-        if ($sum -match '^sha256:([0-9a-fA-F]{64})$') { return $Matches[1].ToLower() }
-        $file = Join-Path $work "$name.sha256"
-        if (Fetch "$download/$name.sha256" $file) { return ((Get-Content $file -Raw).Trim() -split '\s+')[0].ToLower() }
-        return $null
-    }
     # The name given by .github/workflows/release.yml.
     if ($Channel -ne 'main' -and (Fetch "$download/free-context-windows-x64.exe" $downloaded)) {
-        $expected = Get-ExpectedSha256 'free-context-windows-x64.exe'
+        $expected = $release.files.'free-context-windows-x64.exe'
         if (-not $expected) { Fail 'no SHA-256 published for the binary: nothing was installed.' }
         if ((Get-FileHash $downloaded -Algorithm SHA256).Hash.ToLower() -ne $expected) {
             Fail 'the downloaded binary does not match its published SHA-256: nothing was installed.'
@@ -155,7 +128,6 @@ try {
     } elseif (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         Fail 'npm is required (it comes with Node.js).'
     } else {
-        # The tag of the latest release, or main when there is none.
         $ref = if ($tag) { $tag } else { 'main' }
         Step "Building from source ($ref)"
         $src = Join-Path $work 'src'

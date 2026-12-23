@@ -11,7 +11,9 @@ Ko (outil Read, `cat`, `type`, `Get-Content`) et propose à l'agent d'utiliser `
 l'index pour 24 heures et l'agent n'en voit que le début, la fin, les lignes qui ressemblent à des
 problèmes, et le nom pour la chercher (`ctx_search` avec `source`). Les octets gardés hors du
 contexte sont comptés dans les stats sous « Bash (hook) ». Au-delà de 2 Mo, l'agent a sa réponse
-tout de suite et la sortie peut être cherchée quelques secondes plus tard.
+tout de suite et la sortie peut être cherchée quelques secondes plus tard. Une commande qui ne fait
+qu'afficher des fichiers source (`cat`, `sed -n`…, pas un `.log` ni un `.csv`) garde sa sortie jusqu'à
+50 Ko, comme une lecture de fichier : coupée, l'agent relirait les mêmes fichiers.
 
 D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
 Quand Claude Code compacte son contexte, il reçoit la liste de ce que son résumé doit garder (ton
@@ -104,6 +106,33 @@ Le plugin apporte la même commande. Claude Code la nomme alors d'après le plug
 `/free-context:free-context`, et `/free-context` marche aussi tant qu'aucune autre commande ne porte
 ce nom. Avec le plugin, ne lance pas aussi `free-context install`, comme dit plus haut : tu aurais
 la commande deux fois.
+
+## Ne plus être interrogé pour chaque outil par Claude Code
+
+« Toujours autoriser », dans Claude Code, vaut pour un outil dans un projet : la question revient
+donc au projet suivant. Pour répondre une fois pour tous :
+
+```sh
+free-context permissions        # demande quels outils ; ou donne ask, read ou run
+```
+
+| Choix  | Claude Code ne demande plus pour |
+| ------ | -------------------------------- |
+| `ask`  | rien : il demande à chaque fois (par défaut ; annule aussi un choix précédent). |
+| `read` | les outils qui ne font que lire : `code_*`, `ctx_search`, `ctx_stats`, `ctx_doctor`, `memory_search`, `memory_list`, `skill_list`, `skill_read`. |
+| `run`  | les mêmes, plus `ctx_execute` et `ctx_batch_execute` : l'agent exécute alors du code sans ton accord. |
+
+Toi seul peux autoriser plus : la commande refuse `read` et `run` hors d'un terminal. `run` est fait
+pour une machine qui isole tous les scripts (macOS, ou Linux avec bubblewrap). Sous Windows, ou sous
+Linux sans bubblewrap, un script peut faire tout ce que tu peux faire, comme s'autoriser plus de
+choses : la commande le dit et demande une deuxième fois.
+
+Les mises à jour, le chat, l'ajout ou la suppression de notes, l'indexation et les pages web
+demandent toujours, et tes propres règles `deny` et `ask` dans Claude Code s'appliquent toujours. Les
+[règles Protect](protect.md) vérifient toujours chaque script, mais un script peut leur cacher ce
+qu'il fait : avec `run`, un fichier du projet comme `.env` peut être lu sans qu'on te le demande. Le
+choix est écrit dans `~/.claude/settings.json`, quel que soit le projet.
+`free-context install` le propose aussi, et `free-context uninstall` le retire.
 
 ## Construire depuis le code source
 

@@ -11,7 +11,7 @@ import { posix, resolve } from "node:path";
 import { z } from "zod";
 import { errorMessage } from "./errors.js";
 import type { ToolAction } from "./events.js";
-import { isInside } from "./project.js";
+import { isInside, realPath } from "./project.js";
 import { testWithTimeout } from "./regex-guard.js";
 
 const ruleSchema = z.object({
@@ -80,7 +80,7 @@ export const DEFAULT_RULES: ProtectRule[] = [
 	{
 		id: "shell-env-file",
 		kind: "shell",
-		command: String.raw`(^|[\s/\\"'=])\.env(\.[\w-]+)?($|[\s"';|&>])`,
+		command: String.raw`(^|[\s/\\"'=(<\x60])\.env(\.[\w-]+)?($|[\s"';|&<>)\x60])`,
 		action: "ask",
 		message: "This command touches a .env file, which likely contains secrets.",
 	},
@@ -90,6 +90,21 @@ export const DEFAULT_RULES: ProtectRule[] = [
 		outsideProject: true,
 		action: "ask",
 		message: "Writing outside the project folder.",
+	},
+	{
+		id: "agent-settings",
+		kind: "write_file",
+		path: "**/.claude/settings{,.*}.json",
+		action: "ask",
+		message:
+			"This file decides what the agent may do without asking you: check what changes.",
+	},
+	{
+		id: "agent-permissions",
+		kind: "shell",
+		command: String.raw`\bfree-context(\.exe)?["']?\s+permissions\s+["']?(read|run)`,
+		action: "ask",
+		message: "This lets the agent use more tools without asking you.",
 	},
 ];
 
@@ -172,25 +187,27 @@ export function readRefusal(
 	cwd: string,
 	config: ProtectConfig,
 ): string | undefined {
-	return refusal(
-		{ kind: "read_file", path, partial: false },
-		cwd,
-		config,
-		"This file needs the user's confirmation: read it with your usual tool.",
-	);
+	const check = (file: string, folder: string) =>
+		refusal(
+			{ kind: "read_file", path: file, partial: false },
+			folder,
+			config,
+			"This file needs the user's confirmation: read it with your usual tool.",
+		);
+	// The name asked for, then the file it leads to when it is a link.
+	return check(path, cwd) ?? check(realPath(resolve(cwd, path)), realPath(cwd));
 }
 
 /**
- * Why ctx_execute must not run this script, or undefined. Only shell scripts are checked:
- * ctx_execute must not be used to bypass the Protect rules of the agent's shell hook.
+ * Why ctx_execute must not run this script, or undefined: it must not be used to bypass the
+ * Protect rules of the agent's shell hook. Every language is checked, as text: `".env"` is found in
+ * JavaScript and Python too, but not a name put together while the script runs.
  */
 export function scriptRefusal(
-	script: { language: string; code: string },
+	script: { code: string },
 	cwd: string,
 	config: ProtectConfig,
 ): string | undefined {
-	if (script.language !== "shell" && script.language !== "powershell")
-		return undefined;
 	return refusal(
 		{ kind: "shell", command: script.code },
 		cwd,

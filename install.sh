@@ -26,8 +26,7 @@
 # Where Free-Context comes from, first that works:
 #   1. the standalone binary of the latest GitHub release for this system, which needs nothing
 #      else; it goes to ~/.local/bin (or $FREE_CONTEXT_BIN_DIR);
-#   2. with Node.js 24+ and npm: the source of the latest release, or of the main branch if there
-#      is no release;
+#   2. with Node.js 24+ and npm: the source of that release, or of the main branch;
 #   3. git clone, which uses your own git credentials (useful for a private repository).
 # Set GITHUB_TOKEN to download from a private repository without git.
 set -eu
@@ -230,7 +229,7 @@ install_binary() {
 		cp "$FREE_CONTEXT_BINARY" "$WORK/free-context"
 	else
 		fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
-		expected=$(expected_sha256 "$name")
+		expected=$(announced "$name")
 		[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
 		[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
 			fail "the downloaded $name does not match its published SHA-256: nothing was installed."
@@ -246,16 +245,6 @@ install_binary() {
 	esac
 }
 
-# The SHA-256 the release publishes for a file: the digest GitHub computes for it, or else the
-# .sha256 file next to it (releases before GitHub gave digests, or the API out of reach).
-expected_sha256() {
-	sum=
-	[ -n "$TAG" ] && sum=$(fetch "$API/tags/$TAG" 2>/dev/null | tr ',' '\n' |
-		awk -v name="\"name\":\"$1\"" '/"name":"/ { hit = index($0, name) > 0 }
-			hit && /"digest":"sha256:/ { sub(/.*sha256:/, ""); sub(/".*/, ""); print; exit }')
-	[ -n "$sum" ] || sum=$(fetch "$DOWNLOAD/$1.sha256" 2>/dev/null | awk '{ print $1; exit }')
-	printf '%s' "$sum" | tr 'A-F' 'a-f'
-}
 file_sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
 }
@@ -359,37 +348,29 @@ if [ -z "$CHANNEL" ] && has_tty; then
 fi
 CHANNEL=${CHANNEL:-stable}
 
-# The highest version tag (v1.2.3) in a GitHub API answer, whatever GitHub's order, empty when
-# there is none or the API is out of reach. Other releases hold files Free-Context downloads, such
-# as its embedding model. Sorted by numbers, a final version after its test ones (-dev001).
-release_tag() {
-	# The API answers on one line: one field per line first.
-	fetch "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p; s/.*"draft": *true.*/draft/p' |
-		# A draft, listed to a GITHUB_TOKEN that can write, is not published yet: its tag is dropped.
-		awk '$0 != "draft" { if (tag) print tag; tag = $0 } $0 == "draft" { tag = "" } END { if (tag) print tag }' |
-		awk '{ t = substr($0, 2); n = split(t, p, /[.-]/); d = p[4]; gsub(/[^0-9]/, "", d)
-			printf "%d %d %d %d %d %s\n", p[1], p[2], p[3], (n > 3 ? 0 : 1), d, $0 }' |
-		sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6
+# What docs/updates.json says of the chosen channel: its "version", or the SHA-256 GitHub computed for
+# one of its files. The release workflow writes it, one field per line. Unlike GitHub's API, it has no
+# limit of requests per hour.
+announced() {
+	printf '%s\n' "$UPDATES" | awk -v channel="\"$CHANNEL\":" -v field="\"$1\":" '
+		$1 == channel { found = 1 }
+		found && /^\t}/ { exit } # the end of this channel: never the SHA-256 of the other one
+		found && $1 == field { gsub(/[",]/, "", $2); print $2; exit }'
 }
-API="https://api.github.com/repos/$REPO/releases"
 SOURCE=0
 case "$CHANNEL" in
-	# releases/latest skips pre-releases; with none, the newest pre-release.
-	stable) TAG=$(release_tag "$API/latest"); [ -n "$TAG" ] || TAG=$(release_tag "$API?per_page=30") ;;
-	prerelease) TAG=$(release_tag "$API?per_page=30") ;; # the newest, pre-releases included
+	stable | prerelease)
+		UPDATES=$(fetch "https://raw.githubusercontent.com/$REPO/main/docs/updates.json") ||
+			fail "cannot read the list of versions from GitHub: check your connection, then try again."
+		TAG=v$(announced version)
+		;;
 	main) TAG='' SOURCE=1 ;;
 	# A version to build from source. For the updates it is as main: never installed by itself.
 	v[0-9]*.[0-9]*.[0-9]*) TAG=$CHANNEL SOURCE=1 CHANNEL=main ;;
 	*) fail "FREE_CONTEXT_CHANNEL must be stable, prerelease, main or a version such as v0.7.0." ;;
 esac
-if [ -n "$TAG" ]; then
-	step "Installing $TAG"
-	DOWNLOAD="https://github.com/$REPO/releases/download/$TAG"
-else
-	# API out of reach (rate limit): GitHub's own link to the latest full release.
-	[ "$SOURCE" -eq 1 ] && step "Installing the main branch"
-	DOWNLOAD="https://github.com/$REPO/releases/latest/download"
-fi
+step "Installing ${TAG:-the main branch}"
+DOWNLOAD="https://github.com/$REPO/releases/download/$TAG"
 if [ "$SOURCE" -eq 0 ] && install_binary; then
 	FC="$BIN_DIR/free-context"
 	SERVICE=${FREE_CONTEXT_SERVICE:-}
