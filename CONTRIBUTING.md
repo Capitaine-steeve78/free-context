@@ -41,12 +41,14 @@ npm run bench   # if you touch search, chunking or the tools' output
 Do not change the version number by hand, and do not create the release from GitHub's Releases
 page: it would have no binaries. Instead:
 
-1. **Actions > Release > Run workflow**: choose the branch (`main`) and give the version,
+1. For a version that brings something new (`vX.Y.0`), say what in `.github/RELEASE_NOTES.md`, under
+   `# vX.Y.0 - Title`: the workflow stops without it. A patch does not need it.
+2. **Actions > Release > Run workflow**: choose the branch (`main`) and give the version,
    `vX.Y.Z`. The workflow writes the number in a "Version X.Y.Z" commit on its own branch
    (`release/vX.Y.Z`), runs the CI, builds the binaries with it, signs a proof of where
    they come from (an attestation), and puts them in a **draft** release.
-2. In **Releases**, open the draft, fill in its notes (already laid out from
-   `.github/RELEASE_TEMPLATE.md`), then **Publish release**. GitHub creates the tag on that commit,
+3. In **Releases**, open the draft, read its notes (that file, then the commits since the version
+   before), then **Publish release**. GitHub creates the tag on that commit,
    so a tag's source carries its own number; the workflow then writes the number on `main` and
    deletes the branch.
 

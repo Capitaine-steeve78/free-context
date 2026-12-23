@@ -4,7 +4,8 @@ name: Release
 #   1. By hand (Actions > Release > Run workflow), with its version number. The number is written
 #      into the project in a "Version X" commit, on its own branch release/vX. The CI checks run, the
 #      binaries are built with that number and tried (ci.yml), then put in a draft release.
-#   2. Someone reads the draft, writes its notes and publishes it. GitHub then creates the tag on
+#      Its notes come from .github/RELEASE_NOTES.md and the commits (scripts/release-notes.mjs).
+#   2. Someone reads the draft and publishes it. GitHub then creates the tag on
 #      that same commit, and the number is written on main with docs/updates.json, which tells every
 #      Free-Context running that there is a new version. The release itself is not touched any more,
 #      so it can be immutable.
@@ -43,7 +44,12 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the commits since the version before
       - run: node scripts/set-version.mjs "$VERSION" # refuses what is not a version number
+        env:
+          VERSION: ${{ inputs.version }}
+      - run: node scripts/release-notes.mjs "$VERSION" # stops here if the notes of a vX.Y.0 are missing
         env:
           VERSION: ${{ inputs.version }}
       - id: commit
@@ -105,6 +111,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: build
@@ -114,8 +121,9 @@ jobs:
           if [ "$CRITICAL" = true ]; then
             printf '**Critical security update.** It installs itself within 15 minutes.\n\n' >notes.md
           fi
-          cat .github/RELEASE_TEMPLATE.md >>notes.md
-          gh release create "$TAG" build/* --draft --prerelease --target "$SHA" --title "$TAG" --notes-file notes.md
+          node scripts/release-notes.mjs "$TAG" >draft.md
+          tail -n +3 draft.md >>notes.md
+          gh release create "$TAG" build/* --draft --prerelease --target "$SHA" --title "$(head -1 draft.md)" --notes-file notes.md
         env:
           CRITICAL: ${{ inputs.critical }}
           GH_TOKEN: ${{ github.token }}
