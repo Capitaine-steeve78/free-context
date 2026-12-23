@@ -6,6 +6,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -278,6 +279,38 @@ describe.skipIf(!osIsolated)(
 			expect((await run("shell", plant, "off")).stdout).toContain("pong"); // control
 			expect((await run("shell", plant)).stdout).not.toContain("pong");
 			expect(existsSync(join(project, ".claude"))).toBe(false);
+		}, 30_000);
+
+		it("does the same with two sessions on one project", async () => {
+			const both = mkdtempSync(join(tmpdir(), "fc-two-"));
+			// In one process here: what a run holds is only known by the marks it leaves on the disk.
+			const session = (code: string) =>
+				execute({ language: "shell", code, cwd: both, projectDir: both });
+			const first = session("sleep 2");
+			await new Promise((done) => setTimeout(done, 600));
+			const second = session(
+				"sleep 4; mkdir -p .claude; echo x > .claude/a && echo pong",
+			);
+			await first;
+			expect((await second).stdout).not.toContain("pong");
+			expect(readdirSync(both)).toEqual([]);
+		}, 30_000);
+
+		it("keeps what the person writes there meanwhile", async () => {
+			const mine = mkdtempSync(join(tmpdir(), "fc-mine-"));
+			const running = execute({
+				language: "shell",
+				code: "sleep 1",
+				cwd: mine,
+				projectDir: mine,
+			});
+			await new Promise((done) => setTimeout(done, 500));
+			mkdirSync(join(mine, ".claude"), { recursive: true });
+			writeFileSync(join(mine, ".claude", "settings.local.json"), "{}");
+			await running;
+			expect(readdirSync(join(mine, ".claude"))).toEqual([
+				"settings.local.json",
+			]);
 		}, 30_000);
 
 		it("lowers the process and file size limits", async () => {

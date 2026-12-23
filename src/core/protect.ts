@@ -11,7 +11,7 @@ import { posix, resolve } from "node:path";
 import { z } from "zod";
 import { errorMessage } from "./errors.js";
 import type { ToolAction } from "./events.js";
-import { isInside } from "./project.js";
+import { isInside, realPath } from "./project.js";
 import { testWithTimeout } from "./regex-guard.js";
 
 const ruleSchema = z.object({
@@ -80,7 +80,7 @@ export const DEFAULT_RULES: ProtectRule[] = [
 	{
 		id: "shell-env-file",
 		kind: "shell",
-		command: String.raw`(^|[\s/\\"'=])\.env(\.[\w-]+)?($|[\s"';|&>])`,
+		command: String.raw`(^|[\s/\\"'=(<\x60])\.env(\.[\w-]+)?($|[\s"';|&<>)\x60])`,
 		action: "ask",
 		message: "This command touches a .env file, which likely contains secrets.",
 	},
@@ -187,12 +187,15 @@ export function readRefusal(
 	cwd: string,
 	config: ProtectConfig,
 ): string | undefined {
-	return refusal(
-		{ kind: "read_file", path, partial: false },
-		cwd,
-		config,
-		"This file needs the user's confirmation: read it with your usual tool.",
-	);
+	const check = (file: string, folder: string) =>
+		refusal(
+			{ kind: "read_file", path: file, partial: false },
+			folder,
+			config,
+			"This file needs the user's confirmation: read it with your usual tool.",
+		);
+	// The name asked for, then the file it leads to when it is a link.
+	return check(path, cwd) ?? check(realPath(resolve(cwd, path)), realPath(cwd));
 }
 
 /**
