@@ -276,7 +276,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<form id="chat-settings" class="admin-only team-only">
 		<h2 data-i18n>When does an agent get its messages?</h2>
 		<div><p><label><input type="radio" name="delivery" value="prompt" checked> <span data-i18n>When its user writes to it: safer, and no agent goes on by itself.</span></label></p>
-		<p><label><input type="radio" name="delivery" value="work"> <span data-i18n>Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching.</span></label></p></div>
+		<p><label><input type="radio" name="delivery" value="work"> <span data-i18n>Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching. Not for agents that run without permission prompts.</span></label></p></div>
 		<div class="actions"><button class="primary" id="chat-save"></button> <button type="button" id="chat-off" data-i18n>Turn off the chat</button></div>
 	</form>
 	<p id="chat-filter"><label><span data-i18n>Member</span> <select></select></label></p>

@@ -775,13 +775,18 @@ async function api(
 	if (team && (path === "/api/chat" || path.startsWith("/api/chat/"))) {
 		const chat = new Chat(join(dataDir, "chat.sqlite"));
 		try {
-			if (method === "GET" && path === "/api/chat")
+			if (method === "GET" && path === "/api/chat") {
+				const settings = readSettings(dataDir, CHAT_FILE, chatFileSchema);
 				return send(res, 200, {
 					team,
-					...readSettings(dataDir, CHAT_FILE, chatFileSchema),
-					// A member: what their account sent or may read. An admin: everything.
-					messages: chat.history(member ? account : undefined, CHAT_SHOWN),
+					...settings,
+					// A member: what their account sent or may read, while the chat is on. An admin: everything.
+					messages:
+						member && !settings.enabled
+							? []
+							: chat.history(member ? account : undefined, CHAT_SHOWN),
 				});
+			}
 			if (method === "DELETE") {
 				if (!chat.delete(Number(path.slice("/api/chat/".length))))
 					throw new HttpError(404, "No such message.");

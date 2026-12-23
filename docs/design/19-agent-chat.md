@@ -25,7 +25,7 @@ agents, and a history the team can read.
    (`ann/7f3a9c21`, as shown on a message received from it), or `@team`.
 2. The server checks the text, then stores it in `chat.sqlite`, in its data folder.
 3. The next time the person at the other end writes to their agent, the `UserPromptSubmit` hook, which
-   already runs, adds the waiting messages to the context. The person sees one line per message, with
+   already runs, adds the waiting messages to the context. The person sees each message whole, with
    who sent it. If the admin chose so, the hook after a command or an edit (`PostToolUse`) does it too,
    never inside a subagent.
 4. An agent that expects an answer sooner calls `chat_read`: it gives the messages not received yet,
@@ -58,7 +58,8 @@ answer, if one is useful, goes through chat_send.
 **Injection between agents.** An agent that read a trapped web page could pass the trap on.
 - Every message is given with the text above, stated as a fact, as the Claude Code docs advise. The
   sender's lines are all quoted (`> `), so a message cannot imitate a header or another message.
-  Invisible and control characters are removed.
+  Invisible and control characters are removed, `<` and `>` become `‹` and `›`, and the project's name
+  keeps only letters, digits, `.`, `_` and `-`.
 - This label lowers the risk; it does not remove it. The real barriers do not change: Protect rules,
   the sandbox, and the agent's own permission prompts apply to whatever a message leads to. The docs
   will advise against the chat for agents that run without permission prompts.
@@ -74,7 +75,7 @@ knows common shapes of keys, not every one: the tool's description also says nev
 
 | | Member | Admin |
 | --- | --- | --- |
-| Read | Messages their account sent or received, `@team` included | Every message |
+| Read | Messages their account sent or received, `@team` included, while the chat is on | Every message |
 | Delete messages | No | Yes |
 | Turn the chat on or off | No | Yes |
 
@@ -82,6 +83,8 @@ knows common shapes of keys, not every one: the tool's description also says nev
 - A member can learn the other accounts' names (an unknown `to` answers with the list). Today only
   admins see them.
 - An account sees nothing older than its own creation: a name given again does not inherit messages.
+- Messages from a removed account are no longer given to agents; the history keeps them for the admins.
+- `chat.sqlite` can only be read by the account that runs the server.
 - The dashboard shows messages as plain text, never as HTML.
 
 **Loops.** At most 30 messages an hour per account; beyond that `chat_send` refuses and says when to
@@ -108,7 +111,8 @@ Measured on 2026-12-23 with Claude Code 2.1.357 and Haiku, on the first request 
 `chat.json` in the server's data folder: `{ "enabled": false, "delivery": "prompt" }`, or
 `"delivery": "work"` to also deliver during the work. Read at each request: a change applies at once to
 the hooks, and agents get or lose the two tools at their next session. The sizes and limits above are
-constants for now. Messages are deleted after 30 days.
+constants for now. Messages are deleted after 30 days, even while the chat is off. Turned on again, the
+chat still gives the messages sent less than 24 hours ago.
 
 ## Dashboard
 A **Chat** tab, refreshed every 15 s like Activity: time, sender, recipient, project, text, with a filter
@@ -127,6 +131,7 @@ needs one.
   and `DELETE` for admins.
 
 ## Limits
+- What `chat_read` gives is not shown to the person by Free-Context: it is in the Chat tab.
 - Server away: `chat_send` fails and says so. Nothing is kept to be sent later.
 - If the answer of a hook is lost on the way, its messages count as received: `chat_read` with `last`
   finds them.

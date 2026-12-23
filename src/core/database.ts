@@ -1,5 +1,11 @@
 // What every SQLite file of Free-Context needs: opening it, and a few helpers on it.
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	renameSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -18,7 +24,11 @@ export function openDatabase(
 	path: string,
 	setup?: (db: DatabaseSync) => void,
 ): DatabaseSync {
-	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+	if (path !== ":memory:") {
+		mkdirSync(dirname(path), { recursive: true });
+		// A new file is for this account only; SQLite gives the same rights to the files next to it.
+		if (!existsSync(path)) closeSync(openSync(path, "a", 0o600));
+	}
 	// Foreign keys wait for the setup: rebuilding a table must not delete the rows that point to it.
 	const db = new DatabaseSync(path, {
 		timeout: BUSY_TIMEOUT_MS,

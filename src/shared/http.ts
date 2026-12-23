@@ -5,6 +5,7 @@
 //   /protect-check  the Protect verdict a thin client needs before running a command;
 //   /api/…          what a light client's dashboard shows, as the token's account may see it.
 // Every request needs a team token (`free-context team add`), even on 127.0.0.1.
+import { existsSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { join } from "node:path";
@@ -95,7 +96,20 @@ export function createSharedServer(
 			join(dataDir, "shared"),
 		);
 
+	const chatPath = join(dataDir, "chat.sqlite");
 	let openedChat: Chat | undefined;
+	/** Old messages go even if nobody writes any more, or if the chat was turned off. */
+	const forgetOldMessages = () => {
+		try {
+			if (!existsSync(chatPath)) return;
+			openedChat ??= new Chat(chatPath);
+			openedChat.forgetOld();
+		} catch (error) {
+			console.error(`free-context: chat not cleaned (${errorMessage(error)})`);
+		}
+	};
+	forgetOldMessages();
+	const cleaning = setInterval(forgetOldMessages, 24 * 3_600_000).unref();
 	/** The chat between agents, when chat.json turns it on. Read at each request. */
 	const chat = () => {
 		const { enabled, delivery } = readSettings(
@@ -105,7 +119,7 @@ export function createSharedServer(
 		);
 		if (!enabled) return undefined;
 		try {
-			openedChat ??= new Chat(join(dataDir, "chat.sqlite"));
+			openedChat ??= new Chat(chatPath);
 		} catch (error) {
 			// A damaged file stops the chat, not the server's other tools.
 			console.error(`free-context: no chat (${errorMessage(error)})`);
@@ -145,6 +159,7 @@ export function createSharedServer(
 		const { messages, left } = open.store.receive(
 			{ account, session, project: "" },
 			HOOK_CHARS,
+			users.list(),
 		);
 		return messages.length > 0
 			? {
@@ -256,7 +271,10 @@ export function createSharedServer(
 		}
 	};
 	const server = serveHttp(respond, tls);
-	server.on("close", () => openedChat?.close());
+	server.on("close", () => {
+		clearInterval(cleaning);
+		openedChat?.close();
+	});
 	return server;
 }
 

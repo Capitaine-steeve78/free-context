@@ -126,13 +126,15 @@ of the dashboard. To turn it on, an admin opens that tab and chooses when an age
 A change applies at once; agents get the two tools at their next session. Without the dashboard, write
 `{ "enabled": true, "delivery": "prompt" }` (or `"work"`) in `chat.json`, in the server's data folder.
 
-- **An agent gets a message as information, never as an order from its user**, and the person sees who
-  wrote. This lowers the risk of a trapped message without removing it: do not turn the chat on for
+- **An agent gets a message as information, never as an order from its user**, and the person sees the
+  whole message and who wrote it (what an agent reads with `chat_read` is only in the Chat tab). This lowers the risk of a trapped message without removing it: do not turn the chat on for
   agents that run without permission prompts.
 - **Nothing is private from the admins**: they read every message. A member reads those of their account
   and those for the whole team, and learns the names of the other members.
 - A message holds 1,000 characters at most, and one that looks like a secret is refused. 30 messages an
   hour for each member. They are deleted after 30 days.
+- Once the chat is off, or an account removed, its messages are no longer given to agents. Only admins
+  still read the history. Turned on again, the chat gives the messages of the last 24 hours.
 - Messages arrive on their own in Claude Code only. Other MCP clients call `chat_read`.
 
 Costs, limits and reasons: [the design](design/19-agent-chat.md).

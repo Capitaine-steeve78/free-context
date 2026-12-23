@@ -140,12 +140,15 @@ dashboard, écris `{ "enabled": true, "delivery": "prompt" }` (ou `"work"`) dans
 de données du serveur.
 
 - **Une IA reçoit un message comme une information, jamais comme un ordre de son utilisateur**, et la
-  personne voit qui a écrit. Cela réduit le risque d'un message piégé sans le supprimer : n'active pas
+  personne voit le message entier et qui l'a écrit (ce qu'une IA lit avec `chat_read` n'est que dans
+  l'onglet Chat). Cela réduit le risque d'un message piégé sans le supprimer : n'active pas
   le chat pour des IA qui tournent sans demande de permission.
 - **Rien n'est caché aux admins** : ils lisent tous les messages. Un membre lit ceux de son compte et
   ceux destinés à toute l'équipe, et peut connaître le nom des autres membres.
 - Un message fait 1 000 caractères au plus, et il est refusé s'il ressemble à un secret. 30 messages par
   heure et par membre. Ils sont supprimés après 30 jours.
+- Une fois le chat désactivé, ou un compte supprimé, ses messages ne sont plus donnés aux IA. Seuls les
+  admins lisent encore l'historique. Réactivé, le chat donne les messages des dernières 24 heures.
 - Les messages n'arrivent tout seuls que dans Claude Code. Les autres clients MCP appellent `chat_read`.
 
 Coûts, limites et raisons : [la conception](design/19-agent-chat.md).

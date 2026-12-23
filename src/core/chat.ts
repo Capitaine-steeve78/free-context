@@ -4,7 +4,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { z } from "zod";
 import { openDatabase, transaction } from "./database.js";
-import { findSecret } from "./secrets.js";
+import { findSecret, withoutInvisible } from "./secrets.js";
 
 /** Settings file of the server's data folder, read at each request. */
 export const CHAT_FILE = "chat.json";
@@ -93,7 +93,7 @@ export class Chat {
 	constructor(path: string, now: () => number = Date.now) {
 		this.#now = now;
 		this.#db = openDatabase(path, (db) => db.exec(SCHEMA));
-		this.#forgetOld();
+		this.forgetOld();
 	}
 
 	/** Sends a message, or throws the reason of the refusal, written for the agent. */
@@ -128,17 +128,15 @@ export class Chat {
 				);
 		}
 
-		this.#forgetOld();
+		this.forgetOld();
 		let id = 0;
 		const at = this.#now();
 		const message = {
 			at,
 			sender: from.account.name,
 			senderSession: from.session,
-			// Shown between the brackets of the message's header, which it must not close.
-			project: visibleText(from.project)
-				.replace(/[[\]\s]+/g, " ")
-				.slice(0, 60),
+			// Shown in the message's header, which is not quoted: a name, never a sentence.
+			project: from.project.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 40),
 			recipient,
 			recipientSession: recipient === WHOLE_TEAM ? "" : recipientSession,
 			text: clean,
@@ -178,11 +176,13 @@ export class Chat {
 	/**
 	 * What waits for this agent, oldest first, within `maxChars`; `left`: how many more wait. Each
 	 * message is given once to each session, never to the one that sent it. A new session starts
-	 * where the account's others are, so it gets only what none of them received.
+	 * where the account's others are, so it gets only what none of them received. Nothing comes
+	 * from an account that is no longer in `accounts`.
 	 */
 	receive(
 		{ account, session }: ChatAgent,
 		maxChars: number,
+		accounts: ChatAccount[],
 	): { messages: ChatMessage[]; left: number } {
 		let waiting: ChatMessage[] = [];
 		let messages: ChatMessage[] = [];
@@ -199,7 +199,7 @@ export class Chat {
 					session,
 					account.name,
 					session,
-				);
+				).filter((m) => isFromMember(m, accounts));
 				messages = within(waiting, maxChars);
 				this.#seen(account.name, session, messages.at(-1)?.id ?? cursor);
 			},
@@ -210,15 +210,16 @@ export class Chat {
 
 	/** The latest messages, newest first: those an account sent or may read, or all without one. */
 	history(account: ChatAccount | undefined, limit: number): ChatMessage[] {
+		const oldest = this.#now() - RETENTION_MS;
 		return account
 			? this.#select(
 					`at >= ? AND (sender = ? OR recipient IN (?, '${WHOLE_TEAM}')) ORDER BY id DESC LIMIT ?`,
-					account.createdAt,
+					Math.max(account.createdAt, oldest),
 					account.name,
 					account.name,
 					limit,
 				)
-			: this.#select("true ORDER BY id DESC LIMIT ?", limit);
+			: this.#select("at >= ? ORDER BY id DESC LIMIT ?", oldest, limit);
 	}
 
 	delete(id: number): boolean {
@@ -273,12 +274,17 @@ export class Chat {
 		);
 	}
 
-	#forgetOld(): void {
+	/** Deletes what is older than 30 days. */
+	forgetOld(): void {
 		const oldest = this.#now() - RETENTION_MS;
 		this.#db.prepare("DELETE FROM chat_messages WHERE at < ?").run(oldest);
 		this.#db.prepare("DELETE FROM chat_sessions WHERE seen_at < ?").run(oldest);
 	}
 }
+
+/** Its sender still has the account that wrote it, not another one of the same name. */
+export const isFromMember = (m: ChatMessage, accounts: ChatAccount[]) =>
+	accounts.some((a) => a.name === m.sender && a.createdAt <= m.at);
 
 /** The first messages that fit in `maxChars` as an agent reads them (always at least one). */
 export function within(
@@ -293,27 +299,26 @@ export function within(
 	return tooMany === -1 ? messages : messages.slice(0, tooMany);
 }
 
-/**
- * Without what a person would not see on the screen (control and format characters, variation
- * selectors): a text for the agent alone could hide there, or a secret pass the detector.
- */
-function visibleText(text: string): string {
-	return text
-		.replace(/\r\n?|[\u2028\u2029\u0085]/g, "\n")
-		.replace(/\p{C}|\p{Variation_Selector}/gu, (c) =>
-			c === "\n" || c === "\t" ? c : "",
-		);
-}
+/** Without what a person would not see on the screen, and with one kind of line break. */
+const visibleText = (text: string) =>
+	withoutInvisible(text.replace(/\r\n?|[\u2028\u2029\u0085]/g, "\n"));
 
 /** Who sent it, as an address to answer to: "ann/7f3a9c21". */
 const address = (name: string, session: string) =>
 	session ? `${name}/${session}` : name;
 
-/** One message, with who sent it. Each line of its text is quoted: it cannot imitate a header. */
+/**
+ * One message, with who sent it. Each line of its text is quoted: it cannot imitate a header. Nor
+ * can it close a tag that the agent's program puts around it: < and > become ‹ and ›.
+ */
 const quoted = (m: ChatMessage) =>
 	[
 		`[from ${address(m.sender, m.senderSession)} to ${address(m.recipient, m.recipientSession)}, project ${m.project || "unknown"}, ${new Date(m.at).toISOString().slice(0, 16).replace("T", " ")} UTC]`,
-		...m.text.split("\n").map((line) => `> ${line}`),
+		...m.text
+			.replaceAll("<", "‹")
+			.replaceAll(">", "›")
+			.split("\n")
+			.map((line) => `> ${line}`),
 	].join("\n");
 
 /** The messages as an agent reads them. */
@@ -327,13 +332,16 @@ export function messagesForAgent(messages: ChatMessage[], left = 0): string {
 	].join("\n");
 }
 
-/** One line per message for the person, who does not see what a hook gives to the agent. */
+/**
+ * One line per message for the person, who does not see what a hook gives to the agent. Never
+ * shortened: the end of a message is where a trap would hide.
+ */
 export function messagesForPerson(messages: ChatMessage[]): string {
 	return [
 		"Free-Context: your agent received from other agents:",
-		...messages.map((m) => {
-			const line = m.text.replace(/\s+/g, " ");
-			return `- ${address(m.sender, m.senderSession)}: ${line.length > 100 ? `${line.slice(0, 100)}…` : line}`;
-		}),
+		...messages.map(
+			(m) =>
+				`- ${address(m.sender, m.senderSession)}: ${m.text.replace(/\s+/g, " ")}`,
+		),
 	].join("\n");
 }
