@@ -43,7 +43,7 @@ page: it would have no binaries. Instead:
 
 1. **Actions > Release > Run workflow**: choose the branch (`main`) and give the version,
    `vX.Y.Z`. The workflow writes the number in a "Version X.Y.Z" commit on its own branch
-   (`release/vX.Y.Z`), runs the CI on that commit, builds the binaries, signs a proof of where
+   (`release/vX.Y.Z`), runs the CI, builds the binaries with it, signs a proof of where
    they come from (an attestation), and puts them in a **draft** release.
 2. In **Releases**, open the draft, fill in its notes (already laid out from
    `.github/RELEASE_TEMPLATE.md`), then **Publish release**. GitHub creates the tag on that commit,

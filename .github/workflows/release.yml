@@ -2,8 +2,8 @@ name: Release
 
 # A release is made in two steps:
 #   1. By hand (Actions > Release > Run workflow), with its version number. The number is written
-#      into the project in a "Version X" commit, on its own branch release/vX. That commit goes
-#      through the CI checks, its binaries are built and tried (ci.yml), then put in a draft release.
+#      into the project in a "Version X" commit, on its own branch release/vX. The CI checks run, the
+#      binaries are built with that number and tried (ci.yml), then put in a draft release.
 #   2. Someone reads the draft, writes its notes and publishes it. GitHub then creates the tag on
 #      that same commit, and the number is written on main with docs/updates.json, which tells every
 #      Free-Context running that there is a new version. The release itself is not touched any more,
@@ -68,12 +68,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  # The CI checks, then the binary of every system, from that commit (see ci.yml).
+  # The CI checks, then the binary of every system with that version number (see ci.yml). They start
+  # from this run's own commit, never from one given to them: the "Version X" commit only adds the number.
   checks:
     needs: prepare
     uses: ./.github/workflows/ci.yml
     with:
-      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.tag }}
       all-systems: true
 
   # Signed proof that these binaries come from this workflow (SECURITY.md says how to check it).
