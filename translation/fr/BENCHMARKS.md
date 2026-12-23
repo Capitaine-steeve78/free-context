@@ -178,6 +178,22 @@ v0.7.0 : d'où la dernière ligne. Deux essais d'une même tâche diffèrent sou
 écarts de coût : la facture plus basse est probable, pas prouvée. Les questions courtes coûtent
 encore un peu plus qu'elles n'économisent.
 
+Sur un gros projet, Django 5.2 (2 818 fichiers Python), 4 autres tâches, deux fois chacune par
+version :
+
+| Quoi | v0.7.0 | v0.8.0 | v0.8.0, consigne insistante |
+| ---- | ------ | ------ | --------------------------- |
+| Tâches réussies | 8 sur 8 | 8 sur 8 | 8 sur 8 |
+| Appels aux outils de Free-Context | 24 sur 107 (22 %) | 24 sur 58 (41 %) | 35 sur 57 (61 %) |
+| Tokens lus par le modèle | 1 888 488 | 1 587 922 (-16 %) | 1 938 000 (+3 %) |
+| Coût | 1,58 $ | 1,45 $ (-8 %) | 1,96 $ (+24 %) |
+
+La dernière colonne ajoute une phrase, pour les gros projets seulement, qui dit à l'agent de
+commencer par `code_context` et de s'y tenir. L'outil a été appelé plus souvent sans rien
+économiser : elle n'est donc pas dans la v0.8.0. Une partie du surcoût vient d'un cache de prompt
+vide, pas les tokens en plus. Avec 8 essais par version, seuls les gros écarts veulent dire quelque
+chose.
+
 ## Limites de ce banc d'essai
 
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.
