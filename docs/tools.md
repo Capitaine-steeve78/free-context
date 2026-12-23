@@ -4,7 +4,7 @@
 
 | Tool                  | Role                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------- |
-| `ctx_execute`         | Runs a script (JS, TS, Python, shell, PowerShell). A large output is indexed. Stopped after 30 s, or the time the agent asks for (10 minutes at most). |
+| `ctx_execute`         | Runs a script (JS, TS, Python, shell, PowerShell). A large output (over 4 KB) is indexed; source files shown by a shell script come whole up to 30 KB. Stopped after 30 s, or the time the agent asks for (10 minutes at most). |
 | `ctx_batch_execute`   | Runs up to 20 scripts (4 at a time), indexes the outputs, answers queries on them.    |
 | `ctx_index`           | Stores a text or a file in the local search database.                                 |
 | `ctx_fetch_and_index` | Downloads a web page, converts it to text and indexes it (cached, SSRF-protected).    |
@@ -14,7 +14,7 @@
 | `ctx_doctor`          | Checks the installation (Node.js, SQLite FTS5, data folder, languages, agents).       |
 | `ctx_update`          | The version running, the one installed and the newest of the user's channel; with `install: true`, installs that official release (SHA-256 checked). No address or version to choose. Off with `"agent": false` in `update.json`. On a team server it is the server's version and update, for admin accounts only (checked at each call from the token). After an install, it tells the agent to ask the user before restarting its application, or that the team server must be restarted. |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Short project notes kept between sessions. |
-| `code_context`        | The code of a function, class or method (150 lines at most, when only one has this name), where it is, who uses it and what it uses, without reading the files (TypeScript, JavaScript and Python). |
+| `code_context`        | Up to 10 names in one call (TypeScript, JavaScript and Python). For a function, class or method: where it is, who uses it, what it uses, the value of the constants it needs and its code (150 lines at most, when only one has this name). For a file: the list of what it declares, or the whole file up to 150 lines. |
 | `code_impact`         | What a change to a symbol may affect: its users, then their users, level by level. |
 | `code_search`         | Finds symbols by words of their name, class or file (`protect refusal` → protectRefusal). |
 | `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand, with the list of its files; `skill_read` with `file` reads one of them, only when needed. |

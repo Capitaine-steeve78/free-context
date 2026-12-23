@@ -12,7 +12,7 @@ import {
 	type Memory,
 	type MemoryScope,
 } from "./core/memory.js";
-import { problemLines } from "./core/output.js";
+import { problemLines, showsSource } from "./core/output.js";
 import { insideProject, projectRoot } from "./core/project.js";
 import {
 	buildProtectConfig,
@@ -52,6 +52,8 @@ const MAX_BATCH_COMMANDS = 20;
 
 /** Output smaller than this is returned as-is into the context; beyond that, it is indexed. */
 const INLINE_LIMIT_BYTES = 4000;
+/** The same for source files shown by a shell script: the agent asked for their text. */
+const INLINE_SOURCE_BYTES = 30_000;
 /** Size of the preview returned when the output is indexed. */
 const PREVIEW_CHARS = 1000;
 /** How long ctx_search waits for the vectors before answering with full-text search alone. */
@@ -344,7 +346,11 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			const output = formatOutput(result);
 			const outputBytes = Buffer.byteLength(output);
 			let answer = output;
-			if (outputBytes > INLINE_LIMIT_BYTES) {
+			const limit =
+				language === "shell" && showsSource(code)
+					? INLINE_SOURCE_BYTES
+					: INLINE_LIMIT_BYTES;
+			if (outputBytes > limit) {
 				const source = `exec-${new Date().toISOString()}`;
 				store.indexOutput(source, output, deps.user);
 				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
@@ -576,10 +582,16 @@ function registerCodeTools(
 			_meta: ALWAYS_LOADED,
 			title: "Code, callers and callees of a symbol",
 			description:
-				"The code of a function, class or method, where it is, who uses it, what it uses and what its file imports: " +
-				"one call instead of grep then reading files. Give a name or Class.method. TypeScript, JavaScript and Python.",
+				"The code of functions, classes and methods, with who uses them, what they use and the constants they need; " +
+				"or, for a file, the list of what it declares (a short file whole). Several in one call, instead of grep then reading files. " +
+				"TypeScript, JavaScript and Python.",
 			inputSchema: z.object({
-				symbol,
+				symbol: z
+					.string()
+					.min(1)
+					.describe(
+						"Up to 10, separated by spaces: `name`, `Class.method` or `src/file.ts`.",
+					),
 				cwd,
 			}),
 		},

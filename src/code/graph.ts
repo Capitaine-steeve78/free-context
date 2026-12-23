@@ -388,7 +388,10 @@ export class CodeGraph {
 		});
 	}
 
-	/** Callers, callees and imports of a symbol (`name` or `Class.method`), as short text. */
+	/**
+	 * What to know of each symbol (`name` or `Class.method`) or file named in `query`, separated by
+	 * spaces, as short text: the code, users and callees of a symbol, the outline of a file.
+	 */
 	context(
 		root: string,
 		query: string,
@@ -396,20 +399,121 @@ export class CodeGraph {
 		readable: (path: string) => boolean = () => true,
 		limit = 20,
 	): string {
-		const matches = this.#lookup(root, query);
+		const names = [...new Set(query.split(/[\s,]+/).filter(Boolean))];
+		const answers = names
+			.slice(0, MAX_NAMES)
+			.map(
+				(name) =>
+					this.#outline(root, name, readable) ??
+					this.#symbolContext(root, name, readable, limit),
+			);
+		if (names.length > MAX_NAMES)
+			answers.push(`Ask again for: ${names.slice(MAX_NAMES).join(" ")}`);
+		return answers.join("\n\n---\n");
+	}
+
+	#symbolContext(
+		root: string,
+		name: string,
+		readable: (path: string) => boolean,
+		limit: number,
+	): string {
+		const matches = this.#lookup(root, name);
 		if (typeof matches === "string") return matches;
-		const shown = matches.slice(0, 5);
-		const sections = shown.map((s) => this.#describe(s, root, limit));
 		const [only] = matches;
-		if (only && matches.length === 1 && readable(only.path))
-			sections.push(codeOf(only, root));
+		if (only && matches.length === 1 && readable(only.path)) {
+			const code = codeOf(only, root);
+			const constants = this.#constants(root, only, code, readable);
+			return [this.#describe(root, only, limit, true), ...constants, code].join(
+				"\n",
+			);
+		}
+		const shown = matches.slice(0, 5);
+		const sections = shown.map((s) => this.#describe(root, s, limit, false));
 		if (matches.length > shown.length)
 			sections.push(
-				`… ${matches.length - shown.length} more symbols named "${query}": give Class.method to narrow.`,
+				`… ${matches.length - shown.length} more symbols named "${name}": give Class.method to narrow.`,
 			);
 		else if (matches.length > 1)
-			sections.unshift(`${matches.length} symbols are named "${query}".`);
+			sections.unshift(`${matches.length} symbols are named "${name}".`);
 		return sections.join("\n\n");
+	}
+
+	/** A short file whole; the symbols of a longer one, with the line that declares each. Undefined: not a file of the graph. */
+	#outline(
+		root: string,
+		name: string,
+		readable: (path: string) => boolean,
+	): string | undefined {
+		if (!providerFor(name)) return undefined;
+		const paths = this.#db
+			.prepare("SELECT path FROM code_files WHERE root = ? ORDER BY path")
+			.all(root)
+			.map((row) => String(row.path))
+			.filter((path) => path === name || path.endsWith(`/${name}`));
+		const [path] = paths;
+		if (path === undefined) return undefined;
+		if (paths.length > 1)
+			return `${paths.length} files are named "${name}":\n${paths.map((p) => `  ${p}`).join("\n")}`;
+		if (!readable(path)) return `${path} is protected: ask the user.`;
+		const lines = linesOf(path, root);
+		const text = lines.join("\n");
+		// A minified file has few lines, but long ones.
+		if (lines.length <= MAX_CODE_LINES && text.length < 100 * MAX_CODE_LINES)
+			return `${path}, the whole file:\n${text}`;
+		const symbols = this.#db
+			.prepare(
+				`${SYMBOL_ROWS} WHERE f.root = ? AND f.path = ? ORDER BY s.start_line, s.end_line DESC`,
+			)
+			.all(root, path) as unknown as SymbolRow[];
+		const constants = lines.flatMap((line, i) =>
+			CONSTANT.test(line) && !symbols.some((s) => s.start_line === i + 1)
+				? [{ start_line: i + 1, end_line: i + 1, container: null }]
+				: [],
+		);
+		return [
+			`${path}, ${lines.length} lines. Give a name to code_context for its code.`,
+			...[...symbols, ...constants]
+				.sort((a, b) => a.start_line - b.start_line)
+				.map(
+					(s) =>
+						`  ${s.container ? "  " : ""}${s.start_line}-${s.end_line} ${firstLine(lines, s.start_line - 1)}`,
+				),
+		].join("\n");
+	}
+
+	/** Where the constants a code uses get their value, in its file or the project's files it imports. */
+	#constants(
+		root: string,
+		s: SymbolRow,
+		code: string,
+		readable: (path: string) => boolean,
+	): string[] {
+		const used = new Set(code.match(/\b[A-Z][A-Z0-9_]{2,}\b/g));
+		if (used.size === 0) return [];
+		const imported = this.#db
+			.prepare(
+				`SELECT DISTINCT i.local, i.imported, i.target_path FROM code_imports i JOIN code_files f ON f.id = i.file_id
+				WHERE f.root = ? AND f.path = ? AND i.target_path IS NOT NULL`,
+			)
+			.all(root, s.path) as {
+			local: string;
+			imported: string;
+			target_path: string;
+		}[];
+		const found = [...used].flatMap((name) => {
+			const from = imported.find((i) => i.local === name);
+			const path = from?.target_path ?? s.path;
+			if (!readable(path)) return [];
+			const at = linesOf(path, root).findIndex(
+				(line) => CONSTANT.exec(line)?.[1] === (from?.imported ?? name),
+			);
+			// Declared in the code itself: already shown.
+			if (at < 0 || (!from && at + 1 >= s.start_line && at < s.end_line))
+				return [];
+			return [`  ${firstLine(linesOf(path, root), at)} — ${path}:${at + 1}`];
+		});
+		return found.length > 0 ? ["Constants:", ...found] : [];
 	}
 
 	/**
@@ -662,7 +766,13 @@ export class CodeGraph {
 		}`;
 	}
 
-	#describe(s: SymbolRow, root: string, limit: number): string {
+	/** `withCode`: its code comes next, which shows the uses that could not be linked. */
+	#describe(
+		root: string,
+		s: SymbolRow,
+		limit: number,
+		withCode: boolean,
+	): string {
 		const db = this.#db;
 		const lines = [describeShort(s)];
 
@@ -682,10 +792,11 @@ export class CodeGraph {
 		lines.push(
 			...section(
 				"Used by",
-				callers.map(
-					(c) =>
-						`${c.name ? fullName(c.container, c.name) : "(top level)"} — ${c.path}:${c.line}${c.kind === "call" ? "" : ` (${c.kind})`}`,
-				),
+				grouped(callers, (c) => [
+					`${c.name ? fullName(c.container, c.name) : "(top level)"} — ${c.path}:`,
+					c.line,
+					c.kind === "call" ? "" : ` (${c.kind})`,
+				]),
 				limit,
 			),
 		);
@@ -718,15 +829,18 @@ export class CodeGraph {
 		lines.push(
 			...section(
 				"Uses",
-				callees
-					.filter((c) => c.target_path)
-					.map(
-						(c) =>
-							`${called(c)} line ${c.line} → ${fullName(c.target_container, c.target ?? c.name)} in ${c.target_path}:${c.start_line}`,
-					),
+				grouped(
+					callees.filter((c) => c.target_path),
+					(c) => [
+						`${called(c)} line `,
+						c.line,
+						` → ${fullName(c.target_container, c.target ?? c.name)} in ${c.target_path}:${c.start_line}`,
+					],
+				),
 				limit,
 			),
 		);
+		if (withCode) return lines.join("\n");
 		// Library and method calls on variables: names only, once each, to stay short.
 		const counts = new Map<string, number>();
 		for (const c of callees.filter((c) => !c.target_path))
@@ -737,36 +851,58 @@ export class CodeGraph {
 				`  + not linked (libraries, methods on variables): ${names.slice(0, limit).join(", ")}${names.length > limit ? `, … ${names.length - limit} more` : ""}`,
 			);
 		}
-
-		const imports = db
-			.prepare(
-				`SELECT DISTINCT source, target_path FROM code_imports
-				WHERE file_id = (SELECT file_id FROM code_symbols WHERE id = ?)`,
-			)
-			.all(s.id) as { source: string; target_path: string | null }[];
-		lines.push(
-			...section(
-				`Imports of ${s.path}`,
-				imports.map((i) => i.target_path ?? i.source),
-				limit,
-			),
-		);
 		return lines.join("\n");
 	}
 }
 
-/** Longest code shown with a symbol: beyond, the agent reads the lines it needs. */
+/** Longest code shown for a symbol or a file: beyond, the agent reads the lines it needs. */
 const MAX_CODE_LINES = 150;
 
-/** The lines of a symbol, as they are in its file. */
+/** Names answered at once by `context`. */
+const MAX_NAMES = 10;
+
+/** A constant declared at the top level: `const MAX_SIZE = …`, or `MAX_SIZE = …` in Python. */
+const CONSTANT = /^(?:export )?(?:const )?([A-Z][A-Z0-9_]{2,})\b[^=(]*=/;
+
+const linesOf = (path: string, root: string) =>
+	readFileSync(insideProject(path, realPath(root)), "utf8").split(/\r?\n/);
+
+/** The line that declares something, for a list, with the next one when the value starts there. */
+function firstLine(lines: string[], at: number): string {
+	const line = (lines[at] ?? "").trim();
+	const text = line.endsWith("=")
+		? `${line} ${(lines[at + 1] ?? "").trim()}`
+		: line;
+	return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+}
+
+/** The lines of a symbol, as they are in its file, with the comment above it. */
 function codeOf(s: SymbolRow, root: string): string {
-	const all = readFileSync(insideProject(s.path, realPath(root)), "utf8")
-		.split("\n")
-		.slice(s.start_line - 1, s.end_line);
+	const lines = linesOf(s.path, root);
+	let start = s.start_line - 1;
+	while (/^\s*(\/\/|\/?\*|#|@)/.test(lines[start - 1] ?? "")) start--;
+	const all = lines.slice(start, s.end_line);
 	const shown = all.slice(0, MAX_CODE_LINES).join("\n");
 	return all.length > MAX_CODE_LINES
 		? `Code (first ${MAX_CODE_LINES} of ${all.length} lines):\n${shown}`
 		: `Code:\n${shown}`;
+}
+
+/** One line for the uses that only differ by their line number: "before 12, 15 after". */
+function grouped<T>(
+	uses: T[],
+	parts: (use: T) => [before: string, line: number, after: string],
+): string[] {
+	const groups = new Map<string, [string, number[], string]>();
+	for (const use of uses) {
+		const [before, line, after] = parts(use);
+		const group = groups.get(before + after);
+		if (!group) groups.set(before + after, [before, [line], after]);
+		else if (!group[1].includes(line)) group[1].push(line);
+	}
+	return [...groups.values()].map(
+		([before, lines, after]) => before + lines.join(", ") + after,
+	);
 }
 
 /** `Store.index`, or the bare name outside a class. */

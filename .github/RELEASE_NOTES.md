@@ -12,15 +12,18 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 ## What's new
 
-- **Feature name.** What the user can do now, and where to find it.
+- **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, so the agent reads fewer whole files. Source files shown by a command are no longer cut.
 
 ## Faster and lighter
 
-Measured on (machine):
+Measured on 11 tasks given to the same model, 3 times each, all done right with both versions:
 
-| | Previous version | This version |
+| | v0.7.0 | v0.8.0 |
 |---|---|---|
-| What is measured | 0 ms | 0 ms |
+| Calls to Free-Context's tools | 24% | 51% |
+| Tokens read by the model | 5.47 M | 4.88 M (-11%) |
+
+The gain is on tasks that go through code (-17%). Very short questions read a little more (+9%).
 
 Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/blob/main/BENCHMARKS.md).
 

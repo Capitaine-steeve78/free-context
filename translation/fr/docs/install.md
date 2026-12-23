@@ -11,7 +11,9 @@ Ko (outil Read, `cat`, `type`, `Get-Content`) et propose à l'agent d'utiliser `
 l'index pour 24 heures et l'agent n'en voit que le début, la fin, les lignes qui ressemblent à des
 problèmes, et le nom pour la chercher (`ctx_search` avec `source`). Les octets gardés hors du
 contexte sont comptés dans les stats sous « Bash (hook) ». Au-delà de 2 Mo, l'agent a sa réponse
-tout de suite et la sortie peut être cherchée quelques secondes plus tard.
+tout de suite et la sortie peut être cherchée quelques secondes plus tard. Une commande qui ne fait
+qu'afficher des fichiers source (`cat`, `sed -n`…, pas un `.log` ni un `.csv`) garde sa sortie jusqu'à
+50 Ko, comme une lecture de fichier : coupée, l'agent relirait les mêmes fichiers.
 
 D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
 Quand Claude Code compacte son contexte, il reçoit la liste de ce que son résumé doit garder (ton
