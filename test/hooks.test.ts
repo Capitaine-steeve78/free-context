@@ -94,13 +94,13 @@ describe("interception rules", () => {
 });
 
 describe("long shell outputs", () => {
-	const bash = (stdout: string) => ({
+	const bash = (stdout: string, command = "npm test") => ({
 		hook_event_name: "PostToolUse",
 		session_id: "s",
 		transcript_path: "",
 		cwd: dir,
 		tool_name: "Bash",
-		tool_input: { command: "npm test" },
+		tool_input: { command },
 		tool_response: { stdout, stderr: "", interrupted: false, isImage: false },
 	});
 
@@ -129,6 +129,24 @@ describe("long shell outputs", () => {
 			tool: "Bash (hook)",
 		});
 		stats.close();
+	});
+
+	it.each([
+		["cat src/a.ts src/b.ts", true],
+		["cd /p && sed -n 1,400p src/a.ts; cat src/b.ts", true],
+		["cat build.log", false],
+		["cat src/a.ts 2>/dev/null; grep -n 'a|b;c' src/b.ts | head -20", true],
+		["cat src/a.ts | sh", false],
+		["cat $(ls)", false],
+		["grep -rn x src", false],
+		["cat src/a.ts && npm test", false],
+	])("source files shown by '%s' come through: %s", (command, whole) => {
+		const dataDir = mkdtempSync(join(tmpdir(), "free-context-out-"));
+		const run = (bytes: number) =>
+			processHook("claude-code", bash("x".repeat(bytes), command), { dataDir });
+		expect(run(30_000) === undefined).toBe(whole);
+		// Past the size a file may be read at, it goes to the index like any output.
+		expect(run(60_000)).toBeDefined();
 	});
 
 	it("leave a short output alone", () => {

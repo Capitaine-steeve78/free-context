@@ -122,6 +122,22 @@ describe("ctx_execute", () => {
 		expect(result.text.length).toBeLessThan(4000);
 	});
 
+	it.runIf(detectRuntimes().shell)(
+		"gives source files whole up to 30 KB",
+		async () => {
+			const show = async (file: string) =>
+				(
+					await call(await connect(), "ctx_execute", {
+						language: "shell",
+						code: `cat ${file}`,
+						cwd: process.cwd(),
+					})
+				).text;
+			expect(await show("src/core/store.ts")).not.toMatch(/indexed under/);
+			expect(await show("package-lock.json")).toMatch(/indexed under/);
+		},
+	);
+
 	it("reports a non-zero exit code as an error", async () => {
 		const client = await connect();
 		const result = await call(client, "ctx_execute", {

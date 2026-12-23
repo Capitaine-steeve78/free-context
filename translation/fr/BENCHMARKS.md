@@ -155,6 +155,29 @@ Le gain vient donc des tâches longues. Sur les courtes, décrire les outils (en
 chaque requête) coûte plus que ça n'économise. Deux essais de la même tâche diffèrent d'environ
 autant que le coût ici : ces essais ne montrent pas une facture plus basse.
 
+## La même chose, v0.8.0 contre v0.7.0 (23/12/2026)
+
+La v0.8.0 répond pour plusieurs fonctions ou un fichier en un seul appel à `code_context`, donne la
+valeur des constantes dont une fonction a besoin, et ne coupe plus les fichiers source affichés par
+une commande. 11 tâches, 3 fois chacune par version, même modèle : 8 sur ce dépôt, et 3 sur
+[Hono](https://github.com/honojs/hono), un projet jamais regardé pendant ce travail.
+
+| Quoi | v0.7.0 | v0.8.0 |
+| ---- | ------ | ------ |
+| Tâches réussies | 33 sur 33 | 33 sur 33 |
+| Appels aux outils de Free-Context | 65 sur 274 (24 %) | 108 sur 212 (51 %) |
+| Tokens lus par le modèle, toutes requêtes | 5 474 094 | 4 877 551 (-11 %) |
+| Idem, les 6 tâches qui expliquent ou parcourent du code | | -17 % |
+| Idem, les 5 tâches courtes | | +9 % |
+| Idem, les 3 tâches sur Hono | | -8 % |
+| Coût | 4,34 $ | 4,29 $ (-1 %) |
+| Coût sans le premier essai de chaque tâche | 2,74 $ | 2,56 $ (-7 %) |
+
+Les premiers essais des tâches courtes de la v0.8.0 ont payé un cache de prompt vide, pas ceux de la
+v0.7.0 : d'où la dernière ligne. Deux essais d'une même tâche diffèrent souvent de plus que ces
+écarts de coût : la facture plus basse est probable, pas prouvée. Les questions courtes coûtent
+encore un peu plus qu'elles n'économisent.
+
 ## Limites de ce banc d'essai
 
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.
