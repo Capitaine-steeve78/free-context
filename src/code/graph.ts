@@ -862,7 +862,7 @@ const MAX_CODE_LINES = 150;
 const MAX_NAMES = 10;
 
 /** A constant declared at the top level: `const MAX_SIZE = …`, or `MAX_SIZE = …` in Python. */
-const CONSTANT = /^(?:export )?(?:const )?([A-Z][A-Z0-9_]{2,})\b[^=(]*=/;
+const CONSTANT = /^(?:export )?(?:const )?([A-Z][A-Z0-9_]{2,})(?::[^=(]*|\s*)=/;
 
 const linesOf = (path: string, root: string) =>
 	readFileSync(insideProject(path, realPath(root)), "utf8").split(/\r?\n/);

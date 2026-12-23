@@ -116,7 +116,7 @@ describe("code graph", () => {
 		);
 		// A file longer than 150 lines is only listed.
 		for (const file of ["user.ts", "check.ts"])
-			appendFileSync(join(root, "src", file), "\n//".repeat(150));
+			appendFileSync(join(root, "src", file), "\nMIN_SIZE.x = 1;".repeat(150));
 		await graph.index(root);
 		const outline = graph.context(root, "src/user.ts");
 		expect(outline).toContain("4-10 export class User extends Base");
@@ -124,6 +124,8 @@ describe("code graph", () => {
 		expect(graph.context(root, "check.ts")).toContain(
 			"2-2 const MIN_SIZE = 3;",
 		);
+		// Setting a property of a constant is not a declaration.
+		expect(graph.context(root, "check.ts")).not.toContain("MIN_SIZE.x");
 		const hidden = (path: string) => path !== "src/limits.ts";
 		expect(graph.context(root, "check src/limits.ts", hidden)).not.toContain(
 			"= 20",
