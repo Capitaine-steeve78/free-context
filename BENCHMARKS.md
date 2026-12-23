@@ -174,6 +174,20 @@ The first runs of v0.8.0's short tasks paid for an empty prompt cache, those of 
 hence the last row. Two runs of one task often differ by more than these cost gaps, so the lower
 bill is likely, not proven. Short questions still cost a little more than they save.
 
+On a large project, Django 5.2 (2,818 Python files), 4 other tasks, twice each per version:
+
+| What | v0.7.0 | v0.8.0 | v0.8.0, told to insist |
+| ---- | ------ | ------ | ---------------------- |
+| Tasks done right | 8 of 8 | 8 of 8 | 8 of 8 |
+| Calls to Free-Context's tools | 24 of 107 (22%) | 24 of 58 (41%) | 35 of 57 (61%) |
+| Tokens read by the model | 1,888,488 | 1,587,922 (-16%) | 1,938,000 (+3%) |
+| Cost | $1.58 | $1.45 (-8%) | $1.96 (+24%) |
+
+The last column adds a sentence, for large projects only, telling the agent to start with
+`code_context` and keep to it. It was called more often and saved nothing, so it is not in v0.8.0.
+Part of its extra cost is an empty prompt cache; the extra tokens are not. With 8 runs per version,
+only large gaps mean something.
+
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.

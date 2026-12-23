@@ -23,7 +23,7 @@ Measured on 11 tasks given to the same model, 3 times each, all done right with 
 | Calls to Free-Context's tools | 24% | 51% |
 | Tokens read by the model | 5.47 M | 4.88 M (-11%) |
 
-The gain is on tasks that go through code (-17%). Very short questions read a little more (+9%).
+The gain is on tasks that go through code (-17%), large projects included (-16% on Django). Very short questions read a little more (+9%).
 
 Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/blob/main/BENCHMARKS.md).
 
