@@ -97,7 +97,7 @@ answered twice in a row, so a server that comes and goes does not toss the sessi
 
 It then sends the server, in the background, what was indexed on this machine while it was away,
 so the team finds it there: only that, never what the machine indexed before it joined the team.
-What a Protect rule (the project's, yours or the default ones) refuses, or what looks like a
+What a Protect rule (the project's, the server's, yours or a default one) refuses, or what looks like a
 secret, stays on this machine. The agent is told what was sent, and tells you. If the server goes
 away again meanwhile, the rest is sent the next time, without duplicates. To keep it all on this
 machine, add `"sendOffline": false` to `client.json`.

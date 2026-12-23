@@ -198,6 +198,8 @@ describe("thin client when the server is down", () => {
 			expect(answer.isError ?? false).toBe(false);
 			expect(answer.text).not.toContain("no such table");
 		} finally {
+			vi.unstubAllEnvs();
+			rmSync(join(serverDir, "protect.json"), { force: true });
 			process.env.FREE_CONTEXT_DATA_DIR = before;
 		}
 	});
@@ -274,7 +276,7 @@ describe("what was indexed while the server was away", () => {
 					if (sent.length === 1) throw new Error("gone again");
 					sent.push(text);
 				},
-				(source) => (source === ".env" ? "refused" : undefined),
+				async (path) => (path === ".env" ? "refused" : undefined),
 			),
 		).rejects.toThrow("gone again");
 		const report = await sendOffline(
@@ -283,7 +285,7 @@ describe("what was indexed while the server was away", () => {
 			async (text) => {
 				sent.push(text);
 			},
-			(source) => (source === ".env" ? "refused" : undefined),
+			async (path) => (path === ".env" ? "refused" : undefined),
 		);
 		expect(sent.map((t) => t.source)).toEqual(["notes", "shell-1"]);
 		expect(sent[1]?.ttlHours).toBeGreaterThan(23);
@@ -295,7 +297,7 @@ describe("what was indexed while the server was away", () => {
 				dataDir,
 				"http://a",
 				async () => {},
-				() => undefined,
+				async () => undefined,
 			),
 		).toBeUndefined();
 	});
@@ -318,7 +320,7 @@ describe("what was indexed while the server was away", () => {
 			async (text) => {
 				sent.push(text.source);
 			},
-			() => undefined,
+			async () => undefined,
 		);
 		expect(sent).toEqual([]);
 		// And team A's outage is never sent to team B.
@@ -328,7 +330,7 @@ describe("what was indexed while the server was away", () => {
 				dataDir,
 				"http://team-b",
 				async () => {},
-				() => undefined,
+				async () => undefined,
 			),
 		).toBeUndefined();
 	});
@@ -343,11 +345,32 @@ describe("what was indexed while the server was away", () => {
 		const port = (probe.address() as AddressInfo).port;
 		await new Promise((done) => probe.close(done));
 		const away = { server: `http://127.0.0.1:${port}`, token };
+		vi.stubEnv("CLAUDE_PROJECT_DIR", project);
 		try {
 			const client = await connect(thinServerFactory(away, 100)() as never);
 			await call(client, "ctx_index", {
 				source: "offline-notes",
 				content: "# Notes\nthe walrus migration",
+			});
+			// A file under another name, which only the server's rules refuse.
+			writeFileSync(join(project, "plans.txt"), "the walrus plans");
+			writeFileSync(
+				join(serverDir, "protect.json"),
+				JSON.stringify({
+					rules: [
+						{
+							id: "plans",
+							kind: "read_file",
+							path: "**/plans.txt",
+							action: "deny",
+							message: "Not read by agents.",
+						},
+					],
+				}),
+			);
+			await call(client, "ctx_index", {
+				source: "innocent",
+				path: "plans.txt",
 			});
 
 			const serverStore = new Store(":memory:");
@@ -368,6 +391,8 @@ describe("what was indexed while the server was away", () => {
 					answer = content.map((c) => c.text).join("\n");
 				}
 				expect(answer).toContain("1 text(s)");
+				expect(answer).toMatch(/Kept on this machine only .*: innocent\./);
+				expect(serverStore.hasSource("innocent", "alice")).toBe(false);
 				expect(
 					serverStore.search("walrus", 1, undefined, "", "alice")[0]?.source,
 				).toBe("offline-notes");
@@ -375,6 +400,8 @@ describe("what was indexed while the server was away", () => {
 				back.close();
 			}
 		} finally {
+			vi.unstubAllEnvs();
+			rmSync(join(serverDir, "protect.json"), { force: true });
 			process.env.FREE_CONTEXT_DATA_DIR = before;
 		}
 	}, 30_000);

@@ -42,6 +42,7 @@ const SCHEMA = `
 		-- Command outputs: only this many passages, half at the start and half at the end, get
 		-- a vector (see OUTPUT_MEANING_PASSAGES). NULL: all of them.
 		meaning_passages INTEGER,
+		path        TEXT,             -- the file it was read from, if any
 		UNIQUE (owner, label)
 	);
 
@@ -104,11 +105,14 @@ function addOwnerColumn(db: DatabaseSync): void {
 		ALTER TABLE sources_new RENAME TO sources;`);
 }
 
-/** Indexes made before meaning_passages: the column is added (NULL, every passage as before). */
-function addMeaningColumn(db: DatabaseSync): void {
+/** Indexes made before these columns: they are added, empty (every passage has a vector, no path). */
+function addNewColumns(db: DatabaseSync): void {
 	const columns = columnsOf(db, "sources");
-	if (columns.length > 0 && !columns.includes("meaning_passages"))
+	if (columns.length === 0) return;
+	if (!columns.includes("meaning_passages"))
 		db.exec("ALTER TABLE sources ADD COLUMN meaning_passages INTEGER");
+	if (!columns.includes("path"))
+		db.exec("ALTER TABLE sources ADD COLUMN path TEXT");
 }
 
 /**
@@ -147,7 +151,7 @@ export class Store {
 		try {
 			this.#db = openDatabase(path, (db) => {
 				addOwnerColumn(db);
-				addMeaningColumn(db);
+				addNewColumns(db);
 				db.exec(SCHEMA);
 			});
 		} catch (error) {
@@ -160,6 +164,7 @@ export class Store {
 	/**
 	 * Indexes a text under a source name. Re-indexing the same source replaces the old version.
 	 * `owner`: on a team server, the member it belongs to; only they find it and can replace it.
+	 * `path`: the file the text was read from, if any.
 	 * `meaningPassages`: for a command output, how many passages get a vector (the default: all).
 	 */
 	index(
@@ -169,6 +174,7 @@ export class Store {
 			ttlMs?: number;
 			owner?: string | undefined;
 			meaningPassages?: number;
+			path?: string | undefined;
 		} = {},
 	): { chunks: number } {
 		const owner = options.owner ?? "";
@@ -182,9 +188,16 @@ export class Store {
 				.run(source, owner);
 			const { lastInsertRowid: sourceId } = this.#db
 				.prepare(
-					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages) VALUES (?, ?, ?, ?, ?)",
+					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages, path) VALUES (?, ?, ?, ?, ?, ?)",
 				)
-				.run(owner, source, now, expiresAt, options.meaningPassages ?? null);
+				.run(
+					owner,
+					source,
+					now,
+					expiresAt,
+					options.meaningPassages ?? null,
+					options.path ?? null,
+				);
 			const insertChunk = this.#db.prepare(
 				"INSERT INTO chunks (source_id, title, body) VALUES (?, ?, ?)",
 			);
@@ -302,17 +315,19 @@ export class Store {
 	): {
 		id: number;
 		source: string;
+		path: string | null;
 		content: string;
 		indexedAt: number;
 		expiresAt: number | null;
 	}[] {
 		const sources = this.#db
 			.prepare(
-				"SELECT id, label, indexed_at, expires_at FROM sources WHERE (indexed_at > ? OR (indexed_at = ? AND id > ?)) AND owner = '' ORDER BY indexed_at, id",
+				"SELECT id, label, path, indexed_at, expires_at FROM sources WHERE (indexed_at > ? OR (indexed_at = ? AND id > ?)) AND owner = '' ORDER BY indexed_at, id",
 			)
 			.all(since, since, afterId) as {
 			id: number;
 			label: string;
+			path: string | null;
 			indexed_at: number;
 			expires_at: number | null;
 		}[];
@@ -322,6 +337,7 @@ export class Store {
 		return sources.map((s) => ({
 			id: s.id,
 			source: s.label,
+			path: s.path,
 			content: (passages.all(s.id) as { body: string }[])
 				.map((p) => p.body)
 				.join("\n\n"),
