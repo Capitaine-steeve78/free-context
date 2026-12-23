@@ -5,6 +5,8 @@ interface BaseEvent {
 	sessionId: string;
 	/** Agent's working directory at the time of the event. */
 	cwd: string;
+	/** The event comes from a subagent, which shares its session with the main agent. */
+	subagent?: boolean;
 }
 
 /**

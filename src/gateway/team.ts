@@ -103,10 +103,16 @@ export class UserStore {
 		}[];
 	}
 
-	findByToken(token: string): { name: string; role: Role } | undefined {
+	findByToken(
+		token: string,
+	): { name: string; role: Role; createdAt: number } | undefined {
 		return this.#db
-			.prepare("SELECT name, role FROM gateway_users WHERE token_hash = ?")
-			.get(hashToken(token)) as { name: string; role: Role } | undefined;
+			.prepare(
+				"SELECT name, role, created_at AS createdAt FROM gateway_users WHERE token_hash = ?",
+			)
+			.get(hashToken(token)) as
+			| { name: string; role: Role; createdAt: number }
+			| undefined;
 	}
 
 	close(): void {

@@ -12,7 +12,18 @@ import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import {
+	CHAT_FILE,
+	Chat,
+	chatFileSchema,
+	HOOK_CHARS,
+	messagesForAgent,
+	messagesForPerson,
+	shortSession,
+} from "../core/chat.js";
+import { readSettings } from "../core/config.js";
 import { errorMessage } from "../core/errors.js";
+import type { Event } from "../core/events.js";
 import { Memory } from "../core/memory.js";
 import {
 	buildProtectConfig,
@@ -39,6 +50,9 @@ export type { TlsFiles };
 export const MCP_PATH = "/mcp";
 /** Header a thin client sends, so the server offers it the execution tools. */
 export const THIN_CLIENT_HEADER = "x-free-context-client";
+/** Headers in which a thin client says which agent session it serves, and in which project. */
+export const SESSION_HEADER = "x-free-context-session";
+export const PROJECT_HEADER = "x-free-context-project";
 /** Command outputs can reach 20 MB per stream; leave room for both and for JSON escaping. */
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
@@ -81,6 +95,65 @@ export function createSharedServer(
 			join(dataDir, "shared"),
 		);
 
+	let openedChat: Chat | undefined;
+	/** The chat between agents, when chat.json turns it on. Read at each request. */
+	const chat = () => {
+		const { enabled, delivery } = readSettings(
+			dataDir,
+			CHAT_FILE,
+			chatFileSchema,
+		);
+		if (!enabled) return undefined;
+		try {
+			openedChat ??= new Chat(join(dataDir, "chat.sqlite"));
+		} catch (error) {
+			// A damaged file stops the chat, not the server's other tools.
+			console.error(`free-context: no chat (${errorMessage(error)})`);
+			return undefined;
+		}
+		return { store: openedChat, delivery };
+	};
+	/** The chat as an MCP request may use it: the account is the token's, the rest its client's words. */
+	const chatFor = (name: string, headers: Headers | undefined) => {
+		const open = chat();
+		const accounts = open ? users.list() : [];
+		const account = accounts.find((a) => a.name === name);
+		if (!open || !account) return undefined;
+		return {
+			store: open.store,
+			accounts,
+			agent: {
+				account,
+				session: shortSession(headers?.get(SESSION_HEADER)),
+				project: decodeHeader(headers?.get(PROJECT_HEADER)),
+			},
+		};
+	};
+	/** The messages a hook adds: with the person's own, and after a tool call if the admin chose so. */
+	const messagesFor = (
+		account: { name: string; createdAt: number },
+		event: Event,
+	) => {
+		const open = chat();
+		if (
+			event.type !== "user_prompt" &&
+			!(event.type === "post_tool_use" && open?.delivery === "work")
+		)
+			return undefined;
+		const session = shortSession(event.sessionId);
+		if (!open || !session) return undefined;
+		const { messages, left } = open.store.receive(
+			{ account, session, project: "" },
+			HOOK_CHARS,
+		);
+		return messages.length > 0
+			? {
+					agent: messagesForAgent(messages, left),
+					person: messagesForPerson(messages),
+				}
+			: undefined;
+	};
+
 	// A fresh McpServer per request (cheap: it only registers tools); they all share the same store.
 	const handler = createMcpHandler(
 		(ctx) =>
@@ -95,6 +168,7 @@ export function createSharedServer(
 				user: ctx.authInfo?.clientId ?? "",
 				// The role of the token's account, read again at each request.
 				admin: ctx.authInfo?.scopes.includes("admin") === true,
+				chat: chatFor(ctx.authInfo?.clientId ?? "", ctx.requestInfo?.headers),
 				thinClient: ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER) === "thin",
 			}),
 		{ maxRequestBodySize: MAX_BODY_BYTES },
@@ -150,6 +224,7 @@ export function createSharedServer(
 						stats: "shared-stats.sqlite",
 					},
 					owner: user.name,
+					messages: (event) => messagesFor(user, event),
 				});
 				return reply(200, { output: output ?? null });
 			}
@@ -180,7 +255,18 @@ export function createSharedServer(
 			reply(error instanceof z.ZodError ? 400 : 500, { error: message });
 		}
 	};
-	return serveHttp(respond, tls);
+	const server = serveHttp(respond, tls);
+	server.on("close", () => openedChat?.close());
+	return server;
+}
+
+/** A header's text, percent-encoded by the client since headers only hold plain letters. */
+function decodeHeader(value: string | null | undefined): string {
+	try {
+		return decodeURIComponent(value ?? "");
+	} catch {
+		return "";
+	}
 }
 
 /** The project's team rules sent by a thin client, checked like a local file would be. */

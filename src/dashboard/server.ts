@@ -4,6 +4,7 @@
 // On a light client of a team server, it shows the server's data, read with the client's token.
 // Every change (POST, PUT, DELETE) also needs the page's write key, so another website open
 // in the same browser cannot change anything (CSRF).
+
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -13,7 +14,8 @@ import { z } from "zod";
 import { builtFrom, isStandalone, readAsset } from "../assets.js";
 import type { RemoteConfig } from "../client/config.js";
 import { CodeGraph } from "../code/graph.js";
-import { writeJson } from "../core/config.js";
+import { CHAT_FILE, Chat, chatFileSchema } from "../core/chat.js";
+import { readSettings, writeJson } from "../core/config.js";
 import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
@@ -83,6 +85,7 @@ export interface DashboardOptions {
 export interface Account {
 	name: string;
 	role: Role;
+	createdAt: number;
 }
 
 /** Where the page runs, so that it shows what makes sense there. */
@@ -98,6 +101,7 @@ const MEMBER_ROUTES: [string, RegExp][] = [
 	["GET", /^\/api\/memory$/],
 	["DELETE", /^\/api\/memory\/[^/]+$/],
 	["GET", /^\/api\/skills(\/.+)?$/],
+	["GET", /^\/api\/chat$/],
 ];
 
 /** On a light client, what stays this machine's own: its version and update, code index and sessions. */
@@ -108,6 +112,9 @@ const SESSION_MS = 12 * 60 * 60 * 1000;
 /** Wrong tokens allowed from one address before it must wait. */
 const SIGN_IN_TRIES = 5;
 const SIGN_IN_WAIT_MS = 15 * 60 * 1000;
+
+/** Latest messages shown in the Chat tab. */
+const CHAT_SHOWN = 200;
 
 /** Header that carries the write key embedded in the page. */
 export const WRITE_KEY_HEADER = "x-free-context-write-key";
@@ -437,7 +444,7 @@ class SignIn {
 		}
 		if (name === null || name === undefined) return name;
 		const user = this.options.users?.list().find((u) => u.name === name);
-		return user && { name: user.name, role: user.role };
+		return user;
 	}
 
 	/** What a token still opens, without counting it as a try (it opened a session already). */
@@ -563,7 +570,9 @@ async function forward(
 ): Promise<void> {
 	const method = req.method ?? "GET";
 	const body =
-		method === "GET" ? undefined : JSON.stringify(await readBody(req));
+		method === "GET" || method === "DELETE"
+			? undefined
+			: JSON.stringify(await readBody(req));
 	let response: Response;
 	try {
 		response = await fetch(
@@ -751,6 +760,35 @@ async function api(
 			}
 		} finally {
 			users.close();
+		}
+	}
+
+	// --- Chat between the team's agents: only on a team server ---
+	if (method === "GET" && path === "/api/chat" && !team)
+		return send(res, 200, { team, messages: [] });
+	if (team && method === "PUT" && path === "/api/chat") {
+		const settings = chatFileSchema.parse(await readBody(req));
+		writeJson(join(dataDir, `${CHAT_FILE}.tmp`), settings);
+		renameSync(join(dataDir, `${CHAT_FILE}.tmp`), join(dataDir, CHAT_FILE));
+		return send(res, 200, settings);
+	}
+	if (team && (path === "/api/chat" || path.startsWith("/api/chat/"))) {
+		const chat = new Chat(join(dataDir, "chat.sqlite"));
+		try {
+			if (method === "GET" && path === "/api/chat")
+				return send(res, 200, {
+					team,
+					...readSettings(dataDir, CHAT_FILE, chatFileSchema),
+					// A member: what their account sent or may read. An admin: everything.
+					messages: chat.history(member ? account : undefined, CHAT_SHOWN),
+				});
+			if (method === "DELETE") {
+				if (!chat.delete(Number(path.slice("/api/chat/".length))))
+					throw new HttpError(404, "No such message.");
+				return send(res, 200, { deleted: true });
+			}
+		} finally {
+			chat.close();
 		}
 	}
 
