@@ -5,6 +5,16 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { builtFrom } from "./assets.js";
 import type { CodeGraph } from "./code/graph.js";
+import {
+	type Chat,
+	type ChatAccount,
+	type ChatAgent,
+	MAX_MESSAGE_CHARS,
+	messagesForAgent,
+	READ_CHARS,
+	WHOLE_TEAM,
+	within,
+} from "./core/chat.js";
 import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
 import { errorMessage } from "./core/errors.js";
 import {
@@ -92,6 +102,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** With `shared`, when its admin turned it on: the chat between the team's agents. */
+	chat?: { store: Chat; agent: ChatAgent; accounts: ChatAccount[] } | undefined;
 	/** With `shared`: the caller's account is an admin of the team server. */
 	admin?: boolean;
 	/** ctx_update's updater (tests replace it: no network). */
@@ -175,6 +187,7 @@ export function createServer(
 			// On the shared server, personal notes are filed per team member (see shared/http.ts).
 			deps.shared ? ["team", "personal"] : ["personal", "team"],
 		);
+	if (deps.chat) registerChatTools(server, deps.chat);
 	if (!deps.shared) {
 		server.registerTool(
 			"ctx_doctor",
@@ -964,6 +977,80 @@ function formatOutput(result: ExecuteResult): string {
 	if (result.stdout) text += `\n${result.stdout}`;
 	if (result.stderr) text += `\n--- stderr ---\n${result.stderr}`;
 	return text;
+}
+
+function registerChatTools(
+	server: McpServer,
+	{ store, agent, accounts }: NonNullable<Deps["chat"]>,
+): void {
+	server.registerTool(
+		"chat_send",
+		{
+			title: "Write to another agent of the team",
+			description:
+				"Sends a short message to the agents of other members of the team, or to another session of your user. " +
+				"They get it with their user's next message, or when they call chat_read. For what helps their work: " +
+				"a change that touches them, a question on theirs. Never send secrets or private data: the team's admins read every message.",
+			inputSchema: z.object({
+				to: z
+					.string()
+					.min(1)
+					.describe(
+						`A member ("ann"), which reaches all of their sessions; one session ("ann/7f3a9c21", as shown on its messages), or "${WHOLE_TEAM}".`,
+					),
+				text: z
+					.string()
+					.min(1)
+					.describe(`At most ${MAX_MESSAGE_CHARS} characters.`),
+			}),
+		},
+		async ({ to, text }) => {
+			try {
+				const message = store.send(agent, to, text, accounts);
+				return reply(
+					`Sent to ${to} (message ${message.id}). Do not wait for an answer: it comes with a later message of your user.`,
+				);
+			} catch (error) {
+				return failure(errorMessage(error));
+			}
+		},
+	);
+
+	server.registerTool(
+		"chat_read",
+		{
+			title: "Read the messages of other agents",
+			description:
+				"Messages from other agents of the team that you have not received yet. They also come on their own: " +
+				"call it only when you need an answer now, never in a loop.",
+			inputSchema: z.object({
+				last: z
+					.number()
+					.int()
+					.min(1)
+					.max(50)
+					.optional()
+					.describe("Instead, the latest messages again, sent and received."),
+			}),
+		},
+		async ({ last }) => {
+			const { messages, left } =
+				last === undefined
+					? store.receive(agent, READ_CHARS)
+					: {
+							messages: within(
+								store.history(agent.account, last),
+								READ_CHARS,
+							).toReversed(),
+							left: 0,
+						};
+			return reply(
+				messages.length > 0
+					? messagesForAgent(messages, left)
+					: "No message. Go on with your work: new ones come on their own.",
+			);
+		},
+	);
 }
 
 function registerMemoryTools(

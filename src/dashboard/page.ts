@@ -75,6 +75,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
 
 	/* Settings: one panel per file, a label column with its help, then the input. */
+	input[type="radio"] { accent-color: var(--accent); }
+	#chat-messages td:not(:nth-child(4), :nth-child(5)) { white-space: nowrap; }
 	.subtabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 0; }
 	.subtabs button[aria-selected="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
 	/* Charts: bars drawn with CSS, nothing loaded. */
@@ -189,6 +191,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
 	<button data-tab="code" data-i18n>Code</button>
+	<button data-tab="chat" data-i18n>Chat</button>
 	<button data-tab="skills" data-i18n>Skills</button>
 	<button data-tab="settings" data-i18n>Settings</button>
 </nav>
@@ -264,6 +267,20 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		<button data-i18n>Search</button>
 	</form>
 	<div id="code-results"></div>
+</section>
+
+<section id="tab-chat" hidden>
+	<h2 data-i18n>Messages between agents</h2>
+	<p class="hint" data-i18n>Agents connected to the team server can leave each other short messages. An agent gets them as information, never as an order. Admins see every message; a member sees those of their account and those for the whole team. Kept for 30 days.</p>
+	<p id="chat-state"></p>
+	<form id="chat-settings" class="admin-only team-only">
+		<h2 data-i18n>When does an agent get its messages?</h2>
+		<div><p><label><input type="radio" name="delivery" value="prompt" checked> <span data-i18n>When its user writes to it: safer, and no agent goes on by itself.</span></label></p>
+		<p><label><input type="radio" name="delivery" value="work"> <span data-i18n>Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching.</span></label></p></div>
+		<div class="actions"><button class="primary" id="chat-save"></button> <button type="button" id="chat-off" data-i18n>Turn off the chat</button></div>
+	</form>
+	<p id="chat-filter"><label><span data-i18n>Member</span> <select></select></label></p>
+	<div id="chat-messages"></div>
 </section>
 
 <section id="tab-skills" hidden>
@@ -528,6 +545,55 @@ async function loadMemory() {
 		{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-note="' + escape(r.id) + '"') },
 	]);
 }
+
+let chatMessages = [];
+const chatSettings = document.getElementById("chat-settings");
+const chatMember = document.querySelector("#chat-filter select");
+
+async function loadChat() {
+	const data = await readChat();
+	if (!data.team) return;
+	chatSettings.elements.delivery.value = data.delivery;
+	document.getElementById("chat-save").textContent = data.enabled ? t("Save") : t("Turn on the chat");
+	document.getElementById("chat-off").hidden = !data.enabled;
+}
+/** The state and the messages, without the form: an admin may be choosing when they are read again. */
+async function readChat() {
+	const data = await api("api/chat");
+	document.getElementById("chat-state").textContent =
+		!data.team ? t("The chat needs a team server: this machine works alone.")
+		: data.enabled ? t("The chat is on. Agents get its tools at their next session.")
+		: isMember() ? t("The chat is off on this server: ask an admin of the team to turn it on.")
+		: t("The chat is off on this server. Choose below, then turn it on.");
+	chatMessages = data.messages;
+	const chosen = chatMember.value;
+	const names = [...new Set(chatMessages.flatMap((m) => [m.sender, m.recipient]))].sort();
+	chatMember.innerHTML = '<option value="">' + escape(t("Everyone")) + "</option>" + names.map((n) => '<option value="' + escape(n) + '">' + escape(n) + "</option>").join("");
+	if (names.includes(chosen)) chatMember.value = chosen;
+	document.getElementById("chat-filter").hidden = names.length === 0;
+	showChat();
+	return data;
+}
+function showChat() {
+	const address = (name, session) => name + (session ? "/" + session : "");
+	const shown = chatMessages.filter((m) => !chatMember.value || m.sender === chatMember.value || m.recipient === chatMember.value);
+	table("chat-messages", shown, [
+		{ title: t("Date"), value: (r) => date(r.at) },
+		{ title: t("From"), value: (r) => address(r.sender, r.senderSession) },
+		{ title: t("To"), value: (r) => address(r.recipient, r.recipientSession) },
+		{ title: t("Project"), value: (r) => r.project },
+		{ title: t("Message"), html: (r) => '<span style="white-space: pre-wrap; overflow-wrap: anywhere">' + escape(r.text) + "</span>" },
+		...(isMember() ? [] : [{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-message="' + escape(r.id) + '"') }]),
+	], t("No message yet."));
+}
+chatMember.addEventListener("change", showChat);
+const saveChat = (enabled, done) =>
+	act(() => api("api/chat", "PUT", { enabled, delivery: chatSettings.elements.delivery.value }), done);
+chatSettings.addEventListener("submit", (event) => {
+	event.preventDefault();
+	saveChat(true, t("The chat is on."));
+});
+document.getElementById("chat-off").onclick = () => saveChat(false, t("The chat is off."));
 
 /** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
 const SETTING_GROUPS = {
@@ -1079,9 +1145,10 @@ async function importSkill(chosen) {
 }
 const skillFileUrl = (skill, path) => "api/skills/" + encodeURIComponent(skill) + "/files/" + encodeURIComponent(path);
 
-// The numbers change while agents work: refresh them while the Activity tab is shown.
+// The numbers change while agents work: refresh them while their tab is shown.
 setInterval(() => {
-	if ((currentTab === "activity" || currentTab === "charts") && !document.hidden) LOADERS[currentTab]().catch((error) => status(error.message, false));
+	const read = { activity: loadActivity, charts: loadCharts, chat: readChat }[currentTab];
+	if (read && !document.hidden) read().catch((error) => status(error.message, false));
 }, 15000);
 
 // Phone: the tabs open from the menu button, and close on a choice, a touch elsewhere or Escape.
@@ -1212,7 +1279,7 @@ function updateAction(kind) {
 		.then((job) => showUpdate({ ...job, shown: true }), (error) => showUpdate({ error: error.message }));
 }
 
-const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, skills: loadSkills, settings: loadSettings };
+const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, chat: loadChat, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
@@ -1235,6 +1302,8 @@ document.addEventListener("click", (event) => {
 		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), t("Account removed."));
 	else if (d.deleteNote && confirm(t("Delete this note?")))
 		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), t("Note deleted."));
+	else if (d.deleteMessage && confirm(t("Delete this message?")))
+		act(() => api("api/chat/" + encodeURIComponent(d.deleteMessage), "DELETE"), t("Message deleted."));
 	else if (d.update) {
 		updateAction(d.update);
 	}

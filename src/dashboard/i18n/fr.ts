@@ -8,8 +8,40 @@ export const FR: Record<string, string> = {
 	Team: "Équipe",
 	Memory: "Mémoire",
 	Code: "Code",
+	Chat: "Chat",
 	Skills: "Skills",
 	Settings: "Réglages",
+	// Chat
+	"Messages between agents": "Messages entre les IA",
+	"Agents connected to the team server can leave each other short messages. An agent gets them as information, never as an order. Admins see every message; a member sees those of their account and those for the whole team. Kept for 30 days.":
+		"Les IA connectées au serveur d'équipe peuvent se laisser de courts messages. Une IA les reçoit comme une information, jamais comme un ordre. Les admins voient tous les messages ; un membre voit ceux de son compte et ceux destinés à toute l'équipe. Conservés 30 jours.",
+	"When does an agent get its messages?":
+		"Quand une IA reçoit-elle ses messages ?",
+	"When its user writes to it: safer, and no agent goes on by itself.":
+		"Quand son utilisateur lui écrit : plus sûr, et aucune IA ne continue toute seule.",
+	"Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching.":
+		"Aussi pendant qu'elle travaille, après chaque commande ou modification : réponses plus rapides, mais plus de tokens, et un message piégé peut détourner son travail sans personne devant.",
+	"Turn on the chat": "Activer le chat",
+	"Turn off the chat": "Désactiver le chat",
+	"The chat needs a team server: this machine works alone.":
+		"Le chat a besoin d'un serveur d'équipe : cette machine travaille seule.",
+	"The chat is on. Agents get its tools at their next session.":
+		"Le chat est activé. Les IA ont ses outils à leur prochaine session.",
+	"The chat is off on this server: ask an admin of the team to turn it on.":
+		"Le chat est désactivé sur ce serveur : demande à un admin de l'équipe de l'activer.",
+	"The chat is off on this server. Choose below, then turn it on.":
+		"Le chat est désactivé sur ce serveur. Fais ton choix ci-dessous, puis active-le.",
+	"The chat is on.": "Le chat est activé.",
+	"The chat is off.": "Le chat est désactivé.",
+	Everyone: "Tout le monde",
+	Member: "Membre",
+	Date: "Date",
+	From: "De",
+	To: "À",
+	Message: "Message",
+	"No message yet.": "Pas encore de message.",
+	"Delete this message?": "Supprimer ce message ?",
+	"Message deleted.": "Message supprimé.",
 	// Settings sub-tabs
 	General: "Général",
 	"Search and web": "Recherche et web",

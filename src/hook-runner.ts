@@ -17,6 +17,7 @@ import { getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
 import { loadConfig, readSettings } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
+import type { Event } from "./core/events.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
 import { Memory } from "./core/memory.js";
 import { teamProtectFile } from "./core/project.js";
@@ -45,6 +46,8 @@ export interface HookSources {
 	outputFiles?: { index: string; stats: string };
 	/** Team server: the member whose shell outputs these are, the only one to find them. */
 	owner?: string;
+	/** Team server: the messages of other agents to add now, for the agent and for the person. */
+	messages?: (event: Event) => { agent: string; person: string } | undefined;
 	/** Indexes a very long output once the hook has answered. Default: at once, in the hook. */
 	indexLater?: (source: string, text: string) => void;
 }
@@ -116,7 +119,16 @@ export function processHook(
 					`${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`,
 				),
 		});
-		return adapter.renderDecision(event, decision);
+		const output = adapter.renderDecision(event, decision);
+		// Not to a subagent: the main agent would never see them. Taken last, and only when they can
+		// be shown, since taking them marks them as received.
+		const messages =
+			adapter.addContext && !event.subagent
+				? attempt("chat.sqlite", () => sources.messages?.(event))
+				: undefined;
+		return messages && adapter.addContext
+			? adapter.addContext(event, output, messages)
+			: output;
 	} finally {
 		log.close();
 		outputs?.store.close();

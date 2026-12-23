@@ -8,7 +8,7 @@
 // once it answers again steadily, sending it what was indexed here meanwhile (offline.ts).
 
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
 	Client,
 	InMemoryTransport,
@@ -45,6 +45,8 @@ import { markOffline, sendOffline } from "./offline.js";
 
 /** Tools whose commands must run on this machine. */
 const EXECUTION_TOOLS = new Set(["ctx_execute", "ctx_batch_execute"]);
+/** Tools that need the team server: the local mode has no one to write to. */
+const CHAT_TOOLS = new Set(["chat_send", "chat_read"]);
 /** Same value as the server's tools. */
 const DEFAULT_TIMEOUT_SECONDS = 30;
 /** Past this, an unreachable server must not delay the agent: go local. */
@@ -215,6 +217,22 @@ export function thinServerFactory(
 					}),
 				) as never;
 			}
+			if (CHAT_TOOLS.has(name)) {
+				// No fallback: the chat may only have been turned off, the rest of the server still answers.
+				const b = await current();
+				try {
+					if (b.remote)
+						return (await b.client.callTool({
+							name,
+							arguments: args,
+						})) as never;
+				} catch {
+					// said below
+				}
+				return failure(
+					"The team's chat does not answer: the server is away, or an admin turned the chat off. The message may not have been sent.",
+				) as never;
+			}
 			if (!EXECUTION_TOOLS.has(name))
 				return withFallback((b) =>
 					b.client.callTool({ name, arguments: args }),
@@ -277,6 +295,9 @@ async function connectRemote(remote: RemoteConfig): Promise<Backend> {
 	const headers = {
 		authorization: `Bearer ${remote.token}`,
 		"x-free-context-client": "thin",
+		// For the team's chat: the same session id as in the hooks, and the project's name.
+		"x-free-context-session": process.env.CLAUDE_CODE_SESSION_ID ?? "",
+		"x-free-context-project": encodeURIComponent(basename(projectRoot())),
 	};
 	const client = new Client({ name: "free-context-client", version: VERSION });
 	await client.connect(

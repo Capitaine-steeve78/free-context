@@ -38,6 +38,15 @@ export interface AgentAdapter {
 	parseEvent(raw: unknown): Event;
 	/** Translates a core decision into text to write to the hook output, or undefined if there is nothing to write. */
 	renderDecision(event: Event, decision: Decision): string | undefined;
+	/**
+	 * Adds, to what renderDecision gave, a text for the agent and one for the person. Absent if the
+	 * agent's hooks cannot give both: it then only reads the team's chat with chat_read.
+	 */
+	addContext?(
+		event: Event,
+		output: string | undefined,
+		texts: { agent: string; person: string },
+	): string;
 	/** Plugs Free-Context into the agent (MCP, hooks). Returns the list of what was done. Absent if the agent does not allow it. */
 	install?(options: InstallOptions): Promise<string[]>;
 	/** Exactly undoes what install() did. */

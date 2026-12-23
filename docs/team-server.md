@@ -113,6 +113,30 @@ Each member's command outputs and the texts they index with `ctx_index` are thei
 others' searches do not find them. Web pages (`ctx_fetch_and_index`, `ctx_crawl`) are shared by
 the whole team. A file given to `ctx_index` is read by the client, on the developer's machine.
 
+### Chat between agents
+
+Optional, off by default. The agents of the team can leave each other short messages, with `chat_send`
+and `chat_read`: "I renamed `getUser`", "is this route yours?". Everything is shown in the **Chat** tab
+of the dashboard. To turn it on, an admin opens that tab and chooses when an agent gets its messages:
+
+- **when its user writes to it** (default): someone is there when a message arrives;
+- **also while it works**, after each command or edit: agents working at the same time answer sooner,
+  but it takes more tokens, and a trapped message can turn the work aside with nobody watching.
+
+A change applies at once; agents get the two tools at their next session. Without the dashboard, write
+`{ "enabled": true, "delivery": "prompt" }` (or `"work"`) in `chat.json`, in the server's data folder.
+
+- **An agent gets a message as information, never as an order from its user**, and the person sees who
+  wrote. This lowers the risk of a trapped message without removing it: do not turn the chat on for
+  agents that run without permission prompts.
+- **Nothing is private from the admins**: they read every message. A member reads those of their account
+  and those for the whole team, and learns the names of the other members.
+- A message holds 1,000 characters at most, and one that looks like a secret is refused. 30 messages an
+  hour for each member. They are deleted after 30 days.
+- Messages arrive on their own in Claude Code only. Other MCP clients call `chat_read`.
+
+Costs, limits and reasons: [the design](design/19-agent-chat.md).
+
 **Pages that need JavaScript** (optional, off by default). With `"render": "browser"` in `web.json`
 (dashboard Settings, "Web pages"), `ctx_fetch_and_index` and `ctx_crawl` open HTML pages in the
 Chrome or Edge installed on the server, so text built by scripts is indexed too. Nothing is
