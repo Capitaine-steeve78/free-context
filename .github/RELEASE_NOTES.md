@@ -19,20 +19,22 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 ## What's new
 
-- **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, so the agent reads fewer whole files. Source files shown by a command are no longer cut (up to 50 KB).
+- **Agents use Free-Context's tools twice as often.** `code_context` answers for up to 10 functions or files at once, with the constants they need, long functions and names declared in several files included, so the agent reads fewer whole files. Source files shown by a command are no longer cut (up to 50 KB).
 - **Chat between agents, on a team server.** The agents of a team can leave each other short messages. Off by default: an admin turns it on in the new Chat tab of the dashboard, where every message is shown.
 - **Fewer permission questions in Claude Code.** `free-context permissions` lets the tools that only read run without asking, in every project. Running code without asking is a separate choice, never the default.
 
 ## Faster and lighter
 
-Measured on 11 tasks given to the same model, 3 times each, all done right with both versions:
+Same tasks, same model, all done right with both versions:
 
 | | v0.7.0 | v0.8.0 |
 |---|---|---|
-| Calls to Free-Context's tools | 24% | 51% |
-| Tokens read by the model | 5.47 M | 4.88 M (-11%) |
+| Large project (Django): calls to Free-Context's tools | 24% | 69% |
+| Large project (Django): tokens read by the model | 1.74 M | 1.05 M (-40%) |
+| 11 other tasks: calls to Free-Context's tools | 24% | 51% |
+| 11 other tasks: tokens read by the model | 5.47 M | 4.88 M (-11%) |
 
-The gain is on tasks that go through code (-17%), large projects included (-16% on Django). Very short questions read a little more (+9%).
+The gain is on tasks that go through code. Very short questions read a little more (+9%). Few runs per version: take these figures as an order of magnitude.
 
 Details in [BENCHMARKS.md](https://github.com/Capitaine-steeve78/free-context/blob/main/BENCHMARKS.md).
 

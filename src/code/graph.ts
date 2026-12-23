@@ -392,8 +392,8 @@ export class CodeGraph {
 	}
 
 	/**
-	 * What to know of each symbol (`name` or `Class.method`) or file named in `query`, separated by
-	 * spaces, as short text: the code, users and callees of a symbol, the outline of a file.
+	 * What to know of each symbol (`name`, `Class.method` or `file:name`) or file named in `query`,
+	 * separated by spaces, as short text: the code, users and callees of a symbol, the outline of a file.
 	 */
 	context(
 		root: string,
@@ -403,12 +403,16 @@ export class CodeGraph {
 		limit = 20,
 	): string {
 		const names = [...new Set(query.split(/[\s,]+/).filter(Boolean))];
+		// A name that several files declare is looked for first in the files of the same question.
+		const files = names
+			.filter(providerFor)
+			.flatMap((name) => this.#filesNamed(root, name));
 		const answers = names
 			.slice(0, MAX_NAMES)
 			.map(
 				(name) =>
 					this.#outline(root, name, readable) ??
-					this.#symbolContext(root, name, readable, limit),
+					this.#symbolContext(root, name, files, readable, limit),
 			);
 		if (names.length > MAX_NAMES)
 			answers.push(`Ask again for: ${names.slice(MAX_NAMES).join(" ")}`);
@@ -418,52 +422,101 @@ export class CodeGraph {
 	#symbolContext(
 		root: string,
 		name: string,
+		files: string[],
 		readable: (path: string) => boolean,
 		limit: number,
 	): string {
-		const matches = this.#lookup(root, name);
-		if (typeof matches === "string") return matches;
+		const all = this.#lookup(root, name);
+		if (typeof all === "string")
+			return this.#constant(root, name, readable) ?? all;
+		const near = all.filter((s) => files.includes(s.path));
+		const matches = near.length > 0 ? near : all;
 		const [only] = matches;
-		if (only && matches.length === 1 && readable(only.path)) {
-			const code = codeOf(only, root);
-			const constants = this.#constants(root, only, code, readable);
-			return [this.#describe(root, only, limit, true), ...constants, code].join(
-				"\n",
-			);
-		}
-		const shown = matches.slice(0, 5);
-		const sections = shown.map((s) => this.#describe(root, s, limit, false));
-		if (matches.length > shown.length)
-			sections.push(
-				`… ${matches.length - shown.length} more symbols named "${name}": give Class.method to narrow.`,
-			);
-		else if (matches.length > 1)
+		const lines = matches.reduce((n, s) => n + s.end_line - s.start_line, 0);
+		const sections =
+			matches.length === 1 || lines < MAX_CODE_LINES
+				? matches.map((s) => this.#withCode(root, s, readable, limit))
+				: [listed(matches)];
+		if (matches.length > 1)
 			sections.unshift(`${matches.length} symbols are named "${name}".`);
+		if (matches.length < all.length)
+			sections.push(
+				`${all.length - matches.length} other files or classes have a "${name}": not shown.`,
+			);
+		if (only && lines >= MAX_CODE_LINES && matches.length > 1)
+			sections.push(
+				`Give file:name for one of them, for example ${only.path}:${fullName(only.container, only.name)}.`,
+			);
 		return sections.join("\n\n");
 	}
 
-	/** A short file whole; the symbols of a longer one, with the line that declares each. Undefined: not a file of the graph. */
-	#outline(
+	/** A symbol with its code; for a class too long to show, what it holds. */
+	#withCode(
+		root: string,
+		s: SymbolRow,
+		readable: (path: string) => boolean,
+		limit: number,
+	): string {
+		if (!readable(s.path)) return this.#describe(root, s, limit, false);
+		const about = this.#describe(root, s, limit, true);
+		if (s.kind === "class" && s.end_line - s.start_line >= MAX_CODE_LINES)
+			return [
+				about,
+				"Holds (give Class.method for its code):",
+				...this.#symbolLines(root, s.path, s.start_line + 1, s.end_line),
+			].join("\n");
+		const code = codeOf(s, root);
+		const constants = this.#constants(root, s, code, readable);
+		return [about, ...constants, code].join("\n");
+	}
+
+	/** A constant that a file of the project exports, with its value. */
+	#constant(
 		root: string,
 		name: string,
 		readable: (path: string) => boolean,
 	): string | undefined {
-		if (!providerFor(name)) return undefined;
+		const paths = this.#db
+			.prepare(
+				`SELECT DISTINCT i.target_path AS path FROM code_imports i JOIN code_files f ON f.id = i.file_id
+				WHERE f.root = ? AND i.imported = ? AND i.target_path IS NOT NULL`,
+			)
+			.all(root, name)
+			.map((row) => String(row.path))
+			.filter(readable);
+		const found = paths.flatMap((path) => {
+			const lines = linesOf(path, root);
+			const at = lines.findIndex((line) => CONSTANT.exec(line)?.[1] === name);
+			if (at < 0) return [];
+			// Up to the line that closes the value: the next one that is not indented.
+			const length = /[[({`]$/.test(lines[at] ?? "")
+				? lines.slice(at + 1).findIndex((line) => /^\S/.test(line)) + 2
+				: 2;
+			const value = lines.slice(at, at + Math.min(length, MAX_CONSTANT_LINES));
+			return [`constant ${name} — ${path}:${at + 1}\n${value.join("\n")}`];
+		});
+		return found.length > 0 ? found.join("\n\n") : undefined;
+	}
+
+	/** The files a path or the end of one names; the exact path alone when there is one. */
+	#filesNamed(root: string, name: string): string[] {
 		const paths = this.#db
 			.prepare("SELECT path FROM code_files WHERE root = ? ORDER BY path")
 			.all(root)
-			.map((row) => String(row.path))
-			.filter((path) => path === name || path.endsWith(`/${name}`));
-		const [path] = paths;
-		if (path === undefined) return undefined;
-		if (paths.length > 1)
-			return `${paths.length} files are named "${name}":\n${paths.map((p) => `  ${p}`).join("\n")}`;
-		if (!readable(path)) return `${path} is protected: ask the user.`;
+			.map((row) => String(row.path));
+		return paths.includes(name)
+			? [name]
+			: paths.filter((path) => path.endsWith(`/${name}`));
+	}
+
+	/** One line for each symbol declared between two lines of a file. */
+	#symbolLines(
+		root: string,
+		path: string,
+		from = 1,
+		to = Number.MAX_SAFE_INTEGER,
+	): string[] {
 		const lines = linesOf(path, root);
-		const text = lines.join("\n");
-		// A minified file has few lines, but long ones.
-		if (lines.length <= MAX_CODE_LINES && text.length < 100 * MAX_CODE_LINES)
-			return `${path}, the whole file:\n${text}`;
 		const symbols = this.#db
 			.prepare(
 				`${SYMBOL_ROWS} WHERE f.root = ? AND f.path = ? ORDER BY s.start_line, s.end_line DESC`,
@@ -474,14 +527,36 @@ export class CodeGraph {
 				? [{ start_line: i + 1, end_line: i + 1, container: null }]
 				: [],
 		);
+		return [...symbols, ...constants]
+			.filter((s) => s.start_line >= from && s.start_line <= to)
+			.sort((a, b) => a.start_line - b.start_line)
+			.map(
+				(s) =>
+					`  ${s.container ? "  " : ""}${s.start_line}-${s.end_line} ${firstLine(lines, s.start_line - 1)}`,
+			);
+	}
+
+	/** A short file whole; the symbols of a longer one, with the line that declares each. Undefined: not a file of the graph. */
+	#outline(
+		root: string,
+		name: string,
+		readable: (path: string) => boolean,
+	): string | undefined {
+		if (!providerFor(name)) return undefined;
+		const paths = this.#filesNamed(root, name);
+		const [path] = paths;
+		if (path === undefined) return undefined;
+		if (paths.length > 1)
+			return `${paths.length} files are named "${name}":\n${paths.map((p) => `  ${p}`).join("\n")}`;
+		if (!readable(path)) return `${path} is protected: ask the user.`;
+		const lines = linesOf(path, root);
+		const text = lines.join("\n");
+		// A minified file has few lines, but long ones.
+		if (lines.length <= MAX_CODE_LINES && text.length < 100 * MAX_CODE_LINES)
+			return `${path}, the whole file:\n${text}`;
 		return [
 			`${path}, ${lines.length} lines. Give a name to code_context for its code.`,
-			...[...symbols, ...constants]
-				.sort((a, b) => a.start_line - b.start_line)
-				.map(
-					(s) =>
-						`  ${s.container ? "  " : ""}${s.start_line}-${s.end_line} ${firstLine(lines, s.start_line - 1)}`,
-				),
+			...this.#symbolLines(root, path),
 		].join("\n");
 	}
 
@@ -752,6 +827,16 @@ export class CodeGraph {
 	/** Symbols named `name` or `Class.method`, or a message saying none exists. */
 	#lookup(root: string, query: string): SymbolRow[] | string {
 		const db = this.#db;
+		const [, file, symbol = query] = /^(.+\.\w+):([\w$.]+)$/.exec(query) ?? [];
+		if (file) {
+			const files = this.#filesNamed(root, file);
+			const found = this.#lookup(root, symbol);
+			if (typeof found === "string") return found;
+			const there = found.filter((s) => files.includes(s.path));
+			return there.length > 0
+				? there
+				: `No "${symbol}" in ${file}. It is in:\n${listed(found)}`;
+		}
 		const dot = query.lastIndexOf(".");
 		const [container, name] =
 			dot > 0 ? [query.slice(0, dot), query.slice(dot + 1)] : [null, query];
@@ -808,7 +893,7 @@ export class CodeGraph {
 		};
 		if (unresolved > 0)
 			lines.push(
-				`  + ${unresolved} other use${unresolved > 1 ? "s" : ""} of a "${s.name}" could not be linked to a definition (method on a variable, dynamic or ambiguous): they may or may not be this one.`,
+				`  + ${unresolved} use${unresolved > 1 ? "s" : ""} of a "${s.name}" not linked: perhaps this one.`,
 			);
 
 		const callees = db
@@ -837,7 +922,7 @@ export class CodeGraph {
 					(c) => [
 						`${called(c)} line `,
 						c.line,
-						` → ${fullName(c.target_container, c.target ?? c.name)} in ${c.target_path}:${c.start_line}`,
+						` → ${fullName(c.target_container, c.target ?? c.name)} in ${c.target_path === s.path ? "this file" : c.target_path}:${c.start_line}`,
 					],
 				),
 				limit,
@@ -858,8 +943,16 @@ export class CodeGraph {
 	}
 }
 
-/** Longest code shown for a symbol or a file: beyond, the agent reads the lines it needs. */
+/** Longest file, class, or group of symbols with the same name shown whole. */
 const MAX_CODE_LINES = 150;
+
+/** Longest function shown: cut, the agent reads its file again. */
+const MAX_FUNCTION_LINES = 400;
+
+const MAX_CONSTANT_LINES = 40;
+
+/** Symbols with the same name listed at most. */
+const MAX_LISTED = 20;
 
 /** Names answered at once by `context`. */
 const MAX_NAMES = 10;
@@ -885,9 +978,9 @@ function codeOf(s: SymbolRow, root: string): string {
 	let start = s.start_line - 1;
 	while (/^\s*(\/\/|\/?\*|#|@)/.test(lines[start - 1] ?? "")) start--;
 	const all = lines.slice(start, s.end_line);
-	const shown = all.slice(0, MAX_CODE_LINES).join("\n");
-	return all.length > MAX_CODE_LINES
-		? `Code (first ${MAX_CODE_LINES} of ${all.length} lines):\n${shown}`
+	const shown = all.slice(0, MAX_FUNCTION_LINES).join("\n");
+	return all.length > MAX_FUNCTION_LINES
+		? `Code (first ${MAX_FUNCTION_LINES} of ${all.length} lines):\n${shown}`
 		: `Code:\n${shown}`;
 }
 
@@ -916,6 +1009,15 @@ const fullName = (container: string | null, name: string) =>
 function describeShort(s: SymbolRow): string {
 	return `${s.kind} ${fullName(s.container, s.name)}${s.exported ? " (exported)" : ""} — ${s.path}:${s.start_line}-${s.end_line}`;
 }
+
+const listed = (symbols: SymbolRow[]): string => {
+	const lines = symbols
+		.slice(0, MAX_LISTED)
+		.map((s) => `  ${describeShort(s)}`);
+	if (symbols.length > MAX_LISTED)
+		lines.push(`  … ${symbols.length - MAX_LISTED} more`);
+	return lines.join("\n");
+};
 
 /** "Title (n):" then at most `limit` indented lines, and how many were left out. */
 function section(title: string, items: string[], limit: number): string[] {

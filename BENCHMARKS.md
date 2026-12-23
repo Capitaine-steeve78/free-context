@@ -174,19 +174,34 @@ The first runs of v0.8.0's short tasks paid for an empty prompt cache, those of 
 hence the last row. Two runs of one task often differ by more than these cost gaps, so the lower
 bill is likely, not proven. Short questions still cost a little more than they save.
 
-On a large project, Django 5.2 (2,818 Python files), 4 other tasks, twice each per version:
+On a large project, Django 5.2 (2,818 Python files), 3 other tasks, twice each per version. "Before"
+is v0.8.0 without its last change to `code_context`: a name declared in several files, a function of
+more than 150 lines and an exported constant then came back without their code, or cut, and the agent
+read the files again.
 
-| What | v0.7.0 | v0.8.0 | v0.8.0, told to insist |
-| ---- | ------ | ------ | ---------------------- |
-| Tasks done right | 8 of 8 | 8 of 8 | 8 of 8 |
-| Calls to Free-Context's tools | 24 of 107 (22%) | 24 of 58 (41%) | 35 of 57 (61%) |
-| Tokens read by the model | 1,888,488 | 1,587,922 (-16%) | 1,938,000 (+3%) |
-| Cost | $1.58 | $1.45 (-8%) | $1.96 (+24%) |
+| What | v0.7.0 | Before | v0.8.0 |
+| ---- | ------ | ------ | ------ |
+| Tasks done right | 6 of 6 | 6 of 6 | 6 of 6 |
+| Calls to Free-Context's tools | 24 of 101 (24%) | 24 of 54 (44%) | 25 of 36 (69%) |
+| Tokens read by the model | 1,738,588 | 1,438,915 (-17%) | 1,050,496 (-40%) |
+| Cost | $1.49 | $1.37 (-8%) | $1.14 (-24%) |
 
-The last column adds a sentence, for large projects only, telling the agent to start with
-`code_context` and keep to it. It was called more often and saved nothing, so it is not in v0.8.0.
-Part of its extra cost is an empty prompt cache; the extra tokens are not. With 8 runs per version,
-only large gaps mean something.
+That change was made after reading the Django runs. To check it elsewhere: TypeORM 0.3.20 (3,162
+TypeScript and JavaScript files), 2 tasks, twice each.
+
+| What | Before | v0.8.0 |
+| ---- | ------ | ------ |
+| Tasks done right | 4 of 4 | 4 of 4 |
+| Calls to Free-Context's tools | 26 of 40 (65%) | 28 of 34 (82%) |
+| Tokens read by the model | 1,107,382 | 937,499 (-15%) |
+| Cost | $1.01 | $1.10 (+9%) |
+
+Fewer tokens there, but not a lower bill: the first run started with an empty prompt cache, and the
+second one cost about the same as before.
+
+Telling the agent, on large projects, to start with `code_context` and keep to it was tried too: more
+calls, but more tokens (+22%) than without that sentence. It is not in v0.8.0. With 4 to 6 runs per
+version, only large gaps mean something.
 
 ## Limits of this benchmark
 

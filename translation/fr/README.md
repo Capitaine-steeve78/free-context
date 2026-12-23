@@ -94,7 +94,7 @@ partager un [serveur](docs/team-server.md), avec des clients légers, l'accès d
 [Claude.ai et le mobile](docs/claude-ai-connector.md) et, si un admin l'active, un [chat entre les
 IA](docs/team-server.md#chat-entre-les-ia). Claude Code est pris en charge aujourd'hui,
 et [OpenClaw](docs/openclaw.md) par un plugin : voir [ce qui marche dans quelle
-app](docs/compatibility.md). Comment c'est construit :
+app](docs/compatibility.md) et [avec quels langages](docs/languages.md). Comment c'est construit :
 [architecture](docs/architecture.md), [fonctionnement](HOW-IT-WORKS.md),
 [développement](docs/development.md).
 

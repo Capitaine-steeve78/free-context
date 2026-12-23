@@ -178,21 +178,34 @@ v0.7.0 : d'où la dernière ligne. Deux essais d'une même tâche diffèrent sou
 écarts de coût : la facture plus basse est probable, pas prouvée. Les questions courtes coûtent
 encore un peu plus qu'elles n'économisent.
 
-Sur un gros projet, Django 5.2 (2 818 fichiers Python), 4 autres tâches, deux fois chacune par
-version :
+Sur un gros projet, Django 5.2 (2 818 fichiers Python), 3 autres tâches, deux fois chacune par
+version. « Avant » est la v0.8.0 sans son dernier changement de `code_context` : un nom déclaré dans
+plusieurs fichiers, une fonction de plus de 150 lignes et une constante exportée revenaient alors sans
+leur code, ou coupés, et l'agent relisait les fichiers.
 
-| Quoi | v0.7.0 | v0.8.0 | v0.8.0, consigne insistante |
-| ---- | ------ | ------ | --------------------------- |
-| Tâches réussies | 8 sur 8 | 8 sur 8 | 8 sur 8 |
-| Appels aux outils de Free-Context | 24 sur 107 (22 %) | 24 sur 58 (41 %) | 35 sur 57 (61 %) |
-| Tokens lus par le modèle | 1 888 488 | 1 587 922 (-16 %) | 1 938 000 (+3 %) |
-| Coût | 1,58 $ | 1,45 $ (-8 %) | 1,96 $ (+24 %) |
+| Quoi | v0.7.0 | Avant | v0.8.0 |
+| ---- | ------ | ----- | ------ |
+| Tâches réussies | 6 sur 6 | 6 sur 6 | 6 sur 6 |
+| Appels aux outils de Free-Context | 24 sur 101 (24 %) | 24 sur 54 (44 %) | 25 sur 36 (69 %) |
+| Tokens lus par le modèle | 1 738 588 | 1 438 915 (-17 %) | 1 050 496 (-40 %) |
+| Coût | 1,49 $ | 1,37 $ (-8 %) | 1,14 $ (-24 %) |
 
-La dernière colonne ajoute une phrase, pour les gros projets seulement, qui dit à l'agent de
-commencer par `code_context` et de s'y tenir. L'outil a été appelé plus souvent sans rien
-économiser : elle n'est donc pas dans la v0.8.0. Une partie du surcoût vient d'un cache de prompt
-vide, pas les tokens en plus. Avec 8 essais par version, seuls les gros écarts veulent dire quelque
-chose.
+Ce changement a été fait après lecture des essais sur Django. Pour le vérifier ailleurs : TypeORM
+0.3.20 (3 162 fichiers TypeScript et JavaScript), 2 tâches, deux fois chacune.
+
+| Quoi | Avant | v0.8.0 |
+| ---- | ----- | ------ |
+| Tâches réussies | 4 sur 4 | 4 sur 4 |
+| Appels aux outils de Free-Context | 26 sur 40 (65 %) | 28 sur 34 (82 %) |
+| Tokens lus par le modèle | 1 107 382 | 937 499 (-15 %) |
+| Coût | 1,01 $ | 1,10 $ (+9 %) |
+
+Moins de tokens, donc, mais pas une facture plus basse : le premier essai est parti avec un cache de
+prompt vide, et le second a coûté à peu près autant qu'avant.
+
+Dire à l'agent, sur les gros projets, de commencer par `code_context` et de s'y tenir a aussi été
+essayé : plus d'appels, mais plus de tokens (+22 %) que sans cette phrase. Elle n'est pas dans la
+v0.8.0. Avec 4 à 6 essais par version, seuls les gros écarts veulent dire quelque chose.
 
 ## Limites de ce banc d'essai
 
