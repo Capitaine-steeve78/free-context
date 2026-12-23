@@ -11,7 +11,10 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmdirSync,
 	rmSync,
+	statSync,
+	writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -233,40 +236,56 @@ class HeadTailCapture {
 /** Project folders a script may read but not change: git's and the agents' settings run programs. */
 const PROTECTED_DIRS = [".git", ".claude", ".free-context"];
 
-/** Those that did not exist, and how many runs count on it: scripts can run at the same time. */
-const absent = new Map<string, number>();
+/** Left by each run in the folders it holds, so that no other run removes them meanwhile. */
+const HOLD_PREFIX = ".free-context-run-";
+/** A mark this old was left by a crash: a script lasts 10 minutes at most. */
+const STALE_HOLD_MS = 60 * 60_000;
+
+/** Is this folder missing, empty, or only held by other runs? */
+function isAbsent(dir: string): boolean {
+	try {
+		return readdirSync(dir).every((name) => name.startsWith(HOLD_PREFIX));
+	} catch {
+		return !existsSync(dir);
+	}
+}
 
 /**
- * Keeps scripts from creating the protected folders that do not exist (a git config or agent
- * settings that would run programs later). On Linux an empty one is made for the run, since only a
- * folder that exists can be mounted read-only. Returns what to call after the run: it removes them,
- * with what a script put there where nothing prevents it, and says which ones it had filled.
+ * Makes the protected folders that do not exist, for the time of a run: only a folder that exists
+ * can be mounted read-only. Returns what to call after the run. Other runs, of this process or of
+ * another session, may hold the same ones: a folder goes away with its last mark, and never with a
+ * file in it, which the script could not have written.
  */
-function holdAbsent(dirs: string[]): () => string[] {
-	const held = dirs.filter((dir) => absent.has(dir) || !existsSync(dir));
-	for (const dir of held) {
-		absent.set(dir, (absent.get(dir) ?? 0) + 1);
-		if (process.platform !== "linux") continue;
-		try {
-			mkdirSync(dir, { recursive: true });
-		} catch {
-			// A project this user cannot write to: the script cannot either.
-		}
-	}
-	return () =>
-		held.filter((dir) => {
-			const others = (absent.get(dir) ?? 1) - 1;
-			if (others > 0) {
-				absent.set(dir, others);
-				return false;
+function holdAbsent(dirs: string[]): () => void {
+	const mark = `${HOLD_PREFIX}${randomUUID()}`;
+	const held = dirs.filter(isAbsent);
+	// Again when another run removes the folder between the two calls.
+	for (const dir of held)
+		for (let tries = 0; tries < 5; tries++)
+			try {
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(join(dir, mark), "");
+				break;
+			} catch {
+				// Or a project this user cannot write to: the script cannot either.
 			}
-			absent.delete(dir);
-			if (!existsSync(dir)) return false;
-			const filled =
-				process.platform !== "linux" || readdirSync(dir).length > 0;
-			rmSync(dir, { recursive: true, force: true });
-			return filled;
-		});
+	return () => {
+		for (const dir of held)
+			try {
+				rmSync(join(dir, mark), { force: true });
+				for (const name of readdirSync(dir)) {
+					const file = join(dir, name);
+					if (
+						name.startsWith(HOLD_PREFIX) &&
+						Date.now() - statSync(file).mtimeMs > STALE_HOLD_MS
+					)
+						rmSync(file, { force: true });
+				}
+				rmdirSync(dir); // refuses when something is left
+			} catch {
+				// Still held, or the person wrote there.
+			}
+	};
 }
 
 export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
@@ -295,8 +314,17 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 		? []
 		: PROTECTED_DIRS.map((dir) => join(projectDir, dir));
 	const workDir = await mkdtemp(join(tmpdir(), "free-context-"));
-	const release = holdAbsent(protectedDirs);
-	let result: ExecuteResult | undefined;
+	const settings = options.sandbox ?? readSandboxSettings(loadConfig().dataDir);
+	const tools = isolationTools();
+	const mounts =
+		settings.isolation === "docker" ||
+		(settings.isolation === "auto" && tools.bwrap !== undefined);
+	const release = mounts ? holdAbsent(protectedDirs) : () => {};
+	// macOS's sandbox refuses to create them. Elsewhere, what the script creates is removed after.
+	const missing =
+		mounts || (settings.isolation === "auto" && tools.sandboxExec)
+			? []
+			: protectedDirs.filter((dir) => !existsSync(dir));
 	try {
 		const script = join(workDir, `script${runtime.extension}`);
 		await writeFile(script, code, "utf8");
@@ -310,22 +338,24 @@ export async function execute(options: ExecuteOptions): Promise<ExecuteResult> {
 				timeoutMs,
 				dirs: tooBroad ? [workDir] : [workDir, projectDir],
 				readOnly: protectedDirs,
-				settings: options.sandbox ?? readSandboxSettings(loadConfig().dataDir),
+				settings,
 			},
-			isolationTools(),
+			tools,
 		);
-		result = await run(
+		const result = await run(
 			isolated.command,
 			isolated.args,
 			cwd ?? workDir,
 			timeoutMs,
 			maxOutputBytes,
 		);
+		for (const dir of missing.filter((d) => existsSync(d))) {
+			await rm(dir, { recursive: true, force: true });
+			result.stderr += `\n[Free-Context: ${dir} was created by the script and removed: scripts cannot create it.]`;
+		}
 		return result;
 	} finally {
-		for (const dir of release())
-			if (result)
-				result.stderr += `\n[Free-Context: ${dir} was created by the script and removed: scripts cannot create it.]`;
+		release();
 		await rm(workDir, { recursive: true, force: true });
 	}
 }

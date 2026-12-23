@@ -1,6 +1,6 @@
 // Command bank: what must pass, be blocked, or ask for confirmation with the default rules.
 // Replay (npm test) on every change to the rules.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import {
 	findRule,
 	loadTeamProtectFile,
 	protectFileSchema,
+	readRefusal,
 	scriptRefusal,
 } from "../src/core/protect.js";
 
@@ -228,7 +229,25 @@ describe("ctx_execute honors Protect rules", () => {
 			/shell-env-file/,
 		);
 		expect(refusal(`print(open('app/.env').read())`)).toMatch(/shell-env-file/);
+		for (const code of [
+			"readFileSync(`.env`)",
+			"readFileSync(`./.env`)",
+			"cat <.env",
+			"cat $(echo .env)",
+		])
+			expect(refusal(code), code).toMatch(/shell-env-file/);
 		expect(refusal("console.log(process.env.HOME)")).toBeUndefined();
+		expect(refusal("const { HOME } = (process.env)")).toBeUndefined();
+	});
+
+	it.skipIf(process.platform === "win32")("follows a link to a file", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "fc-link-")));
+		writeFileSync(join(root, ".env"), "KEY=1");
+		writeFileSync(join(root, "a.ts"), "");
+		symlinkSync(join(root, ".env"), join(root, "x.ts"));
+		const config = buildProtectConfig(undefined, undefined);
+		expect(readRefusal("x.ts", root, config)).toMatch(/read-env-file/);
+		expect(readRefusal("a.ts", root, config)).toBeUndefined();
 	});
 
 	it("asks before the agent gives itself more rights", () => {
