@@ -152,6 +152,28 @@ So the gain comes on long tasks. On short ones, describing the tools (about 550 
 request) costs more than it saves. Two runs of the same task differ by about as much as the cost
 does here: these runs do not show a lower bill.
 
+## The same, v0.8.0 against v0.7.0 (2026-12-23)
+
+v0.8.0 answers for several functions or a file in one `code_context` call, gives the value of the
+constants a function needs, and no longer cuts source files shown by a command. 11 tasks, 3 times
+each per version, same model: 8 on this repository, and 3 on [Hono](https://github.com/honojs/hono),
+a project never looked at while making the change.
+
+| What | v0.7.0 | v0.8.0 |
+| ---- | ------ | ------ |
+| Tasks done right | 33 of 33 | 33 of 33 |
+| Calls to Free-Context's tools | 65 of 274 (24%) | 108 of 212 (51%) |
+| Tokens read by the model, all requests | 5,474,094 | 4,877,551 (-11%) |
+| Same, the 6 tasks that explain or go through code | | -17% |
+| Same, the 5 short tasks | | +9% |
+| Same, the 3 tasks on Hono | | -8% |
+| Cost | $4.34 | $4.29 (-1%) |
+| Cost without the first run of each task | $2.74 | $2.56 (-7%) |
+
+The first runs of v0.8.0's short tasks paid for an empty prompt cache, those of v0.7.0 did not:
+hence the last row. Two runs of one task often differ by more than these cost gaps, so the lower
+bill is likely, not proven. Short questions still cost a little more than they save.
+
 ## Limits of this benchmark
 
 - The data is generated, not taken from real projects; real logs are less repetitive.

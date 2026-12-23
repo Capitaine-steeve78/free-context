@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -80,9 +81,58 @@ describe("code graph", () => {
 		const base = graph.context(root, "Base");
 		expect(base).toContain("User — src/user.ts:4 (extends)");
 		expect(graph.context(root, "Named")).toContain("(implements)");
-		expect(graph.context(root, "User")).toContain(
-			"Imports of src/user.ts (2):",
+	});
+
+	it("answers for several names, and gives the outline of a file", async () => {
+		const root = project();
+		writeFileSync(
+			join(root, "src", "limits.ts"),
+			"/** Bytes. */\nexport const MAX_SIZE =\n\t20;\n",
 		);
+		writeFileSync(
+			join(root, "src", "check.ts"),
+			[
+				`import { MAX_SIZE } from "./limits.js";`,
+				`const MIN_SIZE = 3;`,
+				`// Both ends are allowed.`,
+				`export function check(n: number) {`,
+				`\treturn n >= MIN_SIZE && n <= MAX_SIZE;`,
+				`}`,
+			].join("\n"),
+		);
+		const graph = new CodeGraph(":memory:");
+		await graph.index(root);
+
+		const both = graph.context(root, "check, helper check");
+		expect(both.match(/^function check/gm)).toHaveLength(1);
+		expect(both).toContain("function helper — src/util.ts:4-6");
+		// The values the code depends on, and the comment above it.
+		expect(both).toContain("const MIN_SIZE = 3; — src/check.ts:2");
+		expect(both).toContain("export const MAX_SIZE = 20; — src/limits.ts:2");
+		expect(both).toContain("Code:\n// Both ends are allowed.\nexport function");
+
+		expect(graph.context(root, "check.ts")).toContain(
+			"the whole file:\nimport",
+		);
+		// A file longer than 150 lines is only listed.
+		for (const file of ["user.ts", "check.ts"])
+			appendFileSync(join(root, "src", file), "\nMIN_SIZE.x = 1;".repeat(150));
+		await graph.index(root);
+		const outline = graph.context(root, "src/user.ts");
+		expect(outline).toContain("4-10 export class User extends Base");
+		expect(outline).toContain("    6-9 render() {");
+		expect(graph.context(root, "check.ts")).toContain(
+			"2-2 const MIN_SIZE = 3;",
+		);
+		// Setting a property of a constant is not a declaration.
+		expect(graph.context(root, "check.ts")).not.toContain("MIN_SIZE.x");
+		const hidden = (path: string) => path !== "src/limits.ts";
+		expect(graph.context(root, "check src/limits.ts", hidden)).not.toContain(
+			"= 20",
+		);
+
+		const many = Array.from({ length: 12 }, (_, i) => `name${i}`).join(" ");
+		expect(graph.context(root, many)).toContain("Ask again for: name10 name11");
 	});
 
 	it("re-reads only changed files and forgets deleted ones", async () => {
@@ -99,7 +149,9 @@ describe("code graph", () => {
 		expect(await graph.index(root)).toMatchObject({ changed: 1, removed: 1 });
 		expect(graph.context(root, "helper")).toContain('No symbol named "helper"');
 		// The import of the deleted file no longer resolves.
-		expect(graph.context(root, "User.render")).toContain("not linked");
+		const render = graph.context(root, "User.render");
+		expect(render).toContain("this.save()"); // in its code only
+		expect(render).not.toContain("Base.save");
 		expect(graph.context(root, "format")).toContain(
 			"User.render — src/user.ts:8",
 		);
@@ -281,7 +333,7 @@ describe("code graph", () => {
 		);
 		expect(render).toContain("f() line 12 → fmt in app/util.py:1");
 		expect(render).toContain("u.fmt() line 12 → fmt in app/util.py:1");
-		expect(render).toContain("op.join()");
+		expect(render).toContain("op.join('a')");
 
 		expect(graph.context(root, "_helper")).toContain(
 			"function _helper — app/util.py:4-5",

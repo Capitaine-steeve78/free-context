@@ -15,3 +15,24 @@ export function problemLines(output: string): string[] {
 	}
 	return [...found];
 }
+
+/**
+ * Does this shell command only show source files or documents, perhaps with a few searches? The
+ * agent needs that text: put aside, it would be read again, piece by piece.
+ */
+export function showsSource(command: string): boolean {
+	const bare = command
+		.replace(/'[^']*'|"[^"$`]*"/g, "_")
+		.replace(/2>(\/dev\/null|&1)/g, "");
+	const parts = bare.split(/;|&&|\|\|?|\n/).map((part) => part.trim());
+	return (
+		!/[<>`]|\$\(/.test(bare) &&
+		!/\.(log|jsonl|csv|tsv|txt|out)\b/.test(command) &&
+		parts.some((part) => /^(cat|sed -n|nl)\b/.test(part)) &&
+		parts.every((part) =>
+			/^(cat|sed -n|nl|head|tail|grep|git grep|cut|echo|cd|ls|pwd)\b|^$/.test(
+				part,
+			),
+		)
+	);
+}
