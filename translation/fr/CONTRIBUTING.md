@@ -41,12 +41,14 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 Ne change pas le numéro de version à la main, et ne crée pas la release depuis la page Releases de
 GitHub : elle n'aurait pas de binaires. À la place :
 
-1. **Actions > Release > Run workflow** : choisis la branche (`main`) et donne la version,
+1. Pour une version qui apporte du nouveau (`vX.Y.0`), écris quoi dans `.github/RELEASE_NOTES.md`,
+   sous `# vX.Y.0 - Titre` : sans cela, le workflow s'arrête. Un patch n'en a pas besoin.
+2. **Actions > Release > Run workflow** : choisis la branche (`main`) et donne la version,
    `vX.Y.Z`. Le workflow écrit le numéro dans un commit « Version X.Y.Z » sur sa propre branche
    (`release/vX.Y.Z`), lance la CI, compile les binaires avec ce numéro, signe une preuve de leur
    origine (une attestation), et les met dans une release en **brouillon**.
-2. Dans **Releases**, ouvre le brouillon, complète ses notes (déjà mises en page à partir de
-   `.github/RELEASE_TEMPLATE.md`), puis **Publish release**. GitHub crée le tag sur ce commit : le
+3. Dans **Releases**, ouvre le brouillon, relis ses notes (ce fichier, puis les commits depuis la
+   version précédente), puis **Publish release**. GitHub crée le tag sur ce commit : le
    code d'un tag porte donc son propre numéro. Le workflow écrit ensuite le numéro sur `main` et
    supprime la branche.
 
