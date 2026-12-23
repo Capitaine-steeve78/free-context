@@ -9,6 +9,7 @@ import {
 	type Chat,
 	type ChatAccount,
 	type ChatAgent,
+	isFromMember,
 	MAX_MESSAGE_CHARS,
 	messagesForAgent,
 	READ_CHARS,
@@ -1048,10 +1049,12 @@ function registerChatTools(
 		async ({ last }) => {
 			const { messages, left } =
 				last === undefined
-					? store.receive(agent, READ_CHARS)
+					? store.receive(agent, READ_CHARS, accounts)
 					: {
 							messages: within(
-								store.history(agent.account, last),
+								store
+									.history(agent.account, last)
+									.filter((m) => isFromMember(m, accounts)),
 								READ_CHARS,
 							).toReversed(),
 							left: 0,

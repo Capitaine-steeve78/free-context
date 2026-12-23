@@ -19,8 +19,8 @@ export const FR: Record<string, string> = {
 		"Quand une IA reçoit-elle ses messages ?",
 	"When its user writes to it: safer, and no agent goes on by itself.":
 		"Quand son utilisateur lui écrit : plus sûr, et aucune IA ne continue toute seule.",
-	"Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching.":
-		"Aussi pendant qu'elle travaille, après chaque commande ou modification : réponses plus rapides, mais plus de tokens, et un message piégé peut détourner son travail sans personne devant.",
+	"Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching. Not for agents that run without permission prompts.":
+		"Aussi pendant qu'elle travaille, après chaque commande ou modification : réponses plus rapides, mais plus de tokens, et un message piégé peut détourner son travail sans personne devant. À éviter avec des IA qui tournent sans demande de permission.",
 	"Turn on the chat": "Activer le chat",
 	"Turn off the chat": "Désactiver le chat",
 	"The chat needs a team server: this machine works alone.":

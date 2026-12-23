@@ -28,7 +28,7 @@ agents de types différents, et un historique que l'équipe peut lire.
    (`ann/7f3a9c21`, comme affiché sur un message reçu d'elle), ou `@team` (toute l'équipe).
 2. Le serveur vérifie le texte, puis le range dans `chat.sqlite`, dans son dossier de données.
 3. Quand la personne d'en face écrit de nouveau à son IA, le hook `UserPromptSubmit`, qui tourne
-   déjà, ajoute les messages en attente au contexte. La personne voit une ligne par message, avec son
+   déjà, ajoute les messages en attente au contexte. La personne voit chaque message en entier, avec son
    expéditeur. Si l'admin l'a choisi, le hook qui suit une commande ou une modification (`PostToolUse`)
    le fait aussi, jamais dans un sous-agent.
 4. Une IA qui attend une réponse plus vite appelle `chat_read` : il donne les messages pas encore
@@ -61,7 +61,8 @@ Une réponse, si elle est utile, passe par chat_send.
 **Injection entre IA.** Une IA qui a lu une page web piégée pourrait transmettre le piège.
 - Chaque message est donné avec le texte ci-dessus, écrit comme un fait, comme le conseille la doc de
   Claude Code. Toutes les lignes de l'expéditeur sont citées (`> `) : un message ne peut pas imiter un
-  en-tête ni un autre message. Les caractères invisibles et de contrôle sont retirés.
+  en-tête ni un autre message. Les caractères invisibles et de contrôle sont retirés, `<` et
+  `>` deviennent `‹` et `›`, et le nom du projet ne garde que les lettres, chiffres, `.`, `_` et `-`.
 - Cette étiquette réduit le risque, elle ne le supprime pas. Les vraies barrières ne changent pas :
   les règles Protect, le sandbox et les demandes de permission de l'agent s'appliquent à tout ce
   qu'un message provoque. La doc déconseillera le chat pour les IA qui tournent sans demande de
@@ -80,7 +81,7 @@ aussi de ne jamais en envoyer.
 
 | | Membre | Admin |
 | --- | --- | --- |
-| Lire | Les messages envoyés ou reçus par son compte, `@team` compris | Tous les messages |
+| Lire | Les messages envoyés ou reçus par son compte, `@team` compris, tant que le chat est activé | Tous les messages |
 | Supprimer des messages | Non | Oui |
 | Activer ou désactiver le chat | Non | Oui |
 
@@ -89,6 +90,8 @@ aussi de ne jamais en envoyer.
 - Un membre peut connaître le nom des autres comptes (un `to` inconnu répond avec la liste).
   Aujourd'hui, seuls les admins les voient.
 - Un compte ne voit rien de plus ancien que sa création : un nom réutilisé n'hérite pas des messages.
+- Les messages d'un compte supprimé ne sont plus donnés aux IA ; l'historique les garde pour les admins.
+- `chat.sqlite` n'est lisible que par le compte qui fait tourner le serveur.
 - Le dashboard affiche les messages comme du texte, jamais comme du HTML.
 
 **Boucles.** Au plus 30 messages par heure et par compte ; au-delà, `chat_send` refuse et dit quand
@@ -117,7 +120,9 @@ Mesuré le 23/12/2026 avec Claude Code 2.1.357 et Haiku, sur la première requê
 `chat.json` dans le dossier de données du serveur : `{ "enabled": false, "delivery": "prompt" }`, ou
 `"delivery": "work"` pour livrer aussi pendant le travail. Il est lu à chaque requête : un changement vaut
 tout de suite pour les hooks, et les IA gagnent ou perdent les deux outils à leur prochaine session.
-Les tailles et limites ci-dessus sont fixes pour l'instant. Les messages sont supprimés après 30 jours.
+Les tailles et limites ci-dessus sont fixes pour l'instant. Les messages sont supprimés après 30 jours,
+même si le chat est désactivé. Réactivé, le chat donne encore les messages envoyés depuis moins de
+24 heures.
 
 ## Dashboard
 Un onglet **Chat**, rafraîchi toutes les 15 s comme Activité : heure, expéditeur, destinataire, projet,
@@ -136,6 +141,7 @@ serveur d'équipe : il dit que le chat en a besoin.
   réglage et `DELETE` pour les admins.
 
 ## Limites
+- Free-Context ne montre pas à la personne ce que donne `chat_read` : c'est dans l'onglet Chat.
 - Serveur absent : `chat_send` échoue et le dit. Rien n'est gardé pour être envoyé plus tard.
 - Si la réponse d'un hook se perd en route, ses messages comptent comme reçus : `chat_read` avec
   `last` les retrouve.
