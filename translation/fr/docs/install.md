@@ -140,11 +140,11 @@ Le script d'installation construit la branche main, ou une version de ton choix,
 plus récent :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.6.1 sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.8.1 sh
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.6.1
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.8.1
 ```
 
 Cette version remplace le binaire autonome et ne se met jamais à jour toute seule : le dashboard
@@ -155,11 +155,7 @@ Pour construire le binaire toi-même : `npm run build:binary` (Node 25.5 ou plus
 dans `build/`. Le code lancé avec `ctx_execute` en JavaScript ou TypeScript a toujours besoin de
 Node.js sur la machine.
 
-À partir de la v0.7.0, le code d'un tag porte son propre numéro de version. Les tags plus anciens
-portent le précédent (le tag `v0.5.1` indique 0.5.0) : écris-le avant de compiler.
-
 ```
-git checkout v0.5.1
-node scripts/set-version.mjs v0.5.1
+git checkout v0.8.1
 npm run build:binary
 ```

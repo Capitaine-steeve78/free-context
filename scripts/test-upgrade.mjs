@@ -1,6 +1,6 @@
 // Tries an update that skips many versions, with real binaries (Linux x64), in a folder of its own:
-//   - v0.3.0, the first one that updates itself, goes straight to the newest release;
-//   - what v0.2.0 stored (index, memory, team accounts) is found again by the new binary.
+//   - v0.8.1, the first one of this repository, goes straight to the newest release;
+//   - what v0.8.1 stored (index, memory, team accounts) is found again by the new binary.
 // Usage: node scripts/test-upgrade.mjs <new binary>
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -60,14 +60,14 @@ async function callTools(binary, calls) {
 
 const newBinary = resolve(process.argv[2]);
 
-const first = await release("v0.3.0");
+const first = await release("v0.8.1");
 console.log(run(first, ["update"]).trim());
 const { version } = await (
 	await fetch(`https://raw.githubusercontent.com/${REPO}/main/package.json`)
 ).json();
 assert.match(run(first, ["--version"]), new RegExp(`Free-Context ${version}`));
 
-const old = await release("v0.2.0");
+const old = await release("v0.8.1");
 await callTools(old, [
 	[
 		"ctx_index",

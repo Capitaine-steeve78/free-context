@@ -131,11 +131,11 @@ in `~/.claude/settings.json`, whatever the project. `free-context install` offer
 The install script builds the main branch, or a version of your choice, with Node.js 24 or newer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.6.1 sh
+curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | FREE_CONTEXT_CHANNEL=v0.8.1 sh
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.6.1
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1))) -Channel v0.8.1
 ```
 
 It replaces the standalone binary, and never updates itself: the dashboard shows the tag or commit
@@ -146,11 +146,7 @@ go back to the binary.
 To build the binary yourself: `npm run build:binary` (Node 25.5 or newer) writes it to `build/`.
 Code run with `ctx_execute` in JavaScript or TypeScript still needs Node.js on the machine.
 
-From v0.7.0, a tag's source carries its own version number. Older tags carry the previous one (the
-`v0.5.1` tag says 0.5.0): set it before building.
-
 ```
-git checkout v0.5.1
-node scripts/set-version.mjs v0.5.1
+git checkout v0.8.1
 npm run build:binary
 ```

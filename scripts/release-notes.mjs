@@ -31,23 +31,22 @@ const versions = git("tag", "--list", "v[0-9]*", "--sort=version:refname")
 const previous = versions.findLast(
 	(name) => name.localeCompare(tag, "en", { numeric: true }) < 0,
 );
-const commits = git(
-	"log",
-	"--no-merges",
-	"--invert-grep",
-	"--grep=^Version [0-9]",
-	"--format=- %s (%h)",
-	previous ? `${previous}..HEAD` : "HEAD",
-	// No bold: a commit's title must not be able to write the line that makes an update critical.
-).replaceAll("**", "");
+const commits =
+	previous &&
+	git(
+		"log",
+		"--no-merges",
+		"--invert-grep",
+		"--grep=^Version [0-9]",
+		"--format=- %s (%h)",
+		`${previous}..HEAD`,
+		// No bold: a commit's title must not be able to write the line that makes an update critical.
+	).replaceAll("**", "");
 
+// The first release of a repository has no version before it: its whole history is not listed.
 console.log(`${written ? title : tag}
 
-${written ? `${notes.trim()}\n\n` : ""}## Commits
-
-${commits || "None."}
-${previous ? `\n[Every change since ${previous}](${REPO}/compare/${previous}...${tag})\n` : ""}
-## Upgrading
+${written ? `${notes.trim()}\n\n` : ""}${previous ? `## Commits\n\n${commits || "None."}\n\n[Every change since ${previous}](${REPO}/compare/${previous}...${tag})\n\n` : ""}## Upgrading
 
 Free-Context updates itself in about an hour. To update now, run \`free-context update\`.
 
