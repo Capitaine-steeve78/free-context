@@ -1165,8 +1165,7 @@ function field(schema, value, path, required) {
 	if (schema.type === "boolean") {
 		const box = el("input", { type: "checkbox", "aria-label": path });
 		box.checked = value === true;
-		// Never chosen: left out of the file, so the default applies, which may be "on" (remote
-		// access of a server open to the network). Once touched, "off" is saved too.
+		// Left out of the file until the person answers; then either answer is saved.
 		let chosen = value !== undefined || !optional;
 		box.indeterminate = !chosen && path === "remote.enabled";
 		box.addEventListener("change", () => { chosen = true; });
