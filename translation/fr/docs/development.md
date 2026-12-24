@@ -24,6 +24,32 @@ avant une release. Une release lance la même CI et construit tous les systèmes
 Node construit un binaire à partir du node qui le lance), puis met ces binaires dans un brouillon :
 rien n'est construit deux fois.
 
+## Trouver un bug : le mode dev
+
+Réglages > Général > Mode dev, dans le dashboard, ou `{ "enabled": true }` dans `dev.json` du dossier
+de données. Désactivé par défaut. Chaque processus de Free-Context ajoute alors une ligne de JSON à
+`debug.log`, dans le même dossier, pour chaque démarrage et arrêt, appel d'outil, hook, requête HTTP,
+mise à jour, message sur stderr et plantage, avec sa durée et son résultat ou son erreur.
+
+- Le fichier reste sur la machine : rien dans Free-Context ne l'envoie, et le dashboard ne le sert pas.
+- Les jetons, clés et mots de passe de forme connue sont masqués, et le dossier personnel est écrit `~`.
+  Ce n'est pas une garantie : relis le fichier avant de le partager.
+- Chaque texte est coupé à 2 000 caractères. Au-delà de 5 Mo, le fichier devient `debug.log.old`, à la
+  place du précédent : 10 Mo au maximum.
+- Sur un serveur d'équipe, seul un admin peut l'activer, et il contient les requêtes de tous les
+  membres. Les processus d'un client léger suivent le `dev.json` de leur machine, à écrire à la main.
+
+Dans le code, `debug()` et `traced()` de `src/core/debug.ts` ajoutent un événement.
+
+## Données enregistrées
+
+Un admin peut revenir à une version précédente : elle doit donc pouvoir lire ce que celle-ci a écrit.
+Ajoute des tables et des colonnes (avec une valeur par défaut), sans jamais retirer, renommer ni changer
+le sens d'une de celles que lit une version précédente. La CI le vérifie avec la dernière release
+(`scripts/test-upgrade.mjs`).
+
+## Releases
+
 Une release part de Actions > Release > Run workflow, jamais à la main : le workflow écrit le numéro
 de version, compile, et laisse un brouillon à compléter et publier. Les étapes sont dans
 [CONTRIBUTING.md](../CONTRIBUTING.md#publier-une-release).

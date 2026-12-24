@@ -355,6 +355,12 @@ const SERVER_TEXTS = {
 	source: "Built from source: run the install script again to update.",
 	restart: "Critical security update installed (you still run {version}): restart your agent (and the dashboard) to use it.",
 	flaw: "Free-Context {version} has a critical security flaw, fixed in {latest}: run free-context update, or the install script again if it was built from source.",
+	restored: "Free-Context went back from {version} to {latest}: restart your agent (and the dashboard) to use it.",
+	sourceRestore: "Built from source: run the install script with the version you want.",
+	notKept: "Version {version} is not kept on this machine.",
+	damagedKept: "The kept file of version {version} is damaged: nothing was changed.",
+	busyUpdate: "An update is being installed: wait for it.",
+	knownFlaw: "Version {version} has a known critical security flaw.",
 	noBinary: "No binary is published for this system.",
 	notYet: "{latest} has no binary for this system yet: try again later.",
 	noChecksum: "{latest} has no checksum for this system yet: try again later.",
@@ -597,7 +603,7 @@ document.getElementById("chat-off").onclick = () => saveChat(false, t("The chat 
 
 /** The settings sub-tabs, and which panels each one shows ("language" is the page's own). */
 const SETTING_GROUPS = {
-	"General": ["language", "update", "session", "resources"],
+	"General": ["language", "update", "session", "resources", "dev"],
 	"Search and web": ["embeddings", "web"],
 	"Security": ["sandbox", "protect", "remote"],
 	"Gateway": ["gateway", "prices"],
@@ -616,6 +622,7 @@ const CONFIGS = {
 	remote: ["Remote access", "Whether Claude.ai and the mobile apps may use this server, through a connector."],
 	web: ["Web pages (team server)", "How the team server reads the web pages the agent asks for."],
 	resources: ["Resources", "How much of this machine Free-Context may use."],
+	dev: ["Dev mode", "To find a bug in Free-Context: writes everything it does in the file debug.log of its data folder. This file is never sent to anyone."],
 };
 
 /** Plain names of the fields; the others are named from their key. */
@@ -652,6 +659,7 @@ const LABELS = {
 	"remote.dashboard": "Dashboard on the server",
 	"web.render": "Read pages",
 	"resources.modelCores": "Cores for search by meaning",
+	"dev.enabled": "Turn on dev mode",
 };
 
 /** Help under a field's name, in plain words. */
@@ -666,6 +674,7 @@ const HELP = {
 	"embeddings.model": "Empty: the engine's default model.",
 	"embeddings.makeHere": "Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.",
 	"resources.modelCores": "Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.",
+	"dev.enabled": "The log holds what agents ask and part of what they get. Tokens, keys and passwords of known shapes are masked, but read it before you share it. 10 MB at most: the oldest lines go first. Turning it off keeps the file.",
 	"sandbox.network": "Let that code use the internet and local servers.",
 	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
 	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
@@ -984,6 +993,31 @@ function languagePanel() {
 		el("div", { class: "fields" }, el("div", { class: "field" }, el("span", { class: "field-label" }, t("Language")), select)));
 }
 
+/** The versions replaced by the last updates, each with a button to go back to it. */
+async function keptVersions(info) {
+	const box = el("div", {}, el("h4", {}, t("Earlier versions")),
+		el("p", { class: "about" }, t("The last 3 versions replaced are kept. Going back to one keeps your data, and only a version newer than the one you leave then installs itself.")));
+	if (info.builtFrom) { box.append(el("p", {}, serverText(SERVER_TEXTS.sourceRestore))); return box; }
+	let kept;
+	try { kept = await api("api/versions"); } catch { return ""; } // an older team server
+	if (kept.length === 0) box.append(el("p", { class: "empty" }, t("None yet: the next update will keep the version it replaces.")));
+	for (const { version, replacedAt, flaw } of kept) {
+		const restore = el("button", { type: "button" }, t("Go back to {version}", { version }));
+		restore.onclick = () => {
+			const question = t("Go back to Free-Context {version}?", { version });
+			if (!confirm(flaw ? t("Known critical security flaw") + ". " + question : question)) return;
+			api("api/versions", "POST", { version, acceptFlaw: flaw }).then(({ message }) => {
+				status(serverText(message), true);
+				loadSettings();
+				if (who.place !== "client") api("api/update").then(showUpdate, () => {});
+			}).catch((error) => status(error.message, false));
+		};
+		box.append(el("p", {}, restore, " " + t("replaced on {date}", { date: date(replacedAt) }),
+			...(flaw ? [" ", el("span", { class: "error" }, t("Known critical security flaw"))] : [])));
+	}
+	return box;
+}
+
 async function loadSettings() {
 	const target = document.getElementById("configs");
 	// A member changes nothing on the server: the language of this page only.
@@ -1001,7 +1035,10 @@ async function loadSettings() {
 	if (shown.includes("language")) panels.push(languagePanel());
 	for (const [name, [title, about]] of Object.entries(CONFIGS)) {
 		if (!shown.includes(name)) continue;
-		const data = await api("api/config/" + name);
+		let data;
+		try { data = await api("api/config/" + name); }
+		// A team server older than this page does not have every setting.
+		catch (error) { if (server) continue; throw error; }
 		const section = panel(t(title), t(about));
 		if (name === "update")
 			section.append(el("p", {}, t("Installed: Free-Context {version}.", { version: info.version }) + " " +
@@ -1028,6 +1065,7 @@ async function loadSettings() {
 			el("details", {}, el("summary", {}, t("Edit the file ({file})", { file: data.file.split(/[\\\\/]/).pop() })), raw, saveRaw));
 		if (data.defaultRules) section.append(el("details", {}, el("summary", {}, t("Default rules (always on, weakest level)")),
 			el("pre", {}, JSON.stringify(data.defaultRules, null, 2))));
+		if (name === "update") section.append(await keptVersions(info));
 		panels.push(section);
 	}
 	target.replaceChildren(...panels);

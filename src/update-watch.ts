@@ -13,13 +13,13 @@ import { isStandalone } from "./assets.js";
 import { writeJson } from "./core/config.js";
 import { errorMessage } from "./core/errors.js";
 import {
-	compareVersions,
 	installedVersion,
 	readUpdateSettings,
 	type UpdateResult,
 	update,
 } from "./update.js";
 import { VERSION } from "./version.js";
+import { compareVersions, readVersions } from "./versions.js";
 
 const ANNOUNCED_URL =
 	"https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/docs/updates.json";
@@ -59,6 +59,14 @@ let alert: string | undefined;
 let toAgent = false;
 /** The last alert given to it. */
 let told: string | undefined;
+
+/** Is a critical flaw known in this version, from the last look at docs/updates.json? */
+export function hasKnownFlaw(dataDir: string, version: string): boolean {
+	const { announced } = readState(join(dataDir, STATE_FILE));
+	return (
+		announced !== undefined && compareVersions(version, announced.security) < 0
+	);
+}
 
 /** What the person must know about a critical update, or undefined. */
 export const updateAlert = (): string | undefined => alert;
@@ -125,10 +133,14 @@ export async function lookForUpdate(
 		compareVersions(installed(), announced.security) >= 0;
 
 	if (automatic && !(critical && safe())) {
+		const { left } = readVersions(dataDir);
+		// The person went back to an older version: only one newer than the version left.
+		const wantedAgain = (v: string) => !left || compareVersions(v, left) > 0;
 		const due =
-			critical ||
+			(critical && wantedAgain(announced.security)) ||
 			(latest !== undefined &&
 				newer(latest.version) &&
+				wantedAgain(latest.version) &&
 				now - Date.parse(latest.publishedAt) >= HOUR_MS) ||
 			// Once a day anyway, in case the file is out of reach or out of date.
 			since(state.triedAt) >= 24 * HOUR_MS;

@@ -16,6 +16,7 @@ import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
 import { loadConfig, readSettings } from "./core/config.js";
+import { traced } from "./core/debug.js";
 import { errorMessage } from "./core/errors.js";
 import type { Event } from "./core/events.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
@@ -53,6 +54,16 @@ export interface HookSources {
 }
 
 export function processHook(
+	agentId: string,
+	input: unknown,
+	sources: HookSources,
+): string | undefined {
+	return traced("hook", { agent: agentId, user: sources.owner, input }, () =>
+		answerHook(agentId, input, sources),
+	);
+}
+
+function answerHook(
 	agentId: string,
 	input: unknown,
 	sources: HookSources,
