@@ -7,12 +7,12 @@ Pour Claude Code, `install` déclare le serveur MCP (via `claude mcp add`) et aj
 `~/.claude/settings.json` ; tes autres hooks ne sont pas touchés. Une copie de l'original est gardée
 dans `settings.json.free-context.bak`. Le hook bloque la lecture complète d'un fichier de plus de 50
 Ko (outil Read, `cat`, `type`, `Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis
-`ctx_search` à la place. Quand une commande Bash affiche plus de 10 Ko, toute la sortie va dans
+`ctx_search` à la place. Quand une commande Bash ou PowerShell affiche plus de 10 Ko, toute la sortie va dans
 l'index pour 24 heures et l'agent n'en voit que le début, la fin, les lignes qui ressemblent à des
 problèmes, et le nom pour la chercher (`ctx_search` avec `source`). Les octets gardés hors du
 contexte sont comptés dans les stats sous « Bash (hook) ». Au-delà de 2 Mo, l'agent a sa réponse
 tout de suite et la sortie peut être cherchée quelques secondes plus tard. Une commande qui ne fait
-qu'afficher des fichiers source (`cat`, `sed -n`…, pas un `.log` ni un `.csv`) garde sa sortie jusqu'à
+qu'afficher des fichiers source (`cat`, `sed -n`, `Get-Content`…, pas un `.log` ni un `.csv`) garde sa sortie jusqu'à
 50 Ko, comme une lecture de fichier : coupée, l'agent relirait les mêmes fichiers.
 
 D'autres hooks notent la session (demandes de l'utilisateur, fichiers modifiés, commandes lancées).
@@ -46,6 +46,9 @@ Un hook qui échoue ne bloque jamais l'agent : il continue, et l'erreur est écr
 **Tu viens de la v0.6.1 ou d'avant ?** Les mises à jour ne touchent pas aux réglages de ton agent :
 relance une fois `free-context install` pour ajouter le hook `PreCompact` et la commande
 `/free-context`.
+
+**Tu viens de la v0.9.5 ou d'avant, sous Windows ?** Relance `free-context install` une fois : ça ajoute
+aux hooks l'outil PowerShell, le terminal principal de Claude Code là-bas.
 
 ## En plugin Claude Code
 

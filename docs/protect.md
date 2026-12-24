@@ -8,7 +8,7 @@ to the scripts run by `ctx_execute` and `ctx_batch_execute`, in every language (
 script is tested, so one that builds a file name while it runs is not caught), and the read rules to
 the files given to `ctx_index` or shown by `code_context`.
 
-Default rules: `rm -rf` on the root, the home folder, the whole current folder, or a wildcard
+Default rules: `rm -rf` (or `Remove-Item -Recurse` in PowerShell) on the root, the home folder, the whole current folder, or a wildcard
 (blocked); `git push --force` (confirmation, `--force-with-lease` passes); reading a `.env`, also
 from a shell command or a script (confirmation); writing outside the project folder (confirmation);
 changing Claude Code's settings or running `free-context permissions` to allow more (confirmation);
