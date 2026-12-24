@@ -36,6 +36,17 @@ npm run bench   # si tu touches à la recherche, au découpage ou à la sortie d
 2. Ajoute de vrais exemples de hooks, tirés de la doc publique de l'agent, dans `test/fixtures/<agent>.json`.
 3. Déclare-le dans `src/adapters/index.ts` ; `test/adapter-contract.ts` le vérifie alors.
 
+## Les listes officielles de skills
+
+`assets/skill-repos.txt` contient les dépôts vérifiés, et `assets/skill-blocks.txt` les skills
+désactivés partout ([à quoi ils servent](docs/skills.md)). Les installations les lisent sur `main`
+toutes les heures : un changement prend effet dès qu'il est fusionné, sans release. Seul le
+propriétaire du projet décide de leur contenu. Après l'ajout d'un dépôt, lance
+`node scripts/skill-repos.mjs` pour écrire son numéro GitHub : une ligne sans numéro est ignorée.
+
+Un changement dans un skill de `assets/skills/` arrive aussi aux installations depuis `main`, après
+trois jours.
+
 ## Publier une release
 
 Ne change pas le numéro de version à la main, et ne crée pas la release depuis la page Releases de

@@ -41,6 +41,7 @@ import {
 	UserStore,
 } from "./gateway/team.js";
 import { indexPending, runHookCommand } from "./hook-runner.js";
+import { giveSkills, watchSkills } from "./market/market.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
@@ -145,14 +146,17 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 
 	switch (command) {
 		case "serve": {
+			giveSkills(loadConfig().dataDir);
 			if (values.http) {
 				runSharedServer(values.host, Number(values.port ?? 8789), tls);
 				watchUpdates(loadConfig().dataDir);
+				watchSkills(loadConfig().dataDir);
 				break;
 			}
 			const deps = localDeps();
 			serveStdio(() => createServer(deps));
 			watchUpdates(deps.dataDir, true);
+			watchSkills(deps.dataDir);
 			break;
 		}
 		case "doctor": {
@@ -171,6 +175,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			if (command === "uninstall")
 				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
 			forgetOffline(loadConfig().dataDir);
+			// A light client reads the skills of its server.
+			if (command === "install" && !readClientConfig())
+				giveSkills(loadConfig().dataDir);
 			await runInstall(command, values.agent, values.scope);
 			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
 			if (command === "install") {
@@ -411,7 +418,16 @@ async function runDashboard(
 	const sessions = handed ?? new Map();
 	const once =
 		remote && !handed ? randomBytes(24).toString("base64url") : undefined;
-	let stopWatching = watchUpdates(dataDir);
+	if (!remote) giveSkills(dataDir);
+	const watch = () => {
+		const stops = [watchUpdates(dataDir)];
+		// A light client's skills are its server's, which looks for their updates.
+		if (!remote) stops.push(watchSkills(dataDir));
+		return () => {
+			for (const stop of stops) stop();
+		};
+	};
+	let stopWatching = watch();
 	const server = startDashboard(
 		host,
 		port,
@@ -433,7 +449,7 @@ async function runDashboard(
 				sessions,
 				restarted: handed !== undefined,
 				resume: () => {
-					stopWatching = watchUpdates(dataDir);
+					stopWatching = watch();
 					server.listen(port, host);
 				},
 			});
@@ -627,6 +643,7 @@ function runAll(
 	tls: TlsFiles | undefined,
 ): void {
 	const { dataDir } = loadConfig();
+	giveSkills(dataDir);
 	const users = new UserStore(join(dataDir, "gateway.sqlite"));
 	if (users.list().length === 0)
 		showFirstToken(dataDir, users.add("admin", "admin"));
@@ -635,6 +652,7 @@ function runAll(
 	runSharedServer(host, 8789, tls);
 	// A new binary is used from the next start: the systemd service of install.sh restarts it.
 	watchUpdates(dataDir);
+	watchSkills(dataDir);
 	try {
 		runGateway(host, 8787, tls);
 	} catch (error) {

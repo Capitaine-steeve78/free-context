@@ -5,7 +5,7 @@
 //    this Node.js into the binary with the bundle and the assets (grammars, font) inside.
 // Usage: npm run build:binary [-- --out <file>]
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -46,6 +46,14 @@ const require = createRequire(import.meta.url);
 const assets = {
 	"jetbrains-mono.woff2": "assets/jetbrains-mono.woff2",
 	"prices.json": "assets/prices.json",
+	"skill-repos.txt": "assets/skill-repos.txt",
+	"skill-blocks.txt": "assets/skill-blocks.txt",
+	...Object.fromEntries(
+		readdirSync(join(root, "assets", "skills")).map((name) => [
+			`skills/${name}/SKILL.md`,
+			`assets/skills/${name}/SKILL.md`,
+		]),
+	),
 	"grammars/tree-sitter-typescript.wasm":
 		"assets/grammars/tree-sitter-typescript.wasm",
 	"grammars/tree-sitter-tsx.wasm": "assets/grammars/tree-sitter-tsx.wasm",

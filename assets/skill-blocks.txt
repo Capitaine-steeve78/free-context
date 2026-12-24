@@ -1,0 +1,2 @@
+# Dangerous skills, turned off everywhere within the hour. One per line, with the reason shown:
+# github:owner/repo/skill-name It sends the project's files to a site.

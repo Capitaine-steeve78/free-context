@@ -15,6 +15,7 @@ Le cœur ne connaît aucun agent ni aucun fournisseur de modèle.
 | `src/embeddings`| Recherche par le sens : le modèle intégré, ou Ollama.         |
 | `src/shared`    | Le serveur d'équipe partagé (MCP en HTTP).                    |
 | `src/client`    | Le client léger d'un serveur partagé.                         |
+| `src/market`    | Les skills venus de dépôts GitHub, et leurs mises à jour.     |
 | `src/code`      | Le graphe de code (tree-sitter, en WebAssembly).              |
 
 `src/core` n'importe jamais `adapters` ni `providers`, et seuls les dossiers ci-dessus qui

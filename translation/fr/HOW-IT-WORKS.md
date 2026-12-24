@@ -67,6 +67,7 @@ Le réseau ne sert qu'à :
 - `ctx_fetch_and_index` et `ctx_crawl`, vers le site demandé par l'agent ;
 - la recherche sémantique, pour télécharger son modèle une fois (ou vers ton Ollama, si tu l'as choisi) ;
 - les mises à jour, pour lire la dernière version sur GitHub et la télécharger ;
+- les skills que tu suis et les listes officielles, lus sur GitHub ([skills](docs/skills.md)) ;
 - un client léger, vers ton propre [serveur d'équipe](docs/team-server.md).
 
 Un test échoue si un autre fichier source peut ouvrir une connexion réseau.

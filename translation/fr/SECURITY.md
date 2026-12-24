@@ -87,11 +87,16 @@ qu'il fait.
   jeton dans `client.json` (lisible par son seul utilisateur sous Linux et macOS).
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers qui en ont besoin (gateway,
-  dashboard, téléchargement web, recherche sémantique, serveur d'équipe, client léger) et de la mise
+  dashboard, téléchargement web, recherche sémantique, serveur d'équipe, client léger, dépôts de skills) et de la mise
   à jour peut ouvrir une connexion réseau. La recherche sémantique télécharge son modèle une fois.
   La mise à jour lit GitHub : toutes les cinq minutes, un fichier public qui dit quelle version est
   la plus récente ([docs/install.md](docs/install.md#mises-à-jour)), et les releases. Elle n'envoie
   rien sur toi.
+- Un skill venu d'un dépôt est un ordre donné à l'agent. Il n'est installé qu'après que tu as vu son
+  texte ; une mise à jour s'installe seule uniquement depuis un dépôt vérifié par le projet ou par toi
+  (ou si tu le demandes), trois jours après avoir été vue, et jamais si elle apporte un script, un
+  site, un paquet ou des caractères cachés. Ces contrôles lisent le texte et ne peuvent pas juger une
+  instruction : voir [docs/skills.md](docs/skills.md#les-mises-à-jour).
 - Le mode dev ([docs/development.md](docs/development.md#trouver-un-bug--le-mode-dev)), désactivé par
   défaut, écrit un journal détaillé sur cette machine seulement, pour son seul utilisateur, avec les
   secrets de forme connue masqués.

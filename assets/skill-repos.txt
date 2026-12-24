@@ -1,0 +1,4 @@
+# The repositories of skills verified by Free-Context: their skills update themselves.
+# One per line: github:owner/repo then its number on GitHub (node scripts/skill-repos.mjs adds it).
+# Read by every Free-Context within the hour: removing a line is enough to stop trusting one.
+github:Capitaine-steeve78/free-context 1509181500

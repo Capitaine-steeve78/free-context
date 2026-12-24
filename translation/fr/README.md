@@ -90,7 +90,8 @@ compacter ferait gagner beaucoup.
 Autour de ce cœur : une [mémoire de projet](docs/memory.md) gardée d'une session à l'autre, un
 [graphe de code](docs/tools.md) qui dit qui utilise une fonction sans lire les fichiers, la
 [recherche sémantique](docs/semantic-search.md) avec un modèle intégré, des [règles Protect](docs/protect.md)
-qui bloquent les commandes risquées, une [gateway auto-hébergée](docs/gateway.md) qui compte les
+qui bloquent les commandes risquées, des [skills](docs/skills.md) tenus à jour depuis les dépôts que
+tu suis, une [gateway auto-hébergée](docs/gateway.md) qui compte les
 jetons et les coûts par développeur, et un [dashboard Insight](docs/dashboard.md). Une équipe peut
 partager un [serveur](docs/team-server.md), avec des clients légers, l'accès depuis
 [Claude.ai et le mobile](docs/claude-ai-connector.md) et, si un admin l'active, un [chat entre les

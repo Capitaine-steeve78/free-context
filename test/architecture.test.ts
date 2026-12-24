@@ -42,6 +42,8 @@ describe("architecture", () => {
 			if (file.startsWith(`shared${sep}`)) continue;
 			// The thin client only talks to the shared server the user connected it to (client.json).
 			if (file.startsWith(`client${sep}`)) continue;
+			// The marketplace reads the repositories of skills the user follows, on GitHub only.
+			if (file.startsWith(`market${sep}`)) continue;
 			expect(readFileSync(join(srcDir, file), "utf8"), file).not.toMatch(
 				network,
 			);

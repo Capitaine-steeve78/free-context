@@ -44,6 +44,7 @@ import {
 	type Role,
 	UserStore,
 } from "../gateway/team.js";
+import { Market } from "../market/market.js";
 import { readLimited } from "../shared/body.js";
 import {
 	hostname,
@@ -251,6 +252,84 @@ class HttpError extends Error {
 	) {
 		super(message);
 	}
+}
+
+const agreementSchema = z.object({
+	hash: z.string(),
+	replace: z.boolean().default(false),
+});
+const repoSchema = z.object({
+	repo: z.string(),
+	auto: z.boolean().optional(),
+	verified: z.boolean().optional(),
+	/** The repository's name, typed again by the person who verifies it. */
+	confirm: z.string().optional(),
+});
+
+/** The marketplace of the Skills tab: the repositories followed, and the versions of their skills. */
+async function marketApi(
+	method: string,
+	path: string,
+	dataDir: string,
+	body: () => Promise<unknown>,
+): Promise<unknown> {
+	const market = new Market(dataDir);
+	const route = `${method} ${path}`;
+	try {
+		const [owner = "", repo = "", name = ""] = path
+			.replace(/^\/api\/market\/(skills|versions)\//, "")
+			.split("/")
+			.map(decodeURIComponent);
+		if (route === "GET /api/market") return market.repos();
+		if (route === "POST /api/market/look") {
+			await market.look(true);
+			return market.repos();
+		}
+		if (path === "/api/market/repos") {
+			const change = repoSchema.parse(await body());
+			if (method === "POST") return { added: await market.add(change.repo) };
+			if (method === "PUT") {
+				if (change.verified && change.confirm !== change.repo)
+					throw new Error("Type the repository's name to confirm.");
+				if (change.verified !== undefined)
+					market.verify(change.repo, change.verified);
+				if (change.auto !== undefined) market.setAuto(change.repo, change.auto);
+				return { saved: change.repo };
+			}
+		}
+		if (route === "POST /api/market/repos/remove") {
+			const { repo } = repoSchema.parse(await body());
+			market.remove(repo);
+			return { removed: repo };
+		}
+		if (path.startsWith("/api/market/skills/") && name) {
+			if (method === "GET") return market.review(`${owner}/${repo}`, name);
+			const { hash, replace } = agreementSchema.parse(await body());
+			if (method === "POST") {
+				market.install(`${owner}/${repo}`, name, hash, replace);
+				return { installed: name };
+			}
+		}
+		if (route === "POST /api/market/skip") {
+			const { name, hash } = z
+				.object({ name: z.string(), hash: z.string() })
+				.parse(await body());
+			market.skip(name, hash);
+			return { skipped: name };
+		}
+		if (path.startsWith("/api/market/versions/")) {
+			if (method === "GET") return market.versions(owner);
+			if (method === "POST") {
+				market.restore(owner, agreementSchema.parse(await body()).hash);
+				return { restored: owner };
+			}
+		}
+	} catch (error) {
+		throw error instanceof z.ZodError
+			? error
+			: new HttpError(400, errorMessage(error));
+	}
+	throw new HttpError(404, "Not found.");
 }
 
 /** Opened on first use, then kept: the dashboard may never show the Code tab. */
@@ -864,8 +943,22 @@ async function api(
 	}
 
 	// --- Team skills ---
-	if (path === "/api/skills" && method === "GET")
-		return send(res, 200, new Skills(dataDir).list());
+	if (path === "/api/skills" && method === "GET") {
+		const origins = new Market(dataDir).origins();
+		return send(
+			res,
+			200,
+			new Skills(dataDir)
+				.list()
+				.map((skill) => ({ ...skill, origin: origins[skill.name] })),
+		);
+	}
+	if (/^\/api\/market(\/|$)/.test(path))
+		return send(
+			res,
+			200,
+			await marketApi(method, path, dataDir, () => readBody(req)),
+		);
 	// A skill in a .zip, read to be shown: nothing is saved.
 	if (path === "/api/skill-zip" && method === "POST") {
 		const { zip } = z.object({ zip: z.base64() }).parse(await readBody(req));
@@ -921,6 +1014,9 @@ async function api(
 				throw new HttpError(404, `No skill named "${name}".`);
 			if (files && !replace && skills.read(name) !== undefined)
 				throw new HttpError(409, `The skill ${name} already exists.`);
+			const blocked = new Market(dataDir).blocked(name);
+			if (blocked !== undefined && enabled !== false)
+				throw new HttpError(409, `The skill ${name} is blocked: ${blocked}`);
 			try {
 				if (content === undefined) skills.setEnabled(name, enabled ?? true);
 				else if (files) skills.saveWhole(name, content, files, enabled ?? true);
@@ -933,6 +1029,7 @@ async function api(
 		if (method === "DELETE") {
 			if (!skills.delete(name))
 				throw new HttpError(404, `No skill named "${name}".`);
+			new Market(dataDir).forget(name);
 			return send(res, 200, { deleted: name });
 		}
 	}

@@ -8,16 +8,15 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.9.4 - Savings you can trust
+# v0.9.5 - Skills that stay up to date
 
 ## New
 
-- **Honest savings figures.** The percentage on the Home tab was only about the outputs that went through Free-Context, but looked like a share of the whole context, and it was too high. It now says what it is a share of. It no longer counts outputs that Claude Code shortens by itself (30,000 characters or more), nor the HTML around web pages, and it takes off what searches read back. Expect lower numbers than before, for past days too.
-- **The share of your whole context.** The Context tab estimates how much of your latest Claude Code sessions Free-Context spared, less what its own tools and searches cost. It can be negative.
-- **Empty tabs explain themselves.** An empty tab (Charts, Memory, Code, Chat) shows a popup over a blurred, made-up example that says how to fill it. Activity is now called Home, and hides its parts without data.
+- **A marketplace of skills.** In the Skills tab, follow any public GitHub repository (`github:owner/repo`), see its skills, read one and install it. No need to visit the repositories every day any more: Free-Context looks for new versions every six hours and shows what changes, line by line.
+- **Verified repositories update by themselves.** Free-Context has its own list, and you can mark a repository as verified on your installation. Its new versions then install themselves after three days. They wait for your agreement if they bring a script, a site, a package or hidden characters, or if you changed the skill. For the other repositories, updates always wait for you, unless you choose otherwise.
+- **Going back.** The last three versions of each skill are kept.
+- **Three skills given with Free-Context**: `review-changes`, `find-the-cause` and `write-a-skill`. After this update they are there but off: turn on those you want in the Skills tab. They are on in a new installation.
 
-## Fixed
+On a team server, admins manage the marketplace for everyone. A skill gives orders to your agent: verify only the repositories of people you trust. [How it works](https://github.com/Capitaine-steeve78/free-context/blob/main/docs/skills.md).
 
-- Shell outputs of 30,000 characters or more are now indexed whole, up to 20 MB (2 MB from a light client). Only their start was, although the agent was told that all of it could be searched.
-
-Restart your agent after the update. From v0.9.3, a running dashboard restarts by itself.
+Restart your agent after the update. A running dashboard restarts by itself.

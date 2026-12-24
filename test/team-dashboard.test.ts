@@ -164,6 +164,16 @@ describe("team server API", () => {
 			["DELETE", "/api/skills/review"],
 			["PUT", "/api/skills/review/files/a.md", { content: "x" }],
 			["DELETE", "/api/skills/review/files/a.md"],
+			["GET", "/api/market"],
+			["POST", "/api/market/look", {}],
+			["POST", "/api/market/repos", { repo: "evil/skills" }],
+			["PUT", "/api/market/repos", { repo: "evil/skills", auto: true }],
+			["POST", "/api/market/repos/remove", { repo: "evil/skills" }],
+			["GET", "/api/market/skills/evil/skills/x"],
+			["POST", "/api/market/skills/evil/skills/x", { hash: "x" }],
+			["POST", "/api/market/skip", { name: "review", hash: "x" }],
+			["GET", "/api/market/versions/review"],
+			["POST", "/api/market/versions/review", { hash: "x" }],
 			["DELETE", "/api/sources?label=bob.log"],
 			// Not listed anywhere: refused too.
 			["GET", "/api/anything-new"],
@@ -203,6 +213,26 @@ describe("team server API", () => {
 		expect(await (await asAccount(root, "GET", "/api/memory")).json()).toEqual(
 			[],
 		);
+	});
+
+	it("lets an admin follow repositories of skills, and verify one by typing its name", async () => {
+		writeFileSync(join(dataDir, "skill-repos.txt"), "github:me/tools 7\n");
+		const change = async (body: unknown) =>
+			(await asAccount(root, "PUT", "/api/market/repos", body)).status;
+		const verified = async () => {
+			const repos = await (await asAccount(root, "GET", "/api/market")).json();
+			return repos.find((r: { repo: string }) => r.repo === "me/tools")
+				.verified;
+		};
+		const repo = "me/tools";
+		expect(await change({ repo, verified: true })).toBe(400);
+		expect(await change({ repo, verified: true, confirm: "x" })).toBe(400);
+		expect(await verified()).toBe(null);
+		expect(await change({ repo, verified: true, confirm: repo })).toBe(200);
+		expect(await verified()).toBe("user");
+		expect(
+			(await asAccount(root, "GET", "/api/market/skills/%/x/y")).status,
+		).toBeLessThan(500);
 	});
 
 	it("lets an admin see the kept versions, with a warning before one with a known flaw", async () => {
