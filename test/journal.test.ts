@@ -27,7 +27,7 @@ function blocked(protect: object, owner?: string) {
 			cwd: "/work/shop",
 			hook_event_name: "PreToolUse",
 			tool_name: "Bash",
-			tool_input: { command: "TOKEN=s3cret rm -rf ~" },
+			tool_input: { command: "API_TOKEN=s3cret-0123456789abcdef rm -rf ~" },
 		},
 		{ dataDir, ...(owner ? { owner } : {}) },
 	);
@@ -45,9 +45,11 @@ describe("journal of the Protect rules", () => {
 				decision: "deny",
 				audit: false,
 				project: "/work/shop",
-				action: { command: "TOKEN=s3cret rm -rf ~" },
+				action: { command: expect.stringContaining("rm -rf ~") },
 			},
 		]);
+		const local = readFileSync(join(dataDir, "protect-audit.jsonl"), "utf8");
+		expect(local).not.toContain("s3cret");
 		// The session's name cannot lead out of the folder.
 		const copy = readFileSync(join(folder, "thread-1.jsonl"), "utf8");
 		expect(copy).toContain("rm-rf-large");
@@ -89,6 +91,24 @@ describe("journal of the Protect rules", () => {
 		expect(entries[0]?.at).toMatch(/^2999/);
 		forgetImported(dataDir);
 		expect(readJournal(dataDir)).toMatchObject({ imported: false });
+	});
+
+	it("shows an imported line without its invisible characters", () => {
+		const dataDir = newDir();
+		importJournal(
+			dataDir,
+			"a\u202eb",
+			JSON.stringify({
+				at: "2026-01-01T10:00:00Z",
+				rule: "x",
+				level: "default",
+				decision: "ask",
+				action: { kind: "read_file", path: "/a/\u202e\u001b[2Jb" },
+			}),
+		);
+		expect(readJournal(dataDir).entries).toMatchObject([
+			{ thread: "ab", action: { path: "/a/[2Jb" } },
+		]);
 	});
 
 	it("reads the lines written before v0.9.7, all from audit mode", () => {

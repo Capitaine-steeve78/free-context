@@ -119,6 +119,13 @@ describe("Insight dashboard", () => {
 		expect((await send(line)).status).toBe(200);
 		const { entries } = await (await fetch(`${base}/api/journal`)).json();
 		expect(entries).toMatchObject([{ rule: "x", thread: "Fix it" }]);
+		// Without the page's write key, another website cannot add anything.
+		const foreign = await fetch(`${base}/api/journal`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: "{}",
+		});
+		expect(foreign.status).toBe(403);
 	});
 
 	it("creates, switches off and deletes team skills", async () => {

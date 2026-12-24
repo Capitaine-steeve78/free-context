@@ -4,26 +4,35 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { maskSecrets, withoutInvisible } from "./secrets.js";
 
 const LOCAL_FILE = "protect-audit.jsonl"; // its name since it only held what audit mode noted
 const IMPORTED_FILE = "journal-imported.jsonl";
 
+/** A text that may come from another machine: what does not show is taken out, and it is cut. */
+const shown = (max: number) =>
+	z.string().transform((text) => withoutInvisible(text).slice(0, max));
+
 const entrySchema = z.object({
 	at: z.iso.datetime(),
-	rule: z.string().max(200),
+	rule: shown(200),
 	level: z.enum(["team", "personal", "default"]),
 	decision: z.enum(["deny", "ask"]),
 	/** Audit mode: noted, but not applied. The lines written before v0.9.7 all are. */
 	audit: z.boolean().default(true),
-	session: z.string().max(200).optional(),
-	project: z.string().max(400).optional(),
+	session: shown(200).optional(),
+	project: shown(400).optional(),
 	action: z.object({
 		kind: z.enum(["shell", "read_file", "write_file"]),
-		path: z.string().max(4000).optional(),
-		command: z.string().optional(),
+		path: shown(4000).optional(),
+		command: z
+			.string()
+			// Cut before too: a very long line made on purpose would keep the masking busy.
+			.transform((text) => maskSecrets(text.slice(0, 10_000)).slice(0, 2000))
+			.optional(),
 	}),
 	/** Imported: the name of the file it comes from. */
-	thread: z.string().max(200).optional(),
+	thread: shown(200).optional(),
 });
 export type JournalEntry = z.infer<typeof entrySchema>;
 
@@ -34,9 +43,10 @@ export type JournalEntry = z.infer<typeof entrySchema>;
  */
 export function addToJournal(
 	dataDir: string,
-	entry: JournalEntry,
+	noted: JournalEntry,
 	copyTo?: string,
 ): void {
+	const entry = entrySchema.parse(noted);
 	appendLine(join(dataDir, LOCAL_FILE), entry);
 	if (!copyTo) return;
 	const { command: _, ...action } = entry.action;
@@ -83,7 +93,7 @@ const identity = ({ thread: _, ...entry }: JournalEntry) =>
 	JSON.stringify(entry);
 
 const appendLine = (file: string, entry: JournalEntry) =>
-	appendFileSync(file, `${JSON.stringify(entry)}\n`);
+	appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
 
 /** An unreadable line is counted, not guessed: the file may come from elsewhere, or be cut. */
 function parseLines(text: string) {
