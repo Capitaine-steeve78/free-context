@@ -178,7 +178,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.skill-head { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: center; justify-content: space-between; margin: 1.2rem 0; }
 	.skill-head h3 { font-size: 1.4rem; color: var(--bright); margin: 0; overflow-wrap: anywhere; }
 	#skill-form { display: block; }
-	#skill-form label { display: block; margin: 1.2rem 0; color: var(--bright); }
+	#skill-form label:not([hidden]) { display: block; margin: 1.2rem 0; color: var(--bright); }
 	#skill-form small { display: block; color: var(--dim); font-size: .88rem; }
 	#skill-form [name="name"] { display: block; margin-top: .4rem; width: 100%; max-width: 24rem; box-sizing: border-box; }
 	#skill-form [name="when"] { min-height: 0; field-sizing: content; }
