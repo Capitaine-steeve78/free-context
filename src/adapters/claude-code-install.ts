@@ -27,8 +27,9 @@ import {
 import type { InstallOptions } from "./types.js";
 
 const MCP_NAME = "free-context";
+const HOOK_ARGS = ["hook", "--agent", "claude-code"];
 /** End of the hook command: also used to recognize our entries in settings.json. */
-const HOOK_SUFFIX = "hook --agent claude-code";
+const HOOK_SUFFIX = HOOK_ARGS.join(" ");
 /**
  * Installed hooks. matcher filters the tools (or, for SessionStart, the start reason).
  * - PreToolUse: Protect rules and reads of large files (core/hooks.ts).
@@ -49,9 +50,15 @@ const HOOKS: { event: string; matcher?: string }[] = [
 	{ event: "SessionStart" }, // every start: project memory; after a compaction: Session Guide too
 ];
 
+interface Hook {
+	type: string;
+	command: string;
+	args?: string[];
+	timeout?: number;
+}
 interface HookEntry {
 	matcher?: string;
-	hooks: { type: string; command: string; timeout?: number }[];
+	hooks: Hook[];
 }
 export type Settings = {
 	hooks?: Record<string, HookEntry[]>;
@@ -65,12 +72,39 @@ export function settingsPath(
 	return join(base, ".claude", "settings.json");
 }
 
-export function hookCommand(command: string): string {
-	return `${command} ${HOOK_SUFFIX}`;
+/**
+ * With args, Claude Code starts the program itself. As one line of text, it would go through Git
+ * Bash or, when that is missing, PowerShell, where a quoted path is not run but is a syntax error.
+ */
+function hookCommand([command = "", ...args]: string[]): Pick<
+	Hook,
+	"command" | "args"
+> {
+	return { command, args: [...args, ...HOOK_ARGS] };
 }
 
+/** Up to v0.9.6, everything was in "command", with quotes. */
+const wholeCommand = ({ command, args = [] }: Hook) =>
+	[command, ...args].join(" ");
+
 const isOurs = (entry: HookEntry) =>
-	entry.hooks.some((h) => h.command.endsWith(HOOK_SUFFIX));
+	entry.hooks.some((h) => wholeCommand(h).endsWith(HOOK_SUFFIX));
+
+/** Our hooks of these settings, whatever their place among the others. */
+const ourHooks = (settings: Settings) =>
+	JSON.stringify(
+		Object.entries(settings.hooks ?? {})
+			.flatMap(([event, entries]) =>
+				entries
+					.filter(isOurs)
+					.map(({ matcher, hooks }) => [
+						event,
+						matcher ?? "",
+						...hooks.map((h) => [h.command, h.args ?? []]),
+					]),
+			)
+			.sort(),
+	);
 
 /** Returns a copy of the settings without any Free-Context hook entry. */
 export function removeHooks(settings: Settings): Settings {
@@ -84,12 +118,12 @@ export function removeHooks(settings: Settings): Settings {
 }
 
 /** Returns a copy of the settings with the Free-Context hooks (no duplicates if already present). */
-export function addHooks(settings: Settings, command: string): Settings {
+export function addHooks(settings: Settings, command: string[]): Settings {
 	const clean = removeHooks(settings);
 	const hooks = { ...clean.hooks };
 	for (const { event, matcher } of HOOKS) {
 		const entry: HookEntry = {
-			hooks: [{ type: "command", command, timeout: 10 }],
+			hooks: [{ type: "command", ...hookCommand(command), timeout: 10 }],
 		};
 		if (matcher) entry.matcher = matcher;
 		hooks[event] = [...(hooks[event] ?? []), entry];
@@ -169,12 +203,12 @@ const removeMcpServer = ({ scope, projectDir }: InstallOptions) =>
 
 export async function install(options: InstallOptions): Promise<string[]> {
 	const file = settingsPath(options);
-	updateSettingsFile(file, (s) => addHooks(s, hookCommand(options.command)));
+	updateSettingsFile(file, (s) => addHooks(s, options.command));
 
 	// Remove any previous declaration first, so that the installation can be re-run.
 	await removeMcpServer(options).catch(() => {});
 	await run(
-		`claude mcp add --scope ${options.scope} ${MCP_NAME} -- ${options.command}`,
+		`claude mcp add --scope ${options.scope} ${MCP_NAME} -- ${options.command.map((part) => `"${part}"`).join(" ")}`,
 		{ cwd: options.projectDir },
 	);
 
@@ -186,6 +220,23 @@ export async function install(options: InstallOptions): Promise<string[]> {
 		`MCP server '${MCP_NAME}' declared (scope ${options.scope})`,
 		addCommand(dirname(file)),
 	];
+}
+
+export function refresh(
+	command: string[],
+	file = settingsPath({ scope: "user", projectDir: "" }),
+): boolean {
+	const settings = readSettings(file);
+	const own = wholeCommand({ type: "command", ...hookCommand(command) });
+	const startsThis = Object.values(settings.hooks ?? {})
+		.flat()
+		.flatMap((entry) => entry.hooks)
+		.some((h) => wholeCommand(h).replaceAll('"', "") === own);
+	if (!startsThis) return false;
+	if (ourHooks(addHooks(settings, command)) === ourHooks(settings))
+		return false;
+	updateSettingsFile(file, (s) => addHooks(s, command));
+	return true;
 }
 
 export async function uninstall(options: InstallOptions): Promise<string[]> {

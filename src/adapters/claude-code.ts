@@ -2,7 +2,7 @@
 // https://code.claude.com/docs/en/hooks
 import { z } from "zod";
 import type { Decision, Event, ToolAction } from "../core/events.js";
-import { install, uninstall } from "./claude-code-install.js";
+import { install, refresh, uninstall } from "./claude-code-install.js";
 import { detectCommand } from "./detect.js";
 import { ADAPTER_API_VERSION, type AgentAdapter } from "./types.js";
 
@@ -227,5 +227,6 @@ export const claudeCode: AgentAdapter = {
 	renderDecision,
 	addContext,
 	install,
+	refresh,
 	uninstall,
 };

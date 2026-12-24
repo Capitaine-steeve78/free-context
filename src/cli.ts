@@ -32,6 +32,9 @@ async function run(argv: string[]): Promise<void> {
 			argv.includes("--agent") ? argv[argv.indexOf("--agent") + 1] : undefined,
 		);
 	else await (await import("./commands.js")).main(argv);
+
+	if (thin && command === "serve")
+		(await import("./adapters/refresh.js")).refreshAgents(loadConfig().dataDir);
 }
 
 // No top-level await: the binary is bundled as CommonJS, which starts faster (build-binary.mjs).

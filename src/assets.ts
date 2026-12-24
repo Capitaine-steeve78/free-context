@@ -20,6 +20,12 @@ export const programPath = () =>
 		? process.execPath
 		: fileURLToPath(new URL("..", import.meta.url));
 
+/** How to start this program: the binary starts itself, otherwise node runs the CLI entry point. */
+export const ownCommand = () =>
+	sea.isSea()
+		? [process.execPath]
+		: ["node", fileURLToPath(new URL("cli.js", import.meta.url))];
+
 /**
  * What the install scripts built the program from: a tag ("v0.7.0") or a commit of main
  * ("main, abc1234"). Undefined for the published binaries.

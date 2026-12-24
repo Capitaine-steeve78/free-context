@@ -11,7 +11,7 @@ import {
 import {
 	addHooks,
 	choosePermissions,
-	hookCommand,
+	refresh,
 	removeHooks,
 	updateSettingsFile,
 } from "../src/adapters/claude-code-install.js";
@@ -26,7 +26,7 @@ import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
 import { connect } from "./helpers.js";
 
-const command = hookCommand('node "/opt/free-context/dist/cli.js"');
+const command = ["node", "/opt/free-context/dist/cli.js"];
 const otherHook = {
 	matcher: "Write",
 	hooks: [{ type: "command", command: "mon-script.sh" }],
@@ -40,7 +40,11 @@ describe("installation in Claude Code", () => {
 		);
 		expect(settings.model).toBe("opus");
 		expect(settings.hooks?.PreToolUse).toHaveLength(2);
-		expect(settings.hooks?.PreToolUse?.[1]?.hooks[0]?.command).toBe(command);
+		// Without a shell: PowerShell does not run a quoted path.
+		expect(settings.hooks?.PreToolUse?.[1]?.hooks[0]).toMatchObject({
+			command: "node",
+			args: ["/opt/free-context/dist/cli.js", "hook", "--agent", "claude-code"],
+		});
 	});
 
 	it("does not create a duplicate when installing twice", () => {
@@ -53,6 +57,44 @@ describe("installation in Claude Code", () => {
 			"PreCompact",
 			"SessionStart",
 		]);
+	});
+
+	it("replaces the hooks of v0.9.6 and older, all in one line", () => {
+		const old = {
+			type: "command",
+			command: '"C:\\free-context.exe" hook --agent claude-code',
+		};
+		expect(
+			addHooks({ hooks: { PreToolUse: [{ hooks: [old] }] } }, command),
+		).toEqual(addHooks({}, command));
+	});
+
+	it("are brought up to date after an update, only those that start this program", () => {
+		const file = join(
+			mkdtempSync(join(tmpdir(), "free-context-refresh-")),
+			"settings.json",
+		);
+		const exe = "C:\\Some Folder\\free-context.exe";
+		const old = {
+			matcher: "Bash",
+			hooks: [
+				{ type: "command", command: `"${exe}" hook --agent claude-code` },
+			],
+		};
+		const write = (settings: object) =>
+			writeFileSync(file, JSON.stringify(settings));
+		const read = () => JSON.parse(readFileSync(file, "utf8"));
+
+		write({ hooks: { PreToolUse: [old, otherHook] } });
+		expect(refresh(["D:\\another\\free-context.exe"], file)).toBe(false);
+		expect(refresh([exe], file)).toBe(true);
+		expect(read()).toEqual(
+			addHooks({ hooks: { PreToolUse: [otherHook] } }, [exe]),
+		);
+		expect(refresh([exe], file)).toBe(false);
+		// Not installed, or removed: nothing is added.
+		write({ hooks: { PreToolUse: [otherHook] } });
+		expect(refresh([exe], file)).toBe(false);
 	});
 
 	it("uninstalls without touching other hooks", () => {

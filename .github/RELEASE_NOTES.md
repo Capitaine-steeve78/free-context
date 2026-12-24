@@ -8,14 +8,11 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.9.6 - PowerShell commands handled like Bash ones
-
-**On Windows, run `free-context install` once after this update, then restart Claude Code.** Updates do not touch your agent's settings, and this version needs a new one there.
+# v0.9.7 - Hooks that follow the updates
 
 ## Fixes
 
-- **PowerShell in Claude Code.** Free-Context now handles the commands Claude Code runs with PowerShell, its main shell on Windows, as it does with Bash: past 10 KB, the whole output goes to the index and the agent only sees the useful part.
-- **Confirmations inside the dashboard.** Going back to an earlier version, deleting a note or a skill, and every other question now open in a popup of the page, not in the browser's own window.
-- **Update settings.** Running the install script again no longer turns automatic updates back on, and `free-context update auto off` no longer changes the update channel. If you had turned automatic updates off, check with `free-context update auto off` after this update.
+- **Hooks up to date after an update.** An update did not touch your agent's settings, so old hooks stayed until you ran `free-context install` again, and some tools escaped the Protect rules. Free-Context now brings its hooks in Claude Code up to date by itself, the first time it starts after an update. Your other hooks are left alone, and nothing is added where you removed them all.
+- **Windows without Git.** When Git for Windows is not installed, Claude Code could not start any Free-Context hook: outputs were not shortened and the Protect rules were not applied. The hooks now work there too. They need Claude Code 2.1.139 or newer.
 
-A running dashboard restarts by itself.
+After this update, open Claude Code once, then restart it: the new hooks are then in place. A running dashboard restarts by itself.
