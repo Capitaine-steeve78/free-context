@@ -71,6 +71,20 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 	input, textarea, select { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
 	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
+	/* Dropdowns in the page's own style; a browser without base-select keeps its native list. */
+	select { max-width: 100%; box-sizing: border-box; cursor: pointer; }
+	@supports (appearance: base-select) {
+		select, ::picker(select) { appearance: base-select; }
+		select { align-items: center; gap: .8rem; border-radius: 0; }
+		select:hover { border-color: var(--accent); }
+		select::picker-icon { content: "▾"; color: var(--accent); }
+		select:open::picker-icon { rotate: 180deg; }
+		::picker(select) { background: #0a0a0a; border: 1px solid var(--accent); margin-block: .3rem; padding: 0; position-try-order: normal; }
+		option { padding: .4rem .7rem; color: var(--text); overflow-wrap: anywhere; }
+		option:hover, option:focus-visible { background: var(--accent-soft); color: var(--bright); outline: none; }
+		option:checked { color: var(--accent); }
+		option::checkmark { content: ">"; }
+	}
 	input[type="checkbox"] { accent-color: var(--accent); }
 	form { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
 
@@ -260,13 +274,15 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Indexed projects</h2>
 	<p class="hint" data-i18n>Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.</p>
 	<div id="code-projects"></div>
-	<h2 data-i18n>Find a symbol</h2>
-	<form id="code-search">
-		<span data-i18n>Project</span> <select name="root" aria-label="Project"></select>
-		<label><span data-i18n>Words</span> <input name="q" required placeholder="protect refusal"></label>
-		<button data-i18n>Search</button>
-	</form>
-	<div id="code-results"></div>
+	<div id="code-find" hidden>
+		<h2 data-i18n>Find a symbol</h2>
+		<form id="code-search">
+			<span data-i18n>Project</span> <select name="root" aria-label="Project"></select>
+			<label><span data-i18n>Words</span> <input name="q" required placeholder="protect refusal"></label>
+			<button data-i18n>Search</button>
+		</form>
+		<div id="code-results"></div>
+	</div>
 </section>
 
 <section id="tab-chat" hidden>
@@ -1085,7 +1101,8 @@ async function loadCode() {
 		{ title: t("Files"), num: true, value: (r) => r.files },
 		{ title: t("Symbols"), num: true, value: (r) => r.symbols.toLocaleString(language) },
 		{ title: t("Up to date at"), value: (r) => date(r.indexedAt) },
-	]);
+	], t("No project yet. Ask your agent a question about your code: the project will show up here, with a search for its symbols."));
+	document.getElementById("code-find").hidden = projects.length === 0;
 	const select = document.querySelector("#code-search select");
 	const chosen = select.value;
 	select.innerHTML = projects.map((p) => "<option>" + escape(p.root) + "</option>").join("");
