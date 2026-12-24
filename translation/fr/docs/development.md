@@ -33,7 +33,7 @@ mise à jour, message sur stderr et plantage, avec sa durée et son résultat ou
 
 - Le fichier reste sur la machine : rien dans Free-Context ne l'envoie, et le dashboard ne le sert pas.
 - Les jetons, clés et mots de passe de forme connue sont masqués, et le dossier personnel est écrit `~`.
-  Ce n'est pas une garantie : relis le fichier avant de le partager. Un agent à qui tu demandes de le
+  Ce n'est pas une garantie : relisez le fichier avant de le partager. Un agent à qui vous demandez de le
   lire envoie ce qu'il lit à son modèle.
 - Chaque texte est coupé à 2 000 caractères. Au-delà de 5 Mo, le fichier devient `debug.log.old`, à la
   place du précédent : 10 Mo au maximum.
@@ -45,7 +45,7 @@ Dans le code, `debug()` et `traced()` de `src/core/debug.ts` ajoutent un événe
 ## Données enregistrées
 
 Un admin peut revenir à une version précédente : elle doit donc pouvoir lire ce que celle-ci a écrit.
-Ajoute des tables et des colonnes (avec une valeur par défaut), sans jamais retirer, renommer ni changer
+Ajoutez des tables et des colonnes (avec une valeur par défaut), sans jamais retirer, renommer ni changer
 le sens d'une de celles que lit une version précédente. La CI le vérifie avec la dernière release
 (`scripts/test-upgrade.mjs`).
 

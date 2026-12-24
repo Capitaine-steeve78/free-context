@@ -4,9 +4,9 @@
 
 ## Signaler une faille
 
-Merci de ne pas ouvrir d'issue publique. Utilise plutôt le signalement privé de GitHub : onglet
-**Security** du dépôt, puis **Report a vulnerability**. Dis ce qui est touché, comment le
-reproduire et ce qu'un attaquant pourrait faire. Tu devrais avoir une réponse sous une semaine.
+Merci de ne pas ouvrir d'issue publique. Utilisez plutôt le signalement privé de GitHub : onglet
+**Security** du dépôt, puis **Report a vulnerability**. Dites ce qui est touché, comment le
+reproduire et ce qu'un attaquant pourrait faire. Vous devriez avoir une réponse sous une semaine.
 
 ## Ce que Free-Context protège, et ce qu'il ne protège pas
 
@@ -47,7 +47,7 @@ utilisateur imbriqué, l'ouverture d'une appli sous macOS. Chaque tentative est 
 isolation pour prouver qu'elle marche, quand c'est possible, puis doit échouer avec. La CI le lance
 sous Linux (bubblewrap) et macOS.
 
-`free-context doctor` montre ce qui s'applique sur ta machine. Considère ce que l'agent y lance
+`free-context doctor` montre ce qui s'applique sur votre machine. Considérez ce que l'agent y lance
 comme ce qu'il lance dans son propre shell tant que doctor n'indique pas une isolation complète.
 
 **Les règles Protect sont une ceinture de sécurité, pas un verrou.** Elles attrapent les erreurs
@@ -83,7 +83,7 @@ qu'il fait.
   n'exécute jamais de code : les commandes tournent toujours sur la machine du développeur. Les
   notes personnelles sont rangées par membre. Les clients légers lui envoient leurs sorties de
   commandes, leurs événements de hooks et ce qui a été indexé pendant son absence : il ne parle en
-  HTTP simple que sur un réseau de confiance, mets-le derrière HTTPS sinon. Le client garde son
+  HTTP simple que sur un réseau de confiance, mettez-le derrière HTTPS sinon. Le client garde son
   jeton dans `client.json` (lisible par son seul utilisateur sous Linux et macOS).
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers qui en ont besoin (gateway,
@@ -91,10 +91,10 @@ qu'il fait.
   à jour peut ouvrir une connexion réseau. La recherche sémantique télécharge son modèle une fois.
   La mise à jour lit GitHub : toutes les cinq minutes, un fichier public qui dit quelle version est
   la plus récente ([docs/install.md](docs/install.md#mises-à-jour)), et les releases. Elle n'envoie
-  rien sur toi.
-- Un skill venu d'un dépôt est un ordre donné à l'agent. Il n'est installé qu'après que tu as vu son
-  texte ; une mise à jour s'installe seule uniquement depuis un dépôt vérifié par le projet ou par toi
-  (ou si tu le demandes), trois jours après avoir été vue, et jamais si elle apporte un script, un
+  rien sur vous.
+- Un skill venu d'un dépôt est un ordre donné à l'agent. Il n'est installé qu'après que vous avez vu son
+  texte ; une mise à jour s'installe seule uniquement depuis un dépôt vérifié par le projet ou par vous
+  (ou si vous le demandez), trois jours après avoir été vue, et jamais si elle apporte un script, un
   site, un paquet ou des caractères cachés. Ces contrôles lisent le texte et ne peuvent pas juger une
   instruction : voir [docs/skills.md](docs/skills.md#les-mises-à-jour).
 - Le mode dev ([docs/development.md](docs/development.md#trouver-un-bug--le-mode-dev)), désactivé par

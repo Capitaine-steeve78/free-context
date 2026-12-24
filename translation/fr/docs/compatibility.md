@@ -11,7 +11,7 @@ les outils, mais aucun des hooks.
 | Fonctionnalité | Claude Code (terminal, bureau, IDE) | Claude.ai | App mobile Claude | OpenClaw | Autres agents MCP |
 | --- | --- | --- | --- | --- | --- |
 | Installation en une commande (`free-context install`) | ✅ | ❌ connecteur ajouté à la main | ❌ utilise le connecteur ajouté sur Claude.ai | ❌ plugin copié à la main | ❌ serveur MCP ajouté à la main |
-| Exécuter du code sans remplir le contexte (`ctx_execute`) | ✅ | ❌ rien ne tourne sur ta machine | ❌ idem | ❌ pas encore de MCP | ✅ |
+| Exécuter du code sans remplir le contexte (`ctx_execute`) | ✅ | ❌ rien ne tourne sur votre machine | ❌ idem | ❌ pas encore de MCP | ✅ |
 | Sandbox isolé pour ce code | ✅ sous Windows, JavaScript et TypeScript seulement | ❌ | ❌ | ❌ | ✅ idem |
 | Indexer et chercher (`ctx_index`, `ctx_search`, pages et sites web) | ✅ | ✅ l'index du serveur partagé | ✅ idem | ❌ | ✅ |
 | Recherche sémantique | ✅ | ✅ | ✅ | ❌ | ✅ |

@@ -14,6 +14,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 - **A Journal tab in the dashboard.** It shows what the Protect rules did: each action blocked, sent to you for confirmation or, in audit mode, only noted. A cloud thread can leave its journal in the files of your Claude project, for you to import here. See [the journal](https://github.com/Capitaine-steeve78/free-context/blob/main/docs/protect.md#the-journal).
 - **A cursor in the popups.** The titles of the dashboard's popups end with a blinking `_`, like a terminal. It stays still if your system asks for less motion.
+- **A more formal French.** The French texts of the dashboard and the French documentation now say "vous" everywhere. The English texts do not change.
 - **The bar of the menu slides.** On a computer, the bar beside the current tab slides to the one you choose, unless your system asks for less motion.
 
 ## Fixes

@@ -21,7 +21,7 @@ sans télémétrie.
 ## Installation
 
 Chaque release GitHub contient un binaire autonome pour Windows (x64), Linux (x64, arm64) et macOS
-(puces Apple) : rien d'autre à installer. Seuls les scripts que lance ton agent ont besoin de leur
+(puces Apple) : rien d'autre à installer. Seuls les scripts que lance votre agent ont besoin de leur
 langage sur la machine (Node.js, Python...).
 
 ```sh
@@ -34,19 +34,19 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.ps1 | iex
 ```
 
-Le script télécharge le binaire de la dernière release pour ton système, dans `~/.local/bin`
-(Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à ton PATH), puis
-branche Free-Context sur les agents qu'il trouve. Redémarre ensuite ton agent. Sans binaire pour
-ton système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul
+Le script télécharge le binaire de la dernière release pour votre système, dans `~/.local/bin`
+(Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à votre PATH), puis
+branche Free-Context sur les agents qu'il trouve. Redémarrez ensuite votre agent. Sans binaire pour
+votre système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul
 pendant qu'il tourne, vers la dernière version du canal choisi : environ une heure après sa sortie,
-ou en 15 minutes pour une mise à jour de sécurité critique. La nouvelle version sert une fois ton
+ou en 15 minutes pour une mise à jour de sécurité critique. La nouvelle version sert une fois votre
 agent redémarré. [Comment marchent les mises à jour](docs/install.md#mises-à-jour).
 
-Le script pose deux questions. D'abord, comment tu vas l'utiliser : tout sur cette machine, branché
-sur tes agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans réglage
-d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du serveur et ton
+Le script pose deux questions. D'abord, comment vous allez l'utiliser : tout sur cette machine, branché
+sur vos agents (par défaut) ; un [serveur d'équipe](docs/team-server.md) seulement, sans réglage
+d'agent ; ou un client léger d'un serveur d'équipe, qui demande ensuite l'adresse du serveur et votre
 jeton. Ensuite, quoi installer : la dernière release (par défaut), la dernière pre-release, ou,
-construite depuis le code source avec Node.js 24+, la branche main ou une version de ton choix. Sans
+construite depuis le code source avec Node.js 24+, la branche main ou une version de votre choix. Sans
 terminal, les choix par défaut s'appliquent. Des variables répondent sans demander :
 `FREE_CONTEXT_MODE=all|server|client` (avec `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN` pour un
 client) et `FREE_CONTEXT_CHANNEL=stable|prerelease|main|v0.7.0`. [Ce que l'installation
@@ -56,8 +56,8 @@ change](docs/install.md).
 
 | Commande                          | Ce qu'elle fait                                                     |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `free-context install`            | Branche Free-Context sur tes agents (`--scope project` : ce dossier seulement). |
-| `free-context uninstall`          | Le retire de tes agents.                                            |
+| `free-context install`            | Branche Free-Context sur vos agents (`--scope project` : ce dossier seulement). |
+| `free-context uninstall`          | Le retire de vos agents.                                            |
 | `free-context doctor`             | Vérifie l'installation.                                             |
 | `free-context dashboard`          | Lance le dashboard local : ouvre http://127.0.0.1:8788.             |
 | `free-context server`             | Lance un serveur d'équipe : serveur partagé, gateway et dashboard ensemble. |
@@ -68,7 +68,7 @@ change](docs/install.md).
 | `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, toutes langues, léger ou aucun). |
 | `free-context update`             | Installe tout de suite la dernière version (`--check` pour seulement regarder). |
 
-Dans Claude Code, tape `/free-context` pour voir ce qui a été économisé, vérifier l'installation,
+Dans Claude Code, tapez `/free-context` pour voir ce qui a été économisé, vérifier l'installation,
 mettre à jour, ouvrir le dashboard ou chercher
 ([la commande](docs/install.md#la-commande-free-context-dans-claude-code)).
 
@@ -84,14 +84,14 @@ par morceaux). Sur
 une session entière, l'économie est bien plus petite : les sorties de commandes ne sont qu'une
 partie de ce que lit le modèle ([banc d'essai et ses limites](BENCHMARKS.md)). Les hooks bloquent la
 lecture complète des fichiers de plus de 50 Ko, et un court résumé de la session est rendu à l'agent
-après qu'il a compacté son contexte. Tu es prévenu quand une session est devenue si grosse que la
+après qu'il a compacté son contexte. Vous êtes prévenu quand une session est devenue si grosse que la
 compacter ferait gagner beaucoup.
 
 Autour de ce cœur : une [mémoire de projet](docs/memory.md) gardée d'une session à l'autre, un
 [graphe de code](docs/tools.md) qui dit qui utilise une fonction sans lire les fichiers, la
 [recherche sémantique](docs/semantic-search.md) avec un modèle intégré, des [règles Protect](docs/protect.md)
 qui bloquent les commandes risquées, [trois skills prêts à l'emploi](../../assets/skills)
-et [un marketplace](docs/skills.md) qui en tient d'autres à jour depuis les dépôts que tu suis, une [gateway auto-hébergée](docs/gateway.md) qui compte les
+et [un marketplace](docs/skills.md) qui en tient d'autres à jour depuis les dépôts que vous suivez, une [gateway auto-hébergée](docs/gateway.md) qui compte les
 jetons et les coûts par développeur, et un [dashboard Insight](docs/dashboard.md). Une équipe peut
 partager un [serveur](docs/team-server.md), avec des clients légers, l'accès depuis
 [Claude.ai et le mobile](docs/claude-ai-connector.md) et, si un admin l'active, un [chat entre les

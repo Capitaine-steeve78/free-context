@@ -47,7 +47,7 @@ L'adaptateur de cet agent (`src/adapters/`) le transforme en événement interne
 Ajouter un agent, c'est écrire un adaptateur et ses fixtures ; le cœur ne change pas.
 `test/adapter-contract.ts` fait passer les mêmes vérifications à chaque adaptateur.
 
-## 3. Gateway : un proxy que tu héberges
+## 3. Gateway : un proxy que vous hébergez
 
 `free-context gateway` écoute sur le port 8787. Une requête passe par une liste de middlewares
 (`src/gateway/pipeline.ts` : comptes, quota, limite de débit), est transmise à la vraie API avec
@@ -63,11 +63,11 @@ fichiers SQLite et en lignes JSON : `index.sqlite`, `stats.sqlite`, `sessions.sq
 
 Le réseau ne sert qu'à :
 
-- le gateway, vers l'API que tu as choisie ;
+- le gateway, vers l'API que vous avez choisie ;
 - `ctx_fetch_and_index` et `ctx_crawl`, vers le site demandé par l'agent ;
-- la recherche sémantique, pour télécharger son modèle une fois (ou vers ton Ollama, si tu l'as choisi) ;
+- la recherche sémantique, pour télécharger son modèle une fois (ou vers votre Ollama, si vous l'avez choisi) ;
 - les mises à jour, pour lire la dernière version sur GitHub et la télécharger ;
-- les skills que tu suis et les listes officielles, lus sur GitHub ([skills](docs/skills.md)) ;
-- un client léger, vers ton propre [serveur d'équipe](docs/team-server.md).
+- les skills que vous suivez et les listes officielles, lus sur GitHub ([skills](docs/skills.md)) ;
+- un client léger, vers votre propre [serveur d'équipe](docs/team-server.md).
 
 Un test échoue si un autre fichier source peut ouvrir une connexion réseau.

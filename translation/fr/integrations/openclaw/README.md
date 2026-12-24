@@ -3,7 +3,7 @@
 > **État : pas encore testé avec un vrai OpenClaw.** Écrit d'après la documentation publique des
 > plugins OpenClaw ([hooks](https://docs.openclaw.ai/plugins/hooks), [outils](https://docs.openclaw.ai/tools)).
 > Les noms des paramètres des outils `read`, `write` et `edit` n'y sont pas documentés : le plugin
-> suppose `path`. Signale ce que tu observes.
+> suppose `path`. Signalez ce que vous observez.
 
 Ce plugin transmet les hooks d'OpenClaw à la CLI Free-Context, pour qu'OpenClaw ait les mêmes
 protections que Claude Code :
@@ -17,12 +17,12 @@ protections que Claude Code :
 
 ## Installation
 
-1. Compile Free-Context : `npm install && npm run build` à la racine du dépôt.
-2. Indique au plugin comment lancer la CLI, par exemple
+1. Compilez Free-Context : `npm install && npm run build` à la racine du dépôt.
+2. Indiquez au plugin comment lancer la CLI, par exemple
    `FREE_CONTEXT_CLI="node /chemin/vers/free-context/dist/cli.js"` (par défaut : `free-context` dans le PATH).
-3. Installe ce dossier comme plugin OpenClaw, en suivant la documentation des plugins d'OpenClaw.
+3. Installez ce dossier comme plugin OpenClaw, en suivant la documentation des plugins d'OpenClaw.
 4. `message_received` demande l'accès aux conversations : le manifeste le demande
-   (`contracts.conversationAccess`) ; selon ta configuration d'OpenClaw, il peut aussi falloir
+   (`contracts.conversationAccess`) ; selon votre configuration d'OpenClaw, il peut aussi falloir
    `hooks.allowConversationAccess: true`.
 
 Chaque hook lance la CLI (environ 0,2 s sur un portable de 2014). Si Free-Context échoue, le plugin

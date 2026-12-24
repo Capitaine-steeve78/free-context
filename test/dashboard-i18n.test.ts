@@ -82,6 +82,12 @@ describe("dashboard translation", () => {
 		for (const [english, french] of Object.entries(FR))
 			expect(names(french), english).toEqual(names(english));
 	});
+
+	it("says vous, never tu", () => {
+		const tu =
+			/(?<!\p{L})(tu|te|toi|ton|ta|tes|tiens?|tiennes?|t['’]\p{L}+)(?!\p{L})/iu;
+		expect(Object.values(FR).filter((french) => tu.test(french))).toEqual([]);
+	});
 });
 
 /** Runs the page's own code from `start` to `end`, and returns what `result` gives. */
