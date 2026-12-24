@@ -13,7 +13,7 @@ describe("free-context search", () => {
 	it("finds from the shell what a hook put aside", () => {
 		const dataDir = newDataDir();
 		const store = new Store(join(dataDir, "index.sqlite"));
-		store.indexOutput("shell-1", "the pear is ripe");
+		store.indexOutput("shell-1", "the pear \u001b]0;title\u0007is ripe");
 		store.indexOutput("shell-2", "the pear is green");
 		store.close();
 		const search = (...args: string[]) =>
@@ -22,7 +22,7 @@ describe("free-context search", () => {
 				env: { ...process.env, FREE_CONTEXT_DATA_DIR: dataDir },
 			});
 		expect(search("pear", "--source", "shell-1")).toBe(
-			"### shell-1\nthe pear is ripe\n",
+			"### shell-1\nthe pear ]0;titleis ripe\n",
 		);
 		expect(search("zebra")).toContain("No results");
 	});

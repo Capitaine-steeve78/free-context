@@ -23,6 +23,7 @@ import {
 	loadProtectFile,
 	loadTeamProtectFile,
 } from "./core/protect.js";
+import { withoutInvisible } from "./core/secrets.js";
 import { Stats } from "./core/stats.js";
 import { formatPassages, Store } from "./core/store.js";
 import { handedOver, restartOnNewVersion } from "./dashboard/restart.js";
@@ -259,9 +260,11 @@ function runSearch(query: string, source: string | undefined, limit: number) {
 	const store = new Store(join(dataDir, "index.sqlite"));
 	const stats = new Stats(join(dataDir, "stats.sqlite"));
 	try {
-		const answer =
-			formatPassages(store.search(query, limit, undefined, source)) ||
-			`No results for '${query}'.`;
+		const passages = formatPassages(
+			store.search(query, limit, undefined, source),
+		);
+		// A web page or a log may hold sequences that a terminal obeys.
+		const answer = withoutInvisible(passages) || `No results for '${query}'.`;
 		// As for ctx_search: taken off what the other tools kept out.
 		stats.record("ctx_search", 0, Buffer.byteLength(answer));
 		console.log(answer);
