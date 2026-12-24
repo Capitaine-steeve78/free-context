@@ -385,6 +385,16 @@ describe("chat on a team server", () => {
 		const ann = await agentOf("ann");
 		await call(ann, "chat_send", { to: "bob", text: "last one" });
 		expect((await api("bob")).body.messages).not.toEqual([]);
+		// Turned off by an admin: a member reads no earlier message, in the dashboard or by their agent.
+		const off = { enabled: false, delivery: "prompt" };
+		expect((await api("root", "PUT", "", off)).status).toBe(200);
+		expect((await api("bob")).body.messages).toEqual([]);
+		expect((await api("ann")).body.messages).toEqual([]);
+		expect((await api("root")).body.messages).not.toEqual([]);
+		const read = await call(ann, "chat_read", { last: 5 });
+		expect(read.text).toContain("turned the chat off");
+		expect(read.text).not.toContain("last one");
+		// A damaged file counts as off too.
 		writeFileSync(join(dataDir, "chat.json"), "{ broken");
 		// Members no longer read the old messages; admins do.
 		expect((await api("bob")).body.messages).toEqual([]);
