@@ -49,6 +49,11 @@ export interface AgentAdapter {
 	): string;
 	/** Plugs Free-Context into the agent (MCP, hooks). Returns the list of what was done. Absent if the agent does not allow it. */
 	install?(options: InstallOptions): Promise<string[]>;
+	/**
+	 * After an update: gives the hooks install() added to this user the form of this version. Changes
+	 * nothing if they start another copy of Free-Context, or were removed. True if it changed them.
+	 */
+	refresh?(command: string[]): boolean;
 	/** Exactly undoes what install() did. */
 	uninstall?(options: InstallOptions): Promise<string[]>;
 }

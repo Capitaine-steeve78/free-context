@@ -11,6 +11,7 @@ import {
 import {
 	addHooks,
 	choosePermissions,
+	refresh,
 	removeHooks,
 	updateSettingsFile,
 } from "../src/adapters/claude-code-install.js";
@@ -66,6 +67,34 @@ describe("installation in Claude Code", () => {
 		expect(
 			addHooks({ hooks: { PreToolUse: [{ hooks: [old] }] } }, command),
 		).toEqual(addHooks({}, command));
+	});
+
+	it("are brought up to date after an update, only those that start this program", () => {
+		const file = join(
+			mkdtempSync(join(tmpdir(), "free-context-refresh-")),
+			"settings.json",
+		);
+		const exe = "C:\\Some Folder\\free-context.exe";
+		const old = {
+			matcher: "Bash",
+			hooks: [
+				{ type: "command", command: `"${exe}" hook --agent claude-code` },
+			],
+		};
+		const write = (settings: object) =>
+			writeFileSync(file, JSON.stringify(settings));
+		const read = () => JSON.parse(readFileSync(file, "utf8"));
+
+		write({ hooks: { PreToolUse: [old, otherHook] } });
+		expect(refresh(["D:\\another\\free-context.exe"], file)).toBe(false);
+		expect(refresh([exe], file)).toBe(true);
+		expect(read()).toEqual(
+			addHooks({ hooks: { PreToolUse: [otherHook] } }, [exe]),
+		);
+		expect(refresh([exe], file)).toBe(false);
+		// Not installed, or removed: nothing is added.
+		write({ hooks: { PreToolUse: [otherHook] } });
+		expect(refresh([exe], file)).toBe(false);
 	});
 
 	it("uninstalls without touching other hooks", () => {

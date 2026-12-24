@@ -3,13 +3,12 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { choosePermissions } from "./adapters/claude-code-install.js";
 import { adapters, getAdapter } from "./adapters/index.js";
-import { isStandalone } from "./assets.js";
+import { ownCommand } from "./assets.js";
 import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { forgetOffline } from "./client/offline.js";
@@ -242,10 +241,9 @@ async function runInstall(
 		console.error(`--scope must be user or project.\n${USAGE}`);
 		process.exit(2);
 	}
-	// The agent calls the CLI entry point, not this module.
-	const cliPath = join(dirname(fileURLToPath(import.meta.url)), "cli.js");
+	const program = ownCommand();
 	// The agent will call this file at every hook: it must not live in npx's temporary cache.
-	if (command === "install" && /[\\/]_npx[\\/]/.test(cliPath)) {
+	if (command === "install" && /[\\/]_npx[\\/]/.test(program.join(" "))) {
 		console.error(
 			"Install Free-Context for good first, then run the install from it:\n" +
 				"  see https://github.com/Capitaine-steeve78/free-context#install",
@@ -278,8 +276,7 @@ async function runInstall(
 		const done = await adapter[command]?.({
 			scope,
 			projectDir: process.cwd(),
-			// The binary starts itself; otherwise node runs the CLI entry point (not this module).
-			command: isStandalone() ? [process.execPath] : ["node", cliPath],
+			command: program,
 		});
 		for (const line of done ?? [])
 			console.log(`✓ ${adapter.info.name}: ${line}`);

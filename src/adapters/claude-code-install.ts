@@ -83,10 +83,27 @@ function hookCommand([command = "", ...args]: string[]): Pick<
 	return { command, args: [...args, ...HOOK_ARGS] };
 }
 
+/** Up to v0.9.6, everything was in "command", with quotes. */
+const wholeCommand = ({ command, args = [] }: Hook) =>
+	[command, ...args].join(" ");
+
 const isOurs = (entry: HookEntry) =>
-	entry.hooks.some((h) =>
-		// Up to v0.9.6, everything was in "command".
-		[h.command, ...(h.args ?? [])].join(" ").endsWith(HOOK_SUFFIX),
+	entry.hooks.some((h) => wholeCommand(h).endsWith(HOOK_SUFFIX));
+
+/** Our hooks of these settings, whatever their place among the others. */
+const ourHooks = (settings: Settings) =>
+	JSON.stringify(
+		Object.entries(settings.hooks ?? {})
+			.flatMap(([event, entries]) =>
+				entries
+					.filter(isOurs)
+					.map(({ matcher, hooks }) => [
+						event,
+						matcher ?? "",
+						...hooks.map((h) => [h.command, h.args ?? []]),
+					]),
+			)
+			.sort(),
 	);
 
 /** Returns a copy of the settings without any Free-Context hook entry. */
@@ -203,6 +220,23 @@ export async function install(options: InstallOptions): Promise<string[]> {
 		`MCP server '${MCP_NAME}' declared (scope ${options.scope})`,
 		addCommand(dirname(file)),
 	];
+}
+
+export function refresh(
+	command: string[],
+	file = settingsPath({ scope: "user", projectDir: "" }),
+): boolean {
+	const settings = readSettings(file);
+	const own = wholeCommand({ type: "command", ...hookCommand(command) });
+	const startsThis = Object.values(settings.hooks ?? {})
+		.flat()
+		.flatMap((entry) => entry.hooks)
+		.some((h) => wholeCommand(h).replaceAll('"', "") === own);
+	if (!startsThis) return false;
+	if (ourHooks(addHooks(settings, command)) === ourHooks(settings))
+		return false;
+	updateSettingsFile(file, (s) => addHooks(s, command));
+	return true;
 }
 
 export async function uninstall(options: InstallOptions): Promise<string[]> {
