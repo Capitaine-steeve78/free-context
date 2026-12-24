@@ -47,8 +47,9 @@ Un hook qui échoue ne bloque jamais l'agent : il continue, et l'erreur est écr
 relance une fois `free-context install` pour ajouter le hook `PreCompact` et la commande
 `/free-context`.
 
-**Tu viens de la v0.9.5 ou d'avant, sous Windows ?** Relance `free-context install` une fois : ça ajoute
-aux hooks l'outil PowerShell, le terminal principal de Claude Code là-bas.
+**Tu viens de la v0.9.6 ou d'avant, sous Windows ?** Relance `free-context install` une fois : les
+hooks couvrent alors l'outil PowerShell, le terminal principal de Claude Code là-bas, et marchent
+sans Git pour Windows. Il faut Claude Code 2.1.139 ou plus récent.
 
 ## En plugin Claude Code
 

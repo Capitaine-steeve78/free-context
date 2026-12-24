@@ -11,7 +11,6 @@ import {
 import {
 	addHooks,
 	choosePermissions,
-	hookCommand,
 	removeHooks,
 	updateSettingsFile,
 } from "../src/adapters/claude-code-install.js";
@@ -26,7 +25,7 @@ import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
 import { connect } from "./helpers.js";
 
-const command = hookCommand('node "/opt/free-context/dist/cli.js"');
+const command = ["node", "/opt/free-context/dist/cli.js"];
 const otherHook = {
 	matcher: "Write",
 	hooks: [{ type: "command", command: "mon-script.sh" }],
@@ -40,7 +39,11 @@ describe("installation in Claude Code", () => {
 		);
 		expect(settings.model).toBe("opus");
 		expect(settings.hooks?.PreToolUse).toHaveLength(2);
-		expect(settings.hooks?.PreToolUse?.[1]?.hooks[0]?.command).toBe(command);
+		// Without a shell: PowerShell does not run a quoted path.
+		expect(settings.hooks?.PreToolUse?.[1]?.hooks[0]).toMatchObject({
+			command: "node",
+			args: ["/opt/free-context/dist/cli.js", "hook", "--agent", "claude-code"],
+		});
 	});
 
 	it("does not create a duplicate when installing twice", () => {
@@ -53,6 +56,16 @@ describe("installation in Claude Code", () => {
 			"PreCompact",
 			"SessionStart",
 		]);
+	});
+
+	it("replaces the hooks of v0.9.6 and older, all in one line", () => {
+		const old = {
+			type: "command",
+			command: '"C:\\free-context.exe" hook --agent claude-code',
+		};
+		expect(
+			addHooks({ hooks: { PreToolUse: [{ hooks: [old] }] } }, command),
+		).toEqual(addHooks({}, command));
 	});
 
 	it("uninstalls without touching other hooks", () => {

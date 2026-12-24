@@ -279,7 +279,7 @@ async function runInstall(
 			scope,
 			projectDir: process.cwd(),
 			// The binary starts itself; otherwise node runs the CLI entry point (not this module).
-			command: isStandalone() ? `"${process.execPath}"` : `node "${cliPath}"`,
+			command: isStandalone() ? [process.execPath] : ["node", cliPath],
 		});
 		for (const line of done ?? [])
 			console.log(`✓ ${adapter.info.name}: ${line}`);

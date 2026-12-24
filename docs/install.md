@@ -42,8 +42,9 @@ in the data folder.
 **Updating from v0.6.1 or older?** Updates do not touch your agent's settings: run
 `free-context install` once more to add the `PreCompact` hook and the `/free-context` command.
 
-**Updating from v0.9.5 or older on Windows?** Run `free-context install` once more: it adds the
-PowerShell tool, Claude Code's main shell there, to the hooks.
+**Updating from v0.9.6 or older on Windows?** Run `free-context install` once more: the hooks then
+cover the PowerShell tool, Claude Code's main shell there, and work without Git for Windows. They need
+Claude Code 2.1.139 or newer.
 
 ## As a Claude Code plugin
 
