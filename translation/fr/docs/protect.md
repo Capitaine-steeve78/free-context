@@ -9,7 +9,7 @@ langages (c'est le texte du script qui est testé : un script qui construit un n
 son exécution passe au travers), et les règles de lecture aux fichiers donnés à `ctx_index` ou
 montrés par `code_context`.
 
-Règles par défaut : `rm -rf` sur la racine, le dossier personnel, tout le dossier courant ou un
+Règles par défaut : `rm -rf` (ou `Remove-Item -Recurse` dans PowerShell) sur la racine, le dossier personnel, tout le dossier courant ou un
 joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
 `.env`, aussi depuis une commande shell ou un script (confirmation) ; écriture hors du dossier du
 projet (confirmation) ; changer les réglages de Claude Code ou lancer `free-context permissions` pour

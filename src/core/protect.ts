@@ -62,6 +62,16 @@ export const DEFAULT_RULES: ProtectRule[] = [
 			"Recursive deletion is too broad (root, home folder, wildcard or entire current folder). Target a specific folder.",
 	},
 	{
+		id: "remove-item-large",
+		kind: "shell",
+		// The same in PowerShell, where the options may come after the folder. "rm" and the like are
+		// its short names for Remove-Item; "rm" alone needs -Force here, as in rm -rf.
+		command: String.raw`(\brm\b(?=[^;|&\n]*\s-fo(r|rc|rce)?\b)|\b(remove-item|ri|rmdir|rd|del|erase)\b)(?=[^;|&\n]*\s-r(e|ec|ecu|ecur|ecurs|ecurse)?\b)(?=[^;|&\n]*\s["']?(?=[^\s"';|&-])([~.]|[a-z]:|\$home|\$env:userprofile)?[\\/]?\*?["']?(\s*[;|&\n]|\s+-|\s*$))`,
+		action: "deny",
+		message:
+			"Recursive deletion is too broad (root, home folder, wildcard or entire current folder). Target a specific folder.",
+	},
+	{
 		id: "git-force-push",
 		kind: "shell",
 		// --force or -f, but not --force-with-lease, which is the safer version.

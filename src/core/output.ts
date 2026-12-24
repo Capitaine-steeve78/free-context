@@ -28,9 +28,11 @@ export function showsSource(command: string): boolean {
 	return (
 		!/[<>`]|\$\(/.test(bare) &&
 		!/\.(log|jsonl|csv|tsv|txt|out)\b/.test(command) &&
-		parts.some((part) => /^(cat|sed -n|nl)\b/.test(part)) &&
+		parts.some((part) =>
+			/^(cat|sed -n|nl|get-content|gc|type)\b/i.test(part),
+		) &&
 		parts.every((part) =>
-			/^(cat|sed -n|nl|head|tail|grep|git grep|cut|echo|cd|ls|pwd)\b|^$/.test(
+			/^(cat|sed -n|nl|get-content|gc|type|head|tail|select-object|grep|git grep|select-string|sls|cut|echo|cd|set-location|ls|get-childitem|dir|pwd)\b|^$/i.test(
 				part,
 			),
 		)
