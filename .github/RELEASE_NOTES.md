@@ -8,12 +8,16 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.9.3 - A dashboard that follows updates
+# v0.9.4 - Savings you can trust
 
 ## New
 
-- **The dashboard restarts by itself.** After an update, or a return to an earlier version, a running dashboard goes on with the new version and the open page reloads: same tab, still signed in. A text you are writing is not lost: the page waits until it is saved. On a light client, the page also reloads when the team server restarts.
-- **A clearer Skills page.** The list first, then one skill at a time: when to use it, its instructions and its files, saved with one button. The empty page explains what a skill is.
-- **Import a skill from a `.zip`**, instead of a folder. You see everything before it is saved.
+- **Honest savings figures.** The percentage on the Home tab was only about the outputs that went through Free-Context, but looked like a share of the whole context, and it was too high. It now says what it is a share of. It no longer counts outputs that Claude Code shortens by itself (30,000 characters or more), nor the HTML around web pages, and it takes off what searches read back. Expect lower numbers than before, for past days too.
+- **The share of your whole context.** The Context tab estimates how much of your latest Claude Code sessions Free-Context spared, less what its own tools and searches cost. It can be negative.
+- **Empty tabs explain themselves.** An empty tab (Charts, Memory, Code, Chat) shows a popup over a blurred, made-up example that says how to fill it. Activity is now called Home, and hides its parts without data.
 
-Your agent still has to be restarted by you. For this update only, restart the dashboard by hand too: v0.9.2 does not know how to do it.
+## Fixed
+
+- Shell outputs of 30,000 characters or more are now indexed whole, up to 20 MB (2 MB from a light client). Only their start was, although the agent was told that all of it could be searched.
+
+Restart your agent after the update. From v0.9.3, a running dashboard restarts by itself.

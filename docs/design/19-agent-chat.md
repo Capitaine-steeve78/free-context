@@ -115,7 +115,7 @@ constants for now. Messages are deleted after 30 days, even while the chat is of
 chat still gives the messages sent less than 24 hours ago.
 
 ## Dashboard
-A **Chat** tab, refreshed every 15 s like Activity: time, sender, recipient, project, text, with a filter
+A **Chat** tab, refreshed every 15 s like Home: time, sender, recipient, project, text, with a filter
 by member; an admin also chooses there when messages arrive. Off: the message decided above, in a popup over blurred, made-up messages (never real ones: a blur does not
 hide the page's source), with the earlier messages under it for an admin. On a machine without a team server: it says that the chat
 needs one.
