@@ -68,6 +68,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	button:hover { border-color: var(--text); color: var(--bright); }
 	button.danger { color: var(--error); border-color: transparent; padding: .2rem .4rem; }
 	button.danger:hover { border-color: var(--error); }
+	/* Going back to an earlier version. */
+	button.go-back { color: #ff2d2d; border-color: #ff2d2d; }
+	button.go-back:hover { color: #000; background: #ff2d2d; border-color: #ff2d2d; }
 	:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 	input, textarea, select { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
 	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
@@ -1121,7 +1124,7 @@ async function keptVersions(info) {
 	try { kept = await api("api/versions"); } catch { return ""; } // an older team server
 	if (kept.length === 0) box.append(el("p", { class: "empty" }, t("None yet: the next update will keep the version it replaces.")));
 	for (const { version, replacedAt, flaw } of kept) {
-		const restore = el("button", { type: "button" }, t("Go back to {version}", { version }));
+		const restore = el("button", { type: "button", class: "go-back" }, t("Go back to {version}", { version }));
 		restore.onclick = () => {
 			const question = t("Go back to Free-Context {version}?", { version });
 			if (!confirm(flaw ? t("Known critical security flaw") + ". " + question : question)) return;
