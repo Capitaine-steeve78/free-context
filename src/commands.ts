@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { choosePermissions } from "./adapters/claude-code-install.js";
 import { adapters, getAdapter } from "./adapters/index.js";
-import { ownCommand } from "./assets.js";
+import { isStandalone, ownCommand } from "./assets.js";
 import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { forgetOffline } from "./client/offline.js";
@@ -54,7 +54,12 @@ import {
 	setRemoteAccess,
 	setServerDashboard,
 } from "./shared/remote.js";
-import { askWhatToRemove, removeData, removeProgram } from "./uninstall.js";
+import {
+	askWhatToRemove,
+	removeData,
+	removePathLine,
+	removeProgram,
+} from "./uninstall.js";
 import { saveUpdateSettings, update, updateFileSchema } from "./update.js";
 import { watchUpdates } from "./update-watch.js";
 import { VERSION } from "./version.js";
@@ -275,6 +280,13 @@ function runSearch(query: string, source: string | undefined, limit: number) {
 }
 
 async function runUninstall(agent: string | undefined, scope: string) {
+	// The systemd service of install.sh: its own user cannot remove it.
+	if (process.execPath === "/var/lib/free-context/bin/free-context") {
+		console.error(
+			"This is the team server's service. To remove it: curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service",
+		);
+		process.exit(1);
+	}
 	const { dataDir } = loadConfig();
 	// Only one agent or one project: Free-Context stays for the others.
 	const whole = !agent && scope === "user";
@@ -297,7 +309,9 @@ async function runUninstall(agent: string | undefined, scope: string) {
 	}
 	const dataDone = remove === "program" || removeData(folders);
 	if (remove === "program") console.log(`Your data stays in ${dataDir}`);
-	if (!removeProgram() || !dataDone) process.exitCode = 1;
+	const programDone = removeProgram();
+	if (programDone && isStandalone()) removePathLine();
+	if (!programDone || !dataDone) process.exitCode = 1;
 }
 
 async function runInstall(

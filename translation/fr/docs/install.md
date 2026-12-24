@@ -174,6 +174,9 @@ La commande demande d'abord quoi supprimer, et ne fait rien avant votre réponse
 Si vous changez d'avis, rien n'est supprimé. Ce qui est dans vos projets (`.free-context/`) reste
 toujours, tout comme les données d'un serveur d'équipe auquel vous étiez connecté.
 
+Pour passer d'un client léger au mode local, gardez le programme :
+`free-context uninstall --agent claude-code`, puis `free-context install`.
+
 Avec `--agent <id>` ou `--scope project`, la commande retire seulement Free-Context de cet agent ou de
 ce projet. Sans terminal (un script, un agent), elle le retire seulement de vos agents : ni le
 programme ni vos données ne sont supprimés. Un programme construit depuis le code source se retire avec

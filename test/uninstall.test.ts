@@ -101,4 +101,30 @@ describe("uninstall", () => {
 		expect(run.stdout, run.stderr).toContain("are still there");
 		expect(existsSync(join(data, "index.sqlite"))).toBe(true);
 	});
+
+	it("leaves the team server with --agent, and keeps the program and the data", () => {
+		const home = folder();
+		for (const file of ["client.json", "index.sqlite"])
+			writeFileSync(join(home, file), "{}");
+		const run = spawnSync(
+			process.execPath,
+			[
+				join(import.meta.dirname, "..", "dist", "cli.js"),
+				"uninstall",
+				"--agent",
+				"claude-code",
+			],
+			{
+				encoding: "utf8",
+				env: {
+					PATH: "",
+					HOME: home,
+					USERPROFILE: home,
+					FREE_CONTEXT_DATA_DIR: home,
+				},
+			},
+		);
+		expect(run.status, run.stderr).toBe(0);
+		expect(readdirSync(home)).toEqual(["index.sqlite"]);
+	});
 });

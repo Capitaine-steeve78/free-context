@@ -164,6 +164,9 @@ It first asks what to remove, and does nothing until you answer:
 If you change your mind, nothing is removed. What is in your projects (`.free-context/`) always stays,
 and so does the data of a team server you were connected to.
 
+To go from a light client back to this machine only, keep the program:
+`free-context uninstall --agent claude-code`, then `free-context install`.
+
 With `--agent <id>` or `--scope project`, it only unplugs Free-Context from that agent or that project.
 Without a terminal (a script, an agent), it only unplugs it from your agents: neither the program nor
 your data is deleted. A program built from source is removed with `npm uninstall -g free-context`, which the

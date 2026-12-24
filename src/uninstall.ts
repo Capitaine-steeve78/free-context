@@ -1,7 +1,15 @@
 // What `free-context uninstall` removes besides the agents' settings: the program, and the data when
 // the person says so, in a terminal.
-import { readdirSync, renameSync, rmdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { isStandalone } from "./assets.js";
@@ -77,6 +85,40 @@ export function removeProgram(
 		);
 		return false;
 	}
+}
+
+/** At the end of the line install.sh adds for the PATH. */
+const PATH_MARK = "# added by the Free-Context installer";
+
+/** Takes the line of install.sh out of the shells' files. Never throws: the line does no harm. */
+export function removePathLine(
+	env: NodeJS.ProcessEnv = process.env,
+	home = homedir(),
+): void {
+	const fish = join(
+		env.XDG_CONFIG_HOME || join(home, ".config"),
+		"fish/conf.d/free-context.fish",
+	);
+	for (const file of [
+		join(home, ".bashrc"),
+		join(env.ZDOTDIR || home, ".zshrc"),
+		fish,
+	])
+		try {
+			if (!existsSync(file)) continue;
+			// latin1: every byte of the person's file is written back as it was.
+			const lines = readFileSync(file, "latin1").split("\n");
+			const kept = lines.filter((l) => !l.trimEnd().endsWith(PATH_MARK));
+			if (kept.length === lines.length) continue;
+			if (file === fish) rmSync(file);
+			// In place: a symbolic link (dotfiles) stays one.
+			else writeFileSync(file, kept.join("\n"), "latin1");
+			console.log(`✓ PATH line removed from ${file}`);
+		} catch (error) {
+			console.error(
+				`The PATH line could not be removed from ${file}: ${errorMessage(error)}`,
+			);
+		}
 }
 
 /** Windows does not delete a running program but lets it be moved: to the temporary files. */
