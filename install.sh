@@ -216,6 +216,33 @@ fetch() {
 	curl -fsSL "$@"
 }
 
+# The same for a big file ($1, from $2), with curl's progress bar when the messages go to a terminal.
+fetch_big() {
+	if [ -t 2 ] && curl -fL -# -o "$1" "$2"; then return; fi
+	fetch -o "$1" "$2" 2>/dev/null
+}
+
+# Runs a long command that says nothing. In a terminal, the seconds going by show that it still works.
+busy() {
+	[ -t 2 ] || { "$@"; return; }
+	# Ctrl+C does not reach a background loop: it ends with the installer.
+	(
+		seconds=0
+		while kill -0 $$ 2>/dev/null; do
+			printf '\r    working... %s s' "$seconds"
+			sleep 1
+			seconds=$((seconds + 1))
+		done
+	) >&2 &
+	ticker=$!
+	status=0
+	"$@" || status=$?
+	kill "$ticker" 2>/dev/null || true
+	wait "$ticker" 2>/dev/null || true
+	printf '\r\033[K' >&2
+	return "$status"
+}
+
 # The standalone binary: downloads it to $BIN_DIR. Fails when the release has none for this system.
 install_binary() {
 	# The names given by .github/workflows/release.yml.
@@ -228,7 +255,7 @@ install_binary() {
 	if [ -n "${FREE_CONTEXT_BINARY:-}" ]; then
 		cp "$FREE_CONTEXT_BINARY" "$WORK/free-context"
 	else
-		fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
+		fetch_big "$WORK/free-context" "$DOWNLOAD/$name" || return 1
 		expected=$(announced "$name")
 		[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
 		[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
@@ -247,6 +274,15 @@ install_binary() {
 
 file_sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
+}
+
+# From the source in $WORK/src to a package in $WORK.
+build_package() {
+	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
+	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
+		# Tags before v0.7.0 carry the previous number.
+		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
+		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null)
 }
 
 # Without a binary: npm installs the release archive, or the source it builds.
@@ -273,18 +309,13 @@ https://github.com/$REPO/tags. If the repository is private, set GITHUB_TOKEN (a
 	# Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
 	BUILT_FROM=$REF
 	[ "$REF" != main ] || BUILT_FROM="main, $COMMIT"
-	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
-	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
-		# Tags before v0.7.0 carry the previous number.
-		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
-		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
-		fail "the build failed (see the messages above)."
+	busy build_package || fail "the build failed (see the messages above)."
 	PACKAGE=$(ls "$WORK"/free-context-*.tgz)
 	step "Installing the free-context command"
 	# The binary of an earlier install (npm's own command is a link) would be found first.
 	old="$BIN_DIR/free-context"
 	if [ -f "$old" ] && [ ! -L "$old" ]; then mv -f "$old" "$old.old"; else old=; fi
-	if ! npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
+	if ! busy npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
 		[ -z "$old" ] || mv -f "$old.old" "$old"
 		fail "npm could not install globally. On Linux, try with sudo or set an npm prefix you own."
 	fi
