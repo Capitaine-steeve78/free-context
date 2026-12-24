@@ -119,9 +119,10 @@ export const FR: Record<string, string> = {
 	Add: "Ajouter",
 	Role: "Rôle",
 	Created: "Créé",
+	"Remove {name}?": "Retirer {name} ?",
+	"Their token stops working at once.":
+		"Son jeton cesse de marcher tout de suite.",
 	Remove: "Retirer",
-	"Remove {name}? Their token stops working at once.":
-		"Retirer {name} ? Son jeton cesse de marcher tout de suite.",
 	"Account removed.": "Compte retiré.",
 	"Token for {name} (shown only once, copy it now):":
 		"Jeton de {name} (affiché une seule fois, copie-le maintenant) :",
@@ -259,12 +260,14 @@ export const FR: Record<string, string> = {
 	"Changes not saved yet.": "Modifications pas encore enregistrées.",
 	"Leave without saving your changes?":
 		"Quitter sans enregistrer tes modifications ?",
+	Leave: "Quitter",
 	"This .zip is too big: 2 MB at most.":
 		"Ce .zip est trop gros : 2 Mo au plus.",
 	"From {file}: the instructions and {n} files. Check them, then create the skill.":
 		"Depuis {file} : les instructions et {n} fichiers. Vérifie, puis crée le skill.",
-	"Delete the file {name}? It is really deleted when you save the skill.":
-		"Supprimer le fichier {name} ? Il le sera vraiment quand tu enregistreras le skill.",
+	"Delete the file {name}?": "Supprimer le fichier {name} ?",
+	"It is really deleted when you save the skill.":
+		"Il le sera vraiment quand tu enregistreras le skill.",
 	"This .zip file cannot be read: it is damaged, or of a kind not supported.":
 		"Ce fichier .zip est illisible : il est abîmé, ou d'un type non pris en charge.",
 	"This .zip has no SKILL.md.": "Ce .zip n'a pas de SKILL.md.",
@@ -277,8 +280,9 @@ export const FR: Record<string, string> = {
 	"No skill yet: an admin of the team can add some.":
 		"Aucun skill pour l'instant : un admin de l'équipe peut en ajouter.",
 	"Hidden files left out: {n}.": "Fichiers cachés laissés de côté : {n}.",
-	"The skill {name} already exists. Replace it, with all its files?":
-		"Le skill {name} existe déjà. Le remplacer, avec tous ses fichiers ?",
+	"Replace the skill {name}?": "Remplacer le skill {name} ?",
+	"It already exists: all its files are replaced.":
+		"Il existe déjà : tous ses fichiers seront remplacés.",
 	"{path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.":
 		"{path} : un chemin de fichier utilise des lettres, chiffres, points, tirets et tirets bas, avec 3 dossiers au plus, ex. references/api.md.",
 	"{path}: a file must stay under 100 KB.":
@@ -420,12 +424,15 @@ export const FR: Record<string, string> = {
 		"Le skill {name} est revenu à sa version précédente.",
 	"Verification removed: its updates now wait for your agreement.":
 		"Vérification retirée : ses mises à jour attendent maintenant ton accord.",
-	"{repo} is not verified. Let its skills update by themselves, 3 days after each new version?":
-		"{repo} n'est pas vérifié. Laisser ses skills se mettre à jour tout seuls, 3 jours après chaque nouvelle version ?",
+	"Let the skills of {repo} update by themselves?":
+		"Laisser les skills de {repo} se mettre à jour tout seuls ?",
+	"This repository is not verified. Each new version will install 3 days after it comes out.":
+		"Ce dépôt n'est pas vérifié. Chaque nouvelle version s'installera 3 jours après sa sortie.",
+	"Turn on": "Activer",
 	"Automatic updates on.": "Mises à jour auto activées.",
 	"Automatic updates off.": "Mises à jour auto désactivées.",
-	"Remove {repo}? Its skills stay installed, without updates.":
-		"Retirer {repo} ? Ses skills restent installés, sans mises à jour.",
+	"Its skills stay installed, without updates.":
+		"Ses skills restent installés, sans mises à jour.",
 	"Repository removed.": "Dépôt retiré.",
 	"Repository added: choose its skills below.":
 		"Dépôt ajouté : choisis ses skills ci-dessous.",
@@ -525,6 +532,8 @@ export const FR: Record<string, string> = {
 		"Aucune pour l'instant : la prochaine mise à jour gardera la version qu'elle remplace.",
 	"Go back to {version}": "Revenir à la {version}",
 	"Go back to Free-Context {version}?": "Revenir à Free-Context {version} ?",
+	"Your data is kept. Restart your agent afterwards to use this version.":
+		"Tes données sont gardées. Redémarre ensuite ton agent pour utiliser cette version.",
 	"replaced on {date}": "remplacée le {date}",
 	"Known critical security flaw": "Faille de sécurité critique connue",
 	"Free-Context went back from {version} to {latest}: restart your agent (and the dashboard) to use it.":
@@ -627,10 +636,11 @@ export const FR: Record<string, string> = {
 	"Make the model on this machine": "Fabriquer le modèle sur cette machine",
 	"Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.":
 		"Non coché : l'option n'est pas activée. Le modèle arrive prêt depuis le CDN de Free-Context ; quand le CDN ne l'a pas, il peut être fabriqué ici à la place (135 Mo depuis Hugging Face, environ une minute), sinon les recherches se font sur les mots seuls.",
-	"Make the search model on this machine when the Free-Context CDN does not have it? 135 MB downloaded from Hugging Face, about a minute.":
-		"Fabriquer le modèle de recherche sur cette machine quand le CDN de Free-Context ne l'a pas ? 135 Mo téléchargés depuis Hugging Face, environ une minute.",
-	"Without it, search by meaning is not available: searches use words only. Make it here after all?":
-		"Sans lui, la recherche par le sens n'est pas disponible : les recherches se font sur les mots seuls. Le fabriquer ici quand même ?",
+	"Make the search model on this machine when the Free-Context CDN does not have it?":
+		"Fabriquer le modèle de recherche sur cette machine quand le CDN de Free-Context ne l'a pas ?",
+	"135 MB downloaded from Hugging Face, about a minute. Without it, search by meaning is not available: searches use words only.":
+		"135 Mo téléchargés depuis Hugging Face, environ une minute. Sans lui, la recherche par le sens n'est pas disponible : les recherches se font sur les mots seuls.",
+	"Make it here": "Le fabriquer ici",
 	"Empty: the engine's default model.":
 		"Vide : le modèle par défaut du moteur.",
 	"Let that code use the internet and local servers.":
