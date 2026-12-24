@@ -70,7 +70,8 @@ known critical flaw. Nothing about you or your machine is sent. Then:
 A machine that was off or offline catches up when it is back. Once a day the binary also asks GitHub
 directly, in case that file cannot be read. What is installed is always the official release of your
 channel, checked by its SHA-256. The running program keeps the old version until your agent
-restarts; for a critical update, the agent and the dashboard say so.
+restarts (a dashboard [restarts by itself](dashboard.md)); for a critical update, the agent and the
+dashboard say so.
 
 `free-context update` updates now, `--check` only looks. `free-context update auto off` stops the
 automatic installs: a critical update is then only announced.

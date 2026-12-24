@@ -297,6 +297,17 @@ export const FR: Record<string, string> = {
 	"Cache write 5 min": "Cache écrit 5 min",
 	"Cache write 1 h": "Cache écrit 1 h",
 	"Installing the update…": "Installation de la mise à jour…",
+	"Update installed: the dashboard restarts…":
+		"Mise à jour installée : le dashboard redémarre…",
+	"The dashboard could not restart with the version installed: stop it, then start it again.":
+		"Le dashboard n'a pas pu redémarrer avec la version installée : arrêtez-le, puis relancez-le.",
+	"The dashboard restarted. Copy the token shown, then reload this page.":
+		"Le dashboard a redémarré. Copiez le jeton affiché, puis rechargez cette page.",
+	"The dashboard restarted. This page reloads once what you are writing is saved.":
+		"Le dashboard a redémarré. Cette page se rechargera quand ce que vous écrivez sera enregistré.",
+	"Reload now": "Recharger maintenant",
+	"The dashboard now runs version {version}. Restart your agent so that it uses it too.":
+		"Le dashboard utilise maintenant la version {version}. Redémarrez votre agent pour qu'il l'utilise aussi.",
 	"Version {latest} is available.": "La version {latest} est disponible.",
 	"Highest day: {value}": "Jour le plus haut : {value}",
 	"{n} bytes": "{n} octets",

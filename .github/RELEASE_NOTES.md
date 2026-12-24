@@ -8,9 +8,10 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.9.2 - Clearer Chat and Team tabs
+# v0.9.3 - A dashboard that follows updates
 
-## Changed
+## New
 
-- **Chat and Team tabs.** When the chat or the team accounts are off, a popup over a blurred example now says so and how to turn them on. The names and messages behind it are made up. An admin still finds the chat's earlier messages under the popup.
-- **Going back to an earlier version.** The button in Settings > General > Updates is now red. It still asks you to confirm.
+- **The dashboard restarts by itself.** After an update, or a return to an earlier version, a running dashboard goes on with the new version and the open page reloads: same tab, still signed in. A text you are writing is not lost: the page waits until it is saved. On a light client, the page also reloads when the team server restarts.
+
+Your agent still has to be restarted by you. For this update only, restart the dashboard by hand too: v0.9.2 does not know how to do it.

@@ -71,8 +71,10 @@ function httpsServer(tls: TlsFiles, handler: Handler): HttpsServer {
 		}
 	};
 	const interval = tls.reloadMs ?? 60_000;
-	watchFile(tls.cert, { interval }, reload);
-	watchFile(tls.key, { interval }, reload);
+	server.on("listening", () => {
+		watchFile(tls.cert, { interval }, reload);
+		watchFile(tls.key, { interval }, reload);
+	});
 	server.on("close", () => {
 		unwatchFile(tls.cert, reload);
 		unwatchFile(tls.key, reload);

@@ -26,6 +26,7 @@ import {
 } from "./core/protect.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
+import { handedOver, restartOnNewVersion } from "./dashboard/restart.js";
 import { createDashboard, type DashboardOptions } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { askToMakeHere, chooseEmbeddings } from "./embeddings/choice.js";
@@ -212,7 +213,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			runRemote(positionals[1], positionals[2]);
 			break;
 		case "dashboard":
-			runDashboard(
+			await runDashboard(
 				values.host,
 				Number(values.port ?? 8788),
 				dashboardToken,
@@ -389,12 +390,12 @@ async function runUpdate(
 	}
 }
 
-function runDashboard(
+async function runDashboard(
 	host: string,
 	port: number,
 	token: string | undefined,
 	tls?: TlsFiles,
-): void {
+): Promise<void> {
 	if (!isLoopback(host) && !token) {
 		console.error(
 			"Refusing to expose the dashboard beyond this machine without a token: add --token <secret>.",
@@ -405,9 +406,13 @@ function runDashboard(
 	// A light client shows its team server's data, read with its own token.
 	const remote = readClientConfig();
 	// It acts with the team token: only whoever opens this link, once, may use it.
-	const once = remote ? randomBytes(24).toString("base64url") : undefined;
-	watchUpdates(dataDir);
-	startDashboard(
+	// Restarted for a new version: the page is already open, and its sessions go on.
+	const handed = await handedOver();
+	const sessions = handed ?? new Map();
+	const once =
+		remote && !handed ? randomBytes(24).toString("base64url") : undefined;
+	let stopWatching = watchUpdates(dataDir);
+	const server = startDashboard(
 		host,
 		port,
 		{
@@ -415,14 +420,26 @@ function runDashboard(
 			...(token ? { token } : {}),
 			...(remote ? { remote } : {}),
 			...(once ? { once } : {}),
+			sessions,
 			tls,
 		},
-		once === undefined
-			? undefined
-			: () =>
-					openSignInLink(
-						`${tls ? "https" : "http"}://${isLoopback(host) ? host : "127.0.0.1"}:${port}/?token=${once}`,
-					),
+		() => {
+			if (once)
+				openSignInLink(
+					`${tls ? "https" : "http"}://${isLoopback(host) ? host : "127.0.0.1"}:${port}/?token=${once}`,
+				);
+			restartOnNewVersion({
+				server,
+				sessions,
+				restarted: handed !== undefined,
+				resume: () => {
+					stopWatching = watchUpdates(dataDir);
+					server.listen(port, host);
+				},
+			});
+			// The new version looks for updates itself.
+			server.on("close", () => stopWatching());
+		},
 	);
 }
 
@@ -454,10 +471,10 @@ function startDashboard(
 	port: number,
 	options: DashboardOptions,
 	ready?: () => void,
-): void {
+): ReturnType<typeof createDashboard> {
 	const { dataDir, tls } = options;
 	warnIfClear(host, tls, "dashboard");
-	createDashboard(options)
+	return createDashboard(options)
 		.on("error", (error: NodeJS.ErrnoException) => {
 			console.error(
 				error.code === "EADDRINUSE"

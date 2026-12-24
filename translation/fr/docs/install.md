@@ -75,8 +75,9 @@ plus ancienne sans faille critique connue. Rien sur toi ou ta machine n'est envo
 Une machine éteinte ou hors ligne se rattrape à son retour. Une fois par jour, le binaire demande
 aussi directement à GitHub, au cas où ce fichier ne pourrait pas être lu. Ce qui est installé est
 toujours la release officielle de ton canal, vérifiée par son SHA-256. Le programme lancé garde
-l'ancienne version jusqu'au redémarrage de ton agent ; pour une mise à jour critique, l'agent et le
-dashboard le disent.
+l'ancienne version jusqu'au redémarrage de ton agent (un dashboard
+[redémarre tout seul](dashboard.md)) ; pour une mise à jour critique, l'agent et le dashboard le
+disent.
 
 `free-context update` met à jour tout de suite, `--check` regarde seulement.
 `free-context update auto off` arrête les installations automatiques : une mise à jour critique est

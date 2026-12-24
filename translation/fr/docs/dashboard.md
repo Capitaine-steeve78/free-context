@@ -15,6 +15,15 @@ s'affiche en bas
 de la bande (en bas de l'écran sur téléphone), sur tous les onglets, avec un bouton pour l'installer
 et le pourcentage téléchargé. Le dashboard vérifie au plus une fois par heure.
 
+Quand le binaire autonome change de version (le bouton, `free-context update`, une mise à jour
+automatique ou un retour à une version précédente), un dashboard lancé redémarre tout seul avec elle,
+dans le même terminal, et la page ouverte se recharge sur le même onglet, toujours connectée. Un texte
+en cours de saisie est gardé : la page attend alors que tu l'enregistres, ou que tu cliques sur
+« Recharger maintenant ». Si la nouvelle version ne démarre pas, l'ancienne continue et le dit. Sur un
+client léger, la page se recharge aussi quand le serveur d'équipe redémarre. Ton agent, lui, reste à
+redémarrer par toi. Le premier dashboard qui sait le faire est celui de la v0.9.3 : la mise à jour vers
+elle demande encore un redémarrage à la main.
+
 | Onglet   | Ce que tu peux faire                                                                     |
 | -------- | ---------------------------------------------------------------------------------------- |
 | Activité | Octets et tokens économisés, et leur valeur en dollars au prix d'entrée du premier modèle des prix, les tiens d'abord (voir [gateway](gateway.md)) ; par jour et par outil, requêtes et coûts du gateway, sessions récentes ; supprimer une source indexée. Rafraîchi toutes les 15 s. |
