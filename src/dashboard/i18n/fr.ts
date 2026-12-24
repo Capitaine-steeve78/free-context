@@ -29,9 +29,9 @@ export const FR: Record<string, string> = {
 		"Le chat est activé. Les IA ont ses outils à leur prochaine session.",
 	"The chat is off": "Le chat est désactivé",
 	"Ask an admin of the team to turn it on.":
-		"Demande à un admin de l'équipe de l'activer.",
+		"Demandez à un admin de l'équipe de l'activer.",
 	"Choose when agents get their messages, then turn it on.":
-		"Choisis quand les IA reçoivent leurs messages, puis active-le.",
+		"Choisissez quand les IA reçoivent leurs messages, puis activez-le.",
 	"Earlier messages": "Anciens messages",
 	"The chat is on.": "Le chat est activé.",
 	"The chat is off.": "Le chat est désactivé.",
@@ -43,11 +43,11 @@ export const FR: Record<string, string> = {
 	Message: "Message",
 	"No message yet": "Pas encore de message",
 	"Ask your agent to write to the team, for example:":
-		"Demande à ton agent d'écrire à l'équipe, par exemple :",
+		"Demandez à votre agent d'écrire à l'équipe, par exemple :",
 	"With Free-Context, send this message to the whole team: I renamed getUser to findUser.":
 		"Avec Free-Context, envoie ce message à toute l'équipe : j'ai renommé getUser en findUser.",
 	"If it says it cannot, restart it: an agent gets the chat at its next session.":
-		"S'il répond qu'il ne peut pas, redémarre-le : un agent reçoit le chat à sa prochaine session.",
+		"S'il répond qu'il ne peut pas, redémarrez-le : un agent reçoit le chat à sa prochaine session.",
 	"Delete this message?": "Supprimer ce message ?",
 	"Message deleted.": "Message supprimé.",
 	// Settings sub-tabs
@@ -63,7 +63,7 @@ export const FR: Record<string, string> = {
 	// Home
 	"Welcome to Free-Context": "Bienvenue dans Free-Context",
 	"Nothing to do here: this page fills in by itself as your agent works with Free-Context.":
-		"Rien à faire ici : cette page se remplit toute seule quand ton agent travaille avec Free-Context.",
+		"Rien à faire ici : cette page se remplit toute seule quand votre agent travaille avec Free-Context.",
 	"Kept out of context per day": "Gardé hors du contexte par jour",
 	"By tool": "Par outil",
 	"Gateway: requests per day and model":
@@ -74,14 +74,14 @@ export const FR: Record<string, string> = {
 	"less text in the outputs handled by Free-Context":
 		"de texte en moins dans les sorties passées par Free-Context",
 	"These figures are only about the outputs that went through Free-Context, not the whole context of your agent. An output of 30,000 characters or more counts for nothing: Claude Code shortens it by itself.":
-		"Ces chiffres portent seulement sur les sorties passées par Free-Context, pas sur tout le contexte de ton agent. Une sortie de 30 000 caractères ou plus ne compte pas : Claude Code la raccourcit déjà lui-même.",
+		"Ces chiffres portent seulement sur les sorties passées par Free-Context, pas sur tout le contexte de votre agent. Une sortie de 30 000 caractères ou plus ne compte pas : Claude Code la raccourcit déjà lui-même.",
 	"The estimate for whole sessions is in the Context tab.":
 		"L'estimation pour des sessions entières est dans l'onglet Contexte.",
 	"tokens saved (estimate)": "tokens économisés (estimation)",
 	"saved at {model}'s input price (estimate)":
 		"économisés au prix d'entrée de {model} (estimation)",
 	"$ saved: add model prices in Settings":
-		"$ économisés : ajoute les prix des modèles dans Réglages",
+		"$ économisés : ajoutez les prix des modèles dans Réglages",
 	"spent through the gateway (estimate)":
 		"dépensés via la passerelle (estimation)",
 	Day: "Jour",
@@ -113,7 +113,7 @@ export const FR: Record<string, string> = {
 		'Chaque développeur envoie son jeton dans l\'en-tête <code>x-free-context-token</code>. Les comptes ne sont vérifiés que si <code>"auth": "required"</code> dans les réglages de la passerelle.',
 	"Team accounts are off": "Les comptes d'équipe sont désactivés",
 	'The gateway accepts everyone without a token. To give each developer an account: set "Accounts" to "required" in the gateway settings, save, then restart the gateway. From then on, each request needs a token, yours too: create the accounts here.':
-		"La passerelle accepte tout le monde sans jeton. Pour donner un compte à chaque développeur : mets « Comptes » sur « required » dans les réglages de la passerelle, enregistre, puis redémarre la passerelle. Ensuite, chaque requête a besoin d'un jeton, les tiennes aussi : crée les comptes ici.",
+		"La passerelle accepte tout le monde sans jeton. Pour donner un compte à chaque développeur : mettez « Comptes » sur « required » dans les réglages de la passerelle, enregistrez, puis redémarrez la passerelle. Ensuite, chaque requête a besoin d'un jeton, les vôtres aussi : créez les comptes ici.",
 	"Open the gateway settings": "Ouvrir les réglages de la passerelle",
 	Name: "Nom",
 	Add: "Ajouter",
@@ -125,18 +125,18 @@ export const FR: Record<string, string> = {
 	Remove: "Retirer",
 	"Account removed.": "Compte retiré.",
 	"Token for {name} (shown only once, copy it now):":
-		"Jeton de {name} (affiché une seule fois, copie-le maintenant) :",
+		"Jeton de {name} (affiché une seule fois, copiez-le maintenant) :",
 	"Account created.": "Compte créé.",
 
 	// Memory
 	"Personal notes": "Notes personnelles",
 	"No note yet": "Pas encore de note",
 	"Ask your agent to save one, for example:":
-		"Demande à ton agent d'en enregistrer une, par exemple :",
+		"Demandez à votre agent d'en enregistrer une, par exemple :",
 	"Save a personal note with Free-Context: in this project, the tests run with npm test.":
 		"Enregistre une note personnelle avec Free-Context : dans ce projet, les tests se lancent avec npm test.",
 	"The note then shows up here, and your agent finds it again in its next sessions on this project.":
-		"La note apparaît ensuite ici, et ton agent la retrouve à ses prochaines sessions sur ce projet.",
+		"La note apparaît ensuite ici, et votre agent la retrouve à ses prochaines sessions sur ce projet.",
 	"Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.":
 		"Notes enregistrées avec <code>memory_save</code> sur cette machine, tous projets confondus. Les notes d'équipe sont dans le <code>.free-context/memory.jsonl</code> de chaque projet, gérées avec git.",
 	Note: "Note",
@@ -195,13 +195,13 @@ export const FR: Record<string, string> = {
 		"Les projets sont indexés quand l'agent utilise <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> ou <code>code_changes</code> : seuls les fichiers modifiés sont relus.",
 	"No project yet": "Pas encore de projet",
 	"Open your agent in a project in TypeScript, JavaScript or Python, then ask it for example:":
-		"Ouvre ton agent dans un projet en TypeScript, JavaScript ou Python, puis demande-lui par exemple :",
+		"Ouvrez votre agent dans un projet en TypeScript, JavaScript ou Python, puis demandez-lui par exemple :",
 	"With Free-Context's code_search, find the main functions of this project.":
 		"Avec le code_search de Free-Context, trouve les fonctions principales de ce projet.",
 	"The project then shows up here, with a search for its symbols.":
 		"Le projet apparaît ensuite ici, avec une recherche de ses symboles.",
 	"The code is indexed on each developer's machine, never on the team server: open the dashboard of your own machine to see it.":
-		"Le code est indexé sur la machine de chaque développeur, jamais sur le serveur d'équipe : ouvre le dashboard de ta propre machine pour le voir.",
+		"Le code est indexé sur la machine de chaque développeur, jamais sur le serveur d'équipe : ouvrez le dashboard de votre propre machine pour le voir.",
 	"Find a symbol": "Trouver un symbole",
 	Project: "Projet",
 	Words: "Mots",
@@ -213,21 +213,21 @@ export const FR: Record<string, string> = {
 	Symbol: "Symbole",
 	Where: "Où",
 	"First 50 matches: add a word to narrow.":
-		"Les 50 premiers résultats : ajoute un mot pour affiner.",
+		"Les 50 premiers résultats : ajoutez un mot pour affiner.",
 
 	// Skills
 	"A skill is a set of instructions for your agent. It first reads “When to use it”, then opens the rest only if the task matches.":
-		"Un skill est un mode d'emploi pour ton agent. Il lit d'abord « Quand l'utiliser », puis ouvre le reste seulement si la tâche correspond.",
+		"Un skill est un mode d'emploi pour votre agent. Il lit d'abord « Quand l'utiliser », puis ouvre le reste seulement si la tâche correspond.",
 	"No skill yet": "Aucun skill pour l'instant",
 	"For example “deploy-checklist”: the steps to follow before each release.":
 		"Exemple : « deploy-checklist », les étapes à suivre avant chaque mise en production.",
-	"1. Name it": "1. Nomme-le",
+	"1. Name it": "1. Nommez-le",
 	"A short name, such as deploy-checklist.":
 		"Un nom court, comme deploy-checklist.",
-	"2. Say when to use it": "2. Dis quand l'utiliser",
+	"2. Say when to use it": "2. Dites quand l'utiliser",
 	"One sentence, which the agent always sees.":
 		"Une phrase que l'agent voit à chaque fois.",
-	"3. Write the steps": "3. Écris les étapes",
+	"3. Write the steps": "3. Écrivez les étapes",
 	"The agent follows them when the task matches.":
 		"L'agent les suit quand la tâche correspond.",
 	"Import a .zip": "Importer un .zip",
@@ -259,20 +259,20 @@ export const FR: Record<string, string> = {
 		"Rien n'est enregistré avant ce bouton.",
 	"Changes not saved yet.": "Modifications pas encore enregistrées.",
 	"Leave without saving your changes?":
-		"Quitter sans enregistrer tes modifications ?",
+		"Quitter sans enregistrer vos modifications ?",
 	Leave: "Quitter",
 	"This .zip is too big: 2 MB at most.":
 		"Ce .zip est trop gros : 2 Mo au plus.",
 	"From {file}: the instructions and {n} files. Check them, then create the skill.":
-		"Depuis {file} : les instructions et {n} fichiers. Vérifie, puis crée le skill.",
+		"Depuis {file} : les instructions et {n} fichiers. Vérifiez, puis créez le skill.",
 	"Delete the file {name}?": "Supprimer le fichier {name} ?",
 	"It is really deleted when you save the skill.":
-		"Il le sera vraiment quand tu enregistreras le skill.",
+		"Il le sera vraiment quand vous enregistrerez le skill.",
 	"This .zip file cannot be read: it is damaged, or of a kind not supported.":
 		"Ce fichier .zip est illisible : il est abîmé, ou d'un type non pris en charge.",
 	"This .zip has no SKILL.md.": "Ce .zip n'a pas de SKILL.md.",
 	"This .zip holds several skills: import them one by one.":
-		"Ce .zip contient plusieurs skills : importe-les un par un.",
+		"Ce .zip contient plusieurs skills : importez-les un par un.",
 	"{path}: leads out of the .zip.": "{path} : mène en dehors du .zip.",
 	"{path}: a link, not a file.": "{path} : un lien, pas un fichier.",
 	"This .zip is protected by a password.":
@@ -295,7 +295,7 @@ export const FR: Record<string, string> = {
 	"A skill and its files must stay under 1 MB in all.":
 		"Un skill et ses fichiers doivent faire moins de 1 Mo en tout.",
 	"A skill must stay under 100 KB: link to longer documents.":
-		"Un skill doit faire moins de 100 Ko : mets un lien vers les documents plus longs.",
+		"Un skill doit faire moins de 100 Ko : mettez un lien vers les documents plus longs.",
 	"A skill name uses lowercase letters, digits and hyphens (at most 64), e.g. deploy-checklist.":
 		"Un nom de skill utilise des minuscules, des chiffres et des tirets (64 au plus), ex. deploy-checklist.",
 	'The file must start with a front matter whose name is "{name}":':
@@ -329,22 +329,22 @@ export const FR: Record<string, string> = {
 	"Its new versions will install <b>by themselves</b>, 3 days after Free-Context sees them.":
 		"Ses nouvelles versions s'installeront <b>toutes seules</b>, 3 jours après que Free-Context les a vues.",
 	"A skill gives orders to your agent. Do this only if you know the author.":
-		"Un skill donne des ordres à ton agent. Fais-le seulement si tu connais l'auteur.",
+		"Un skill donne des ordres à votre agent. Faites-le seulement si vous connaissez l'auteur.",
 	"A new or changed script, a new site or package, or hidden characters are always shown to you first. You can take this back at any time.":
-		"Un script nouveau ou modifié, un nouveau site, un nouveau paquet ou des caractères cachés te sont toujours montrés avant. Tu peux revenir en arrière quand tu veux.",
+		"Un script nouveau ou modifié, un nouveau site, un nouveau paquet ou des caractères cachés vous sont toujours montrés avant. Vous pouvez revenir en arrière quand vous voulez.",
 	"Type the repository's name to confirm":
-		"Écris le nom du dépôt pour confirmer",
+		"Écrivez le nom du dépôt pour confirmer",
 	"Mark as verified": "Marquer comme vérifié",
 	"Write the repository as github:owner/repo, e.g. github:Capitaine-steeve78/free-context.":
-		"Écris le dépôt sous la forme github:pseudo/depot, ex. github:Capitaine-steeve78/free-context.",
+		"Écrivez le dépôt sous la forme github:pseudo/depot, ex. github:Capitaine-steeve78/free-context.",
 	"{repo} is already in the list.": "{repo} est déjà dans la liste.",
 	"GitHub has no public repository of that name.":
 		"GitHub n'a aucun dépôt public de ce nom.",
 	"{repo} is empty.": "{repo} est vide.",
 	"Another repository has taken this name: nothing more is read from it. Remove it, then add it again if you trust the new one.":
-		"Un autre dépôt a pris ce nom : plus rien n'y est lu. Retire-le, puis ajoute-le de nouveau si tu fais confiance au nouveau.",
+		"Un autre dépôt a pris ce nom : plus rien n'y est lu. Retirez-le, puis ajoutez-le de nouveau si vous faites confiance au nouveau.",
 	"{repo} has not been read yet: try again later.":
-		"{repo} n'a pas encore été lu : réessaie plus tard.",
+		"{repo} n'a pas encore été lu : réessayez plus tard.",
 	"This repository holds more than 300 skills.":
 		"Ce dépôt contient plus de 300 skills.",
 	"The skills of this repository are too big: over 30 MB.":
@@ -353,19 +353,19 @@ export const FR: Record<string, string> = {
 	'Another skill of this repository is named "{name}".':
 		"Un autre skill de ce dépôt s'appelle « {name} ».",
 	"GitHub limits the number of requests: try again later.":
-		"GitHub limite le nombre de demandes : réessaie plus tard.",
+		"GitHub limite le nombre de demandes : réessayez plus tard.",
 	"GitHub cannot be reached.": "GitHub est injoignable.",
 	"GitHub answered {status}.": "GitHub a répondu {status}.",
 	"This skill has just changed: read it again.":
-		"Ce skill vient de changer : relis-le.",
+		"Ce skill vient de changer : relisez-le.",
 	"The skill {name} is blocked: {reason}":
 		"Le skill {name} est bloqué : {reason}",
 	"This version is no longer kept.": "Cette version n'est plus gardée.",
 	"Type the repository's name to confirm.":
-		"Écris le nom du dépôt pour confirmer.",
-	"1 update waits for your agreement.": "1 mise à jour attend ton accord.",
+		"Écrivez le nom du dépôt pour confirmer.",
+	"1 update waits for your agreement.": "1 mise à jour attend votre accord.",
 	"{n} updates wait for your agreement.":
-		"{n} mises à jour attendent ton accord.",
+		"{n} mises à jour attendent votre accord.",
 	"See what changes": "Voir ce qui change",
 	"See the update": "Voir la mise à jour",
 	"Given with Free-Context": "Fourni avec Free-Context",
@@ -376,7 +376,7 @@ export const FR: Record<string, string> = {
 	"update ready": "mise à jour prête",
 	"updates by itself on {date}": "se mettra à jour tout seul le {date}",
 	"✓ Verified by Free-Context": "✓ Vérifié par Free-Context",
-	"✓ Verified by you": "✓ Vérifié par toi",
+	"✓ Verified by you": "✓ Vérifié par vous",
 	"✓ Verified by an admin": "✓ Vérifié par un admin",
 	"Not verified": "Non vérifié",
 	"Search a skill": "Chercher un skill",
@@ -386,7 +386,7 @@ export const FR: Record<string, string> = {
 	"Remove my verification": "Retirer ma vérification",
 	"Remove the repository": "Retirer le dépôt",
 	"Other skills are in: {repos}. Add these repositories to get them.":
-		"D'autres skills sont dans : {repos}. Ajoute ces dépôts pour les avoir.",
+		"D'autres skills sont dans : {repos}. Ajoutez ces dépôts pour les avoir.",
 	"Skills refused: {n}": "Skills refusés : {n}",
 	"{n} tokens / session": "{n} tokens / session",
 	Install: "Installer",
@@ -404,12 +404,12 @@ export const FR: Record<string, string> = {
 	"version {to}": "version {to}",
 	"Here is what changes.": "Voici ce qui change.",
 	"Your agent will follow what this skill says: read it before installing it.":
-		"Ton agent suivra ce que dit ce skill : lis-le avant de l'installer.",
+		"Votre agent suivra ce que dit ce skill : lisez-le avant de l'installer.",
 	"Look closely at:": "À regarder de près :",
 	"You changed this skill: installing this version replaces your text, which stays in the previous versions.":
-		"Tu as modifié ce skill : installer cette version remplace ton texte, qui reste dans les versions précédentes.",
+		"Vous avez modifié ce skill : installer cette version remplace votre texte, qui reste dans les versions précédentes.",
 	"You already have another skill of this name: this one takes its place, and the other stays in the previous versions.":
-		"Tu as déjà un autre skill de ce nom : celui-ci prend sa place, et l'autre reste dans les versions précédentes.",
+		"Vous avez déjà un autre skill de ce nom : celui-ci prend sa place, et l'autre reste dans les versions précédentes.",
 	Replace: "Remplacer",
 	"Install this version": "Installer cette version",
 	"Skip this version": "Ignorer cette version",
@@ -417,13 +417,13 @@ export const FR: Record<string, string> = {
 	"Written here": "Écrit ici",
 	"What has changed since:": "Ce qui a changé depuis :",
 	"Skill {name} installed. Your agent sees it at its next session.":
-		"Skill {name} installé. Ton agent le verra à sa prochaine session.",
+		"Skill {name} installé. Votre agent le verra à sa prochaine session.",
 	"Version skipped: only a newer one will be shown.":
 		"Version ignorée : seule une plus récente sera proposée.",
 	"The skill {name} is back to its previous version.":
 		"Le skill {name} est revenu à sa version précédente.",
 	"Verification removed: its updates now wait for your agreement.":
-		"Vérification retirée : ses mises à jour attendent maintenant ton accord.",
+		"Vérification retirée : ses mises à jour attendent maintenant votre accord.",
 	"Let the skills of {repo} update by themselves?":
 		"Laisser les skills de {repo} se mettre à jour tout seuls ?",
 	"This repository is not verified. Each new version will install 3 days after it comes out.":
@@ -435,12 +435,12 @@ export const FR: Record<string, string> = {
 		"Ses skills restent installés, sans mises à jour.",
 	"Repository removed.": "Dépôt retiré.",
 	"Repository added: choose its skills below.":
-		"Dépôt ajouté : choisis ses skills ci-dessous.",
+		"Dépôt ajouté : choisissez ses skills ci-dessous.",
 
 	Charts: "Graphiques",
 	"Nothing to show yet": "Rien à afficher pour l'instant",
 	"You only have to wait: the charts fill in by themselves as your agent works with Free-Context.":
-		"Il suffit d'attendre : les graphiques se remplissent tout seuls quand ton agent travaille avec Free-Context.",
+		"Il suffit d'attendre : les graphiques se remplissent tout seuls quand votre agent travaille avec Free-Context.",
 	"Tokens saved per day": "Tokens économisés par jour",
 	"Saved per tool": "Économies par outil",
 	"Gateway cost per model": "Coût de la passerelle par modèle",
@@ -455,7 +455,7 @@ export const FR: Record<string, string> = {
 	"Sign out": "Se déconnecter",
 	Token: "Jeton",
 	"Use your own team token (fc_…), the one your admin gave you. It is kept in a cookie for 12 hours, never in the address.":
-		"Utilise ton propre jeton d'équipe (fc_…), celui que ton admin t'a donné. Il est gardé 12 heures dans un cookie, jamais dans l'adresse.",
+		"Utilisez votre propre jeton d'équipe (fc_…), celui que votre admin vous a donné. Il est gardé 12 heures dans un cookie, jamais dans l'adresse.",
 	"Team server {server}, signed in as {name} ({role}).":
 		"Serveur d'équipe {server}, connecté en tant que {name} ({role}).",
 	"Team server, signed in as {name} ({role}).":
@@ -463,17 +463,17 @@ export const FR: Record<string, string> = {
 	admin: "admin",
 	member: "membre",
 	"Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.":
-		"Tes notes enregistrées avec <code>memory_save</code> sur le serveur d'équipe, tous projets confondus. Les notes d'équipe sont partagées par tous.",
-	"Sign in with your token.": "Connecte-toi avec ton jeton.",
+		"Vos notes enregistrées avec <code>memory_save</code> sur le serveur d'équipe, tous projets confondus. Les notes d'équipe sont partagées par tous.",
+	"Sign in with your token.": "Connectez-vous avec votre jeton.",
 	"Unknown token.": "Jeton inconnu.",
 	"Too many wrong tokens: try again in 15 minutes.":
-		"Trop de jetons faux : réessaie dans 15 minutes.",
+		"Trop de jetons faux : réessayez dans 15 minutes.",
 	"Only an admin of the team server can see or change this.":
 		"Seul un admin du serveur d'équipe peut voir ou changer ceci.",
 	"The team server {server} does not answer: {error}":
 		"Le serveur d'équipe {server} ne répond pas : {error}",
 	"The team server {server} is older than this machine: update it to see its data here.":
-		"Le serveur d'équipe {server} est plus ancien que cette machine : mets-le à jour pour voir ses données ici.",
+		"Le serveur d'équipe {server} est plus ancien que cette machine : mettez-le à jour pour voir ses données ici.",
 	"model name": "nom du modèle",
 	"Back to the shipped price": "Revenir au prix livré",
 	"+ Add a model": "+ Ajouter un modèle",
@@ -506,7 +506,7 @@ export const FR: Record<string, string> = {
 	"+ Add": "+ Ajouter",
 	name: "nom",
 	'This file is not valid JSON: fix it under "Edit the file" below.':
-		"Ce fichier n'est pas du JSON valide : corrige-le dans « Modifier le fichier » plus bas.",
+		"Ce fichier n'est pas du JSON valide : corrigez-le dans « Modifier le fichier » plus bas.",
 	"Save the file": "Enregistrer le fichier",
 	"Not valid JSON: {error}": "JSON invalide : {error}",
 	"Takes effect: {when}": "Prend effet : {when}",
@@ -527,13 +527,13 @@ export const FR: Record<string, string> = {
 	"Checking…": "Recherche…",
 	"Earlier versions": "Versions précédentes",
 	"The last 3 versions replaced are kept. Going back to one keeps your data, and only a version newer than the one you leave then installs itself.":
-		"Les 3 dernières versions remplacées sont gardées. Revenir à l'une d'elles garde tes données, et seule une version plus récente que celle que tu quittes s'installera ensuite toute seule.",
+		"Les 3 dernières versions remplacées sont gardées. Revenir à l'une d'elles garde vos données, et seule une version plus récente que celle que vous quittez s'installera ensuite toute seule.",
 	"None yet: the next update will keep the version it replaces.":
 		"Aucune pour l'instant : la prochaine mise à jour gardera la version qu'elle remplace.",
 	"Go back to {version}": "Revenir à la {version}",
 	"Go back to Free-Context {version}?": "Revenir à Free-Context {version} ?",
 	"Your data is kept. Restart your agent afterwards to use this version.":
-		"Tes données sont gardées. Redémarre ensuite ton agent pour utiliser cette version.",
+		"Vos données sont gardées. Redémarrez ensuite votre agent pour utiliser cette version.",
 	"replaced on {date}": "remplacée le {date}",
 	"Known critical security flaw": "Faille de sécurité critique connue",
 	"Free-Context went back from {version} to {latest}: restart your agent (and the dashboard) to use it.":
@@ -553,7 +553,7 @@ export const FR: Record<string, string> = {
 		"Pour trouver un bug dans Free-Context : écrit tout ce qu'il fait dans le fichier debug.log de son dossier de données. Ce fichier n'est jamais envoyé à qui que ce soit.",
 	"Turn on dev mode": "Activer le mode dev",
 	"The log holds what agents ask and part of what they get. Tokens, keys and passwords of known shapes are masked, but read it before you share it. 10 MB at most: the oldest lines go first. Turning it off keeps the file.":
-		"Le journal contient ce que les agents demandent et une partie de ce qu'ils reçoivent. Les jetons, clés et mots de passe de forme connue sont masqués, mais relis-le avant de le partager. 10 Mo au maximum : les lignes les plus anciennes partent en premier. Le désactiver garde le fichier.",
+		"Le journal contient ce que les agents demandent et une partie de ce qu'ils reçoivent. Les jetons, clés et mots de passe de forme connue sont masqués, mais relisez-le avant de le partager. 10 Mo au maximum : les lignes les plus anciennes partent en premier. Le désactiver garde le fichier.",
 	"At once.": "Tout de suite.",
 	"Search by meaning": "Recherche par le sens",
 	Resources: "Ressources",
@@ -562,7 +562,7 @@ export const FR: Record<string, string> = {
 		"Quelle part de cette machine Free-Context peut utiliser.",
 	"Cores for search by meaning": "Cœurs pour la recherche par le sens",
 	"Each core runs the model in a process of its own, below the priority of your programs, with about 500 MB while it computes. Empty: 1, or 2 on a machine with at least 4 cores and 2 GB free. They stop after 5 idle minutes.":
-		"Chaque cœur fait tourner le modèle dans son propre processus, sous la priorité de tes programmes, avec environ 500 Mo pendant le calcul. Vide : 1, ou 2 sur une machine d'au moins 4 cœurs avec 2 Go libres. Ils s'arrêtent après 5 minutes sans travail.",
+		"Chaque cœur fait tourner le modèle dans son propre processus, sous la priorité de vos programmes, avec environ 500 Mo pendant le calcul. Vide : 1, ou 2 sur une machine d'au moins 4 cœurs avec 2 Go libres. Ils s'arrêtent après 5 minutes sans travail.",
 	"Now: {count} core(s) for search by meaning.":
 		"En ce moment : {count} cœur(s) pour la recherche par le sens.",
 	"Lets a search find text that says the same thing with other words, or in another language.":
@@ -572,14 +572,14 @@ export const FR: Record<string, string> = {
 		"Ce que le code lancé par l'agent avec ctx_execute peut atteindre sur cette machine.",
 	"Protect rules": "Règles Protect",
 	"Your own rules to block, or ask before, risky actions of the agent. The project's team rules come on top.":
-		"Tes propres règles pour bloquer les actions risquées de l'agent, ou demander avant. Les règles d'équipe du projet s'y ajoutent.",
+		"Vos propres règles pour bloquer les actions risquées de l'agent, ou demander avant. Les règles d'équipe du projet s'y ajoutent.",
 	"Model prices": "Prix des modèles",
 	'Dollars per million tokens, to show what was saved and spent. The first model is used for the "$ saved" card.':
 		"Dollars par million de tokens, pour montrer ce qui a été économisé et dépensé. Le premier modèle sert à la carte « $ économisés ».",
 	'Model of the "$ saved" card': "Modèle de la carte « $ économisés »",
 	Gateway: "Passerelle",
 	"The proxy between your agents and the model's API: accounts, limits, and shorter tool results.":
-		"Le relais entre tes agents et l'API du modèle : comptes, limites, et résultats d'outils raccourcis.",
+		"Le relais entre vos agents et l'API du modèle : comptes, limites, et résultats d'outils raccourcis.",
 	"Remote access": "Accès distant",
 	"Whether Claude.ai and the mobile apps may use this server, through a connector.":
 		"Si Claude.ai et les applis mobiles peuvent utiliser ce serveur, via un connecteur.",
@@ -592,7 +592,7 @@ export const FR: Record<string, string> = {
 	"Update automatically": "Mettre à jour automatiquement",
 	"Let the agent update": "Laisser l'agent mettre à jour",
 	"The agent can install the newest version with ctx_update, when you ask it to. It then asks you before restarting.":
-		"L'agent peut installer la dernière version avec ctx_update, quand tu le lui demandes. Il te demande ensuite avant de redémarrer.",
+		"L'agent peut installer la dernière version avec ctx_update, quand vous le lui demandez. Il vous demande ensuite avant de redémarrer.",
 	Engine: "Moteur",
 	"Ollama address": "Adresse d'Ollama",
 	"Network access": "Accès au réseau",
@@ -627,11 +627,11 @@ export const FR: Record<string, string> = {
 
 	// Settings: help
 	"stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).":
-		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mets-le à jour avec le script d'installation).",
+		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mettez-le à jour avec le script d'installation).",
 	"While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.":
 		"Pendant que Free-Context tourne : une mise à jour de sécurité critique en 15 minutes, une autre version environ une heure après sa sortie. Désactivé, les mises à jour critiques sont seulement annoncées.",
 	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
-		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
+		"local : le modèle intégré à Free-Context. ollama : votre propre serveur Ollama. off : les mots seulement.",
 	"Only for ollama.": "Seulement pour ollama.",
 	"Make the model on this machine": "Fabriquer le modèle sur cette machine",
 	"Not ticked: the option is not enabled. The model comes ready from the Free-Context CDN; when the CDN does not have it, it can be made here instead (135 MB from Hugging Face, about a minute), or else searches use words only.":
@@ -646,7 +646,7 @@ export const FR: Record<string, string> = {
 	"Let that code use the internet and local servers.":
 		"Laisser ce code utiliser internet et les serveurs locaux.",
 	"auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.":
-		"auto : le mieux que ce système permet. off : un simple processus, avec tes droits. docker : un conteneur jetable.",
+		"auto : le mieux que ce système permet. off : un simple processus, avec vos droits. docker : un conteneur jetable.",
 	"Only with docker: a language (python, shell…) and the image to run it in.":
 		"Seulement avec docker : un langage (python, shell…) et l'image dans laquelle le lancer.",
 	"enforce: rules apply. audit: nothing is blocked, what would have been is only recorded, to try rules out.":
@@ -661,7 +661,7 @@ export const FR: Record<string, string> = {
 	"The rule only counts for files outside the project.":
 		"La règle ne compte que pour les fichiers hors du projet.",
 	"deny: block. ask: the agent asks you first. allow: let it through, even if a weaker rule would block.":
-		"deny : bloquer. ask : l'agent te demande d'abord. allow : laisser passer, même si une règle plus faible bloquerait.",
+		"deny : bloquer. ask : l'agent vous demande d'abord. allow : laisser passer, même si une règle plus faible bloquerait.",
 	"required: each request needs a developer token (Team tab). off: anyone who can reach the gateway.":
 		"required : chaque requête demande un jeton de développeur (onglet Équipe). off : quiconque peut joindre la passerelle.",
 	"Empty: no quota.": "Vide : pas de quota.",
@@ -678,7 +678,7 @@ export const FR: Record<string, string> = {
 	// Context tab and heavy sessions
 	Context: "Contexte",
 	"At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.":
-		"À chaque étape, le modèle relit toute la session. Voici ce qu'il a lu dans tes dernières sessions Claude Code sur cette machine (10 au plus, sans les sous-agents) : des tailles seulement, jamais envoyées ailleurs.",
+		"À chaque étape, le modèle relit toute la session. Voici ce qu'il a lu dans vos dernières sessions Claude Code sur cette machine (10 au plus, sans les sous-agents) : des tailles seulement, jamais envoyées ailleurs.",
 	"What the model reads": "Ce que le modèle lit",
 	"What the latest session starts with":
 		"Ce que contient le début de la dernière session",
@@ -689,12 +689,12 @@ export const FR: Record<string, string> = {
 		"Plus une session est légère, moins chaque étape relit. <code>/compact</code> à un bon moment d'arrêt, <code>/clear</code> pour un autre sujet, ou le réglage <code>autoCompactWindow</code> de Claude Code pour compacter plus tôt tout seul.",
 	"Heavy sessions": "Sessions trop lourdes",
 	"Tells you, not the agent, when a session has become so large that compacting it would save a lot.":
-		"Te prévient, toi et pas l'agent, quand une session est devenue si grosse que la compacter ferait gagner beaucoup.",
+		"Vous prévient, vous et pas l'agent, quand une session est devenue si grosse que la compacter ferait gagner beaucoup.",
 	"Advise to compact from (tokens)":
 		"Conseiller de compacter à partir de (tokens)",
 	"Said once past this size, then once for each time this size again. 0: never.":
 		"Dit une fois au-delà de cette taille, puis une fois à chaque fois cette taille en plus. 0 : jamais.",
-	"At your next message to the agent.": "À ton prochain message à l'agent.",
+	"At your next message to the agent.": "À votre prochain message à l'agent.",
 	"Start of the session, and what is kept after a compaction":
 		"Début de session, et ce qui est gardé après une compaction",
 	"The agent's own answers and tool calls":
@@ -713,7 +713,7 @@ export const FR: Record<string, string> = {
 	"tokens read in all, most of them from the cache":
 		"tokens lus en tout, la plupart depuis le cache",
 	"Claude Code, your instructions and the first messages":
-		"Claude Code, tes consignes et les premiers messages",
+		"Claude Code, vos consignes et les premiers messages",
 	"Texts added by hooks": "Textes ajoutés par des hooks",
 	"about {tokens} tokens": "environ {tokens} tokens",
 	Steps: "Étapes",
