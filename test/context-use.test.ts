@@ -79,6 +79,41 @@ it("shares out what the model read, without counting an answer twice", async () 
 	expect(JSON.stringify(use)).not.toMatch(/xxx|yyy|zzz/);
 });
 
+it("estimates what Free-Context spared over the whole session, less what it costs", async () => {
+	const own = "mcp__free-context__";
+	write("s4.jsonl", [
+		answer("a", 1000, 0, "Bash"),
+		result("a", "[… Free-Context: this output is 20000 bytes. …]"),
+		answer("b", 1100, 0, `${own}ctx_search`),
+		result("b", "s".repeat(4000)),
+		answer("c", 2100, 0, "Read"),
+		result("c", "Free-Context: this output is 9000 bytes"), // only quoted
+		answer("d", 2200, 0, "Bash"),
+		// Claude Code shortens this one by itself: nothing more was spared.
+		result("d", "[… Free-Context: this output is 3000000 bytes. …]"),
+		{ type: "system", subtype: "compact_boundary" },
+		answer("e", 500, 0),
+	]);
+	const uses = await readContextUse(claudeDir);
+	const use = uses.find((u) => u.calls === 5);
+	// 5,000 tokens at b, then 1,000 less for the search at c and d.
+	expect(Math.round((use?.avoided ?? 0) / 100)).toBe(50 + 40 + 40);
+
+	// Only the definitions of its tools, read at each call: it cost more than it spared.
+	write("s5.jsonl", [
+		{
+			type: "attachment",
+			attachment: {
+				type: "prompt_snapshot",
+				tools: [{ name: `${own}ctx_execute`, description: "d".repeat(2000) }],
+			},
+		},
+		...Array.from({ length: 6 }, (_, i) => answer(`f${i}`, 1000 + i, 0)),
+	]);
+	const idle = (await readContextUse(claudeDir)).find((u) => u.calls === 6);
+	expect(idle?.avoided).toBeLessThan(-3000);
+});
+
 it("gives the size of a session to the hook, and nothing right after a compaction", () => {
 	const hook = (path: string) =>
 		contextTokens({

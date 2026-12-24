@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { errorMessage } from "../core/errors.js";
+import { COUNTED_RAW_SQL } from "../core/stats.js";
 import { loadPrices } from "../gateway/activity.js";
 
 /**
@@ -105,14 +106,14 @@ export function readOverview(
 		savingsByDay: query(
 			stats,
 			`SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS calls,
-				SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
+				SUM(${COUNTED_RAW_SQL}) AS rawBytes, SUM(returned_bytes) AS returnedBytes
 			FROM tool_calls ${only("user")} GROUP BY day ORDER BY day DESC LIMIT 30`,
 			errors,
 			...name,
 		),
 		savingsByTool: query(
 			stats,
-			`SELECT tool, COUNT(*) AS calls, SUM(raw_bytes) AS rawBytes, SUM(returned_bytes) AS returnedBytes
+			`SELECT tool, COUNT(*) AS calls, SUM(${COUNTED_RAW_SQL}) AS rawBytes, SUM(returned_bytes) AS returnedBytes
 			FROM tool_calls ${only("user")} GROUP BY tool ORDER BY rawBytes DESC`,
 			errors,
 			...name,

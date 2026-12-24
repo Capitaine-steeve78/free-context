@@ -281,7 +281,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 <section id="tab-activity">
 	<div class="cards" id="cards"></div>
-	<h2 data-i18n>Context saved per day</h2><div id="days"></div>
+	<p class="hint" data-i18n>These figures are only about the outputs that went through Free-Context, not the whole context of your agent. An output of 30,000 characters or more counts for nothing: Claude Code shortens it by itself.</p>
+	<p class="hint local-only" data-i18n>The estimate for whole sessions is in the Context tab.</p>
+	<h2 data-i18n>Kept out of context per day</h2><div id="days"></div>
 	<h2 data-i18n>By tool</h2><div id="tools"></div>
 	<h2 data-i18n>Gateway: requests per day and model</h2><div id="gateway"></div>
 	<h2 data-i18n>Indexed sources</h2><div id="sources"></div>
@@ -298,6 +300,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <section id="tab-context" hidden>
 	<p class="hint" data-i18n>At each step, the model reads the whole session again. This is what it read in your latest Claude Code sessions on this machine (10 at most, without subagents): sizes only, never sent anywhere.</p>
 	<div class="cards" id="context-cards"></div>
+	<p class="hint" data-i18n>Spared: what the shortened outputs would have added at each step, less Free-Context's own tools and searches. A session where it shortens little can cost more than it spares: the figure is then negative. The code graph and web pages are not counted.</p>
 	<h2 data-i18n>What the model reads</h2><div id="context-parts"></div>
 	<h2 data-i18n>What the latest session starts with</h2>
 	<p class="hint" data-i18n>Read again at every step. A plugin or MCP server you do not use here can be turned off for this project: <code>/plugin</code>, <code>/mcp</code>.</p>
@@ -689,7 +692,7 @@ async function loadActivity() {
 	const cost = data.gatewayByDay.reduce((sum, d) => sum + (d.costUsd ?? 0), 0);
 	document.getElementById("cards").innerHTML =
 		card(kb(raw - returned), t("kept out of context")) +
-		card(raw ? Math.round((1 - returned / raw) * 100) + " %" : "–", t("saved")) +
+		card(raw ? Math.round((1 - returned / raw) * 100) + " %" : "–", t("less text in the outputs handled by Free-Context")) +
 		card(Math.round((raw - returned) / 4).toLocaleString(language), t("tokens saved (estimate)")) +
 		(data.priceReference
 			? card("$" + (((raw - returned) / 4) * data.priceReference.inputPerMillion / 1e6).toFixed(2),
@@ -702,7 +705,7 @@ async function loadActivity() {
 		{ title: t("Day"), value: (r) => r.day },
 		{ title: t("Calls"), num: true, value: (r) => r.calls },
 		{ title: t("Saved"), num: true, value: (r) => kb(r.rawBytes - r.returnedBytes) },
-		{ title: "", html: (r) => '<div class="bar" style="width:' + Math.round(100 * (r.rawBytes - r.returnedBytes) / maxSaved) + '%"></div>' },
+		{ title: "", html: (r) => '<div class="bar" style="width:' + Math.round(100 * Math.max(0, r.rawBytes - r.returnedBytes) / maxSaved) + '%"></div>' },
 	]);
 	table("tools", data.savingsByTool, [
 		{ title: t("Tool"), value: (r) => r.tool },
@@ -1537,7 +1540,7 @@ function columns(id, points, format) {
 	const max = Math.max(1, ...points.map((p) => p.value));
 	target.innerHTML = '<div class="axis"><span>' + escape(t("Highest day: {value}", { value: format(max) })) + "</span></div>" +
 		'<div class="columns" role="img" aria-label="' + escape(points.map((p) => p.label + ": " + format(p.value)).join(", ")) + '">' +
-		points.map((p) => '<div title="' + escape(p.label + ": " + format(p.value)) + '" style="height:' + (100 * p.value / max) + '%"></div>').join("") + "</div>" +
+		points.map((p) => '<div title="' + escape(p.label + ": " + format(p.value)) + '" style="height:' + (100 * Math.max(0, p.value) / max) + '%"></div>').join("") + "</div>" +
 		'<div class="axis"><span>' + escape(points[0].label) + "</span><span>" + escape(points[points.length - 1].label) + "</span></div>";
 }
 
@@ -1579,15 +1582,18 @@ async function loadContext() {
 		for (const [part, n] of Object.entries(s.read)) read[part] = (read[part] ?? 0) + n;
 	const total = Object.values(read).reduce((a, b) => a + b, 0);
 	const calls = sessions.reduce((sum, s) => sum + s.calls, 0);
+	const avoided = sessions.reduce((sum, s) => sum + s.avoided, 0);
 	const count = (n) => Math.round(n).toLocaleString(language);
 	const largest = (sizes, name) => Object.entries(sizes).filter(([, n]) => n >= 1)
 		.map(([key, value]) => ({ label: name(key), value })).sort((a, b) => b.value - a.value);
+	const percent = (share) => (100 * share).toLocaleString(language, { maximumFractionDigits: 1 }) + " %";
 	document.getElementById("context-cards").innerHTML =
+		card(calls ? percent(avoided / (total + avoided)) : "–", t("of the whole context spared by Free-Context (estimate)")) +
 		card(calls ? count(total / calls) : "–", t("tokens read per step, on average")) +
 		card(count(Math.max(0, ...sessions.map((s) => s.peak))), t("tokens in the fullest session")) +
 		card(count(total), t("tokens read in all, most of them from the cache"));
 	rows("context-parts", largest(read, (part) => t(PARTS[part])),
-		(n) => (100 * n / total).toLocaleString(language, { maximumFractionDigits: 1 }) + " %");
+		(n) => percent(n / total));
 	rows("context-start", largest(sessions[0]?.start ?? {}, (owner) =>
 		owner === "" ? t("Claude Code, your instructions and the first messages") : owner === "hooks" ? t("Texts added by hooks") : owner),
 		(n) => t("about {tokens} tokens", { tokens: count(n) }));

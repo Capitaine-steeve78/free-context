@@ -41,7 +41,7 @@ import {
 	runCommand,
 } from "./core/sandbox.js";
 import { Skills } from "./core/skills.js";
-import { Stats } from "./core/stats.js";
+import { countedRaw, SHORTENED_ANYWAY_BYTES, Stats } from "./core/stats.js";
 import { type Embedder, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { whenToUse } from "./shared/when-to-use.js";
@@ -529,7 +529,11 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 			);
 
 			const answer = sections.join("\n");
-			const rawBytes = summaries.reduce((sum, s) => sum + s.rawBytes, 0);
+			// Each command would have been a call of its own: only those shown whole count.
+			const rawBytes = Math.min(
+				SHORTENED_ANYWAY_BYTES - 1,
+				summaries.reduce((sum, s) => sum + countedRaw(s.rawBytes, 0), 0),
+			);
 			stats.record("ctx_batch_execute", rawBytes, Buffer.byteLength(answer));
 			return reply(answer);
 		},
@@ -784,7 +788,8 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			const answer = `Indexed: ${chunks} chunk(s) under '${source}'. Search it with ctx_search.`;
 			stats.record(
 				"ctx_index",
-				Buffer.byteLength(text),
+				// A text given by the agent is already in its context: nothing was kept out.
+				content === undefined ? Buffer.byteLength(text) : 0,
 				Buffer.byteLength(answer),
 			);
 			return reply(answer);
@@ -832,7 +837,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			].join("\n");
 			stats.record(
 				"ctx_fetch_and_index",
-				Buffer.byteLength(page.body),
+				Buffer.byteLength(text),
 				Buffer.byteLength(answer),
 			);
 			return reply(answer);
@@ -883,13 +888,13 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 					pathPrefix: path_prefix,
 					isIndexed: (page) => store.hasSource(page),
 					onPage: (pageUrl, page) => {
-						bytes += Buffer.byteLength(page.body);
-						const { title, chunks } = indexPage(
+						const { title, text, chunks } = indexPage(
 							store,
 							pageUrl,
 							page,
 							ttl_hours,
 						);
+						bytes += Buffer.byteLength(text);
 						chunkCount += chunks;
 						titles.push(title);
 					},
@@ -984,16 +989,18 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 				}
 			}
 			const results = store.search(query, limit, semantic, source, deps.user);
-			if (results.length === 0)
-				return reply(`No results for '${query}'.${note}`);
-			return reply(
-				results
-					.map(
-						(r) =>
-							`### ${r.source}${r.title ? ` > ${r.title}` : ""}\n${r.body}`,
-					)
-					.join("\n\n") + note,
-			);
+			const answer =
+				(results.length === 0
+					? `No results for '${query}'.`
+					: results
+							.map(
+								(r) =>
+									`### ${r.source}${r.title ? ` > ${r.title}` : ""}\n${r.body}`,
+							)
+							.join("\n\n")) + note;
+			// Read back from the index: it is taken off what the other tools kept out.
+			stats.record("ctx_search", 0, Buffer.byteLength(answer));
+			return reply(answer);
 		},
 	);
 

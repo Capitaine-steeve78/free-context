@@ -233,6 +233,10 @@ v0.8.0. Avec 4 à 6 essais par version, seuls les gros écarts veulent dire quel
 
 ## Limites de ce banc d'essai
 
+- « Sans (brut) » est la sortie entière. À partir de 30 000 caractères, Claude Code enregistre
+  lui-même la sortie d'une commande dans un fichier et en montre les 2 premiers Ko. Par rapport à ça,
+  Free-Context n'économise rien sur la première réponse du gros log ou du grep : ce qu'il apporte,
+  c'est la ligne cherchée, sans lire le fichier.
 - Les données sont générées, pas tirées de vrais projets ; de vrais logs sont moins répétitifs.
 - Un agent lance souvent quelques recherches de plus après la première. Chacune coûte à peu près
   autant que la colonne « Avec » du scénario doc.

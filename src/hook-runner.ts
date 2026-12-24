@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
+import { withWholeOutput } from "./adapters/claude-code-output.js";
 import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
 import { isStandalone } from "./assets.js";
@@ -159,7 +160,7 @@ export async function runHookCommand(
 	let input: unknown;
 	try {
 		input = JSON.parse(await text(process.stdin));
-		const output = processHook(agentId, input, {
+		const output = processHook(agentId, withWholeOutput(input), {
 			dataDir,
 			contextTokens: contextTokens(input),
 			indexLater: (source, text) => indexInBackground(dataDir, source, text),

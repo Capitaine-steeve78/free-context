@@ -10,7 +10,7 @@
 | `ctx_fetch_and_index` | Télécharge une page web, la convertit en texte et l'indexe (cache, protection SSRF).       |
 | `ctx_crawl`           | Indexe un site de documentation entier : son sitemap, ou ses liens sur le même site et sous le dossier de départ (50 pages et 3 niveaux de liens par défaut, 500 pages au plus ; robots.txt et son Crawl-delay respectés, une page à la fois). Renvoie un court rapport. |
 | `ctx_search`          | Retrouve les passages pertinents (SQLite FTS5, mots + trigrammes, fusion RRF ; en option, par le sens). |
-| `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte.                                   |
+| `ctx_stats`           | Montre combien d'octets ont été gardés hors du contexte, pour les sorties passées par ces outils seulement : pas une part de tout le contexte. |
 | `ctx_doctor`          | Vérifie l'installation (Node.js, SQLite FTS5, dossier de données, langages, agents).       |
 | `ctx_update`          | La version qui tourne, celle installée et la plus récente du canal de l'utilisateur ; avec `install: true`, installe cette release officielle (vérifiée par SHA-256). Aucune adresse ni version à choisir. Désactivé avec `"agent": false` dans `update.json`. Sur un serveur d'équipe, c'est la version et la mise à jour du serveur, pour les comptes admin seulement (vérifié à chaque appel à partir du jeton). Après une installation, il dit à l'agent de demander à l'utilisateur avant de redémarrer son application, ou que le serveur d'équipe doit être redémarré. |
 | `memory_save`, `memory_search`, `memory_list`, `memory_delete` | Notes courtes sur le projet, gardées d'une session à l'autre. |
