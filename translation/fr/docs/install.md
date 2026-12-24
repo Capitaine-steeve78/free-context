@@ -9,7 +9,8 @@ dans `settings.json.free-context.bak`. Le hook bloque la lecture complète d'un 
 Ko (outil Read, `cat`, `type`, `Get-Content`) et propose à l'agent d'utiliser `ctx_index` puis
 `ctx_search` à la place. Quand une commande Bash ou PowerShell affiche plus de 10 Ko, toute la sortie va dans
 l'index pour 24 heures et l'agent n'en voit que le début, la fin, les lignes qui ressemblent à des
-problèmes, et le nom pour la chercher (`ctx_search` avec `source`). Les octets gardés hors du
+problèmes, et le nom pour la chercher (`ctx_search` avec `source`, ou `free-context search` dans le terminal quand la
+session a les hooks mais pas les outils MCP, comme les fils cloud d'un projet Claude). Les octets gardés hors du
 contexte sont comptés dans les stats sous « Bash (hook) ». Au-delà de 2 Mo, l'agent a sa réponse
 tout de suite et la sortie peut être cherchée quelques secondes plus tard. Une commande qui ne fait
 qu'afficher des fichiers source (`cat`, `sed -n`, `Get-Content`…, pas un `.log` ni un `.csv`) garde sa sortie jusqu'à

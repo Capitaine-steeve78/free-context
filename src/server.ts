@@ -42,7 +42,7 @@ import {
 } from "./core/sandbox.js";
 import { Skills } from "./core/skills.js";
 import { countedRaw, SHORTENED_ANYWAY_BYTES, Stats } from "./core/stats.js";
-import { type Embedder, Store } from "./core/store.js";
+import { type Embedder, formatPassages, Store } from "./core/store.js";
 import { formatChecks, runDoctor } from "./doctor.js";
 import { whenToUse } from "./shared/when-to-use.js";
 import {
@@ -992,12 +992,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			const answer =
 				(results.length === 0
 					? `No results for '${query}'.`
-					: results
-							.map(
-								(r) =>
-									`### ${r.source}${r.title ? ` > ${r.title}` : ""}\n${r.body}`,
-							)
-							.join("\n\n")) + note;
+					: formatPassages(results)) + note;
 			// Read back from the index: it is taken off what the other tools kept out.
 			stats.record("ctx_search", 0, Buffer.byteLength(answer));
 			return reply(answer);
