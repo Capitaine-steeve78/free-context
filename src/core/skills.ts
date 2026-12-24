@@ -28,8 +28,8 @@ export const SKILL_FILE =
 /** On Windows, a device whatever its extension ("con.md"), or a name whose last dot is dropped. */
 const WINDOWS_NAME =
 	/(?:^|\/)(?:(?:con|prn|aux|nul|com\d|lpt\d)(?:\.[^/]*)?|[^/]*\.)(?:\/|$)/i;
-const MAX_FILES = 50;
-const MAX_TOTAL_BYTES = 1_000_000;
+export const MAX_FILES = 50;
+export const MAX_TOTAL_BYTES = 1_000_000;
 
 export interface SkillFile {
 	path: string;

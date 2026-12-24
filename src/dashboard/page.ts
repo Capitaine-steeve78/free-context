@@ -28,7 +28,6 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	body[data-role="member"] .admin-only, body:not([data-place="client"]):not([data-place="server"]) .team-only,
 	body[data-place="client"] .local-only, body[data-place="server"] .local-only { display: none !important; }
 	#sign-out { margin: .3rem 0 .8rem; }
-	#skill-view pre { white-space: pre-wrap; border: 1px solid var(--line); padding: 1rem; }
 	#update-box { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
 	#update-box .progress { height: .4rem; background: var(--line); margin: .5rem 0 .2rem; }
 	#update-box .progress div { height: 100%; background: var(--accent); }
@@ -161,6 +160,39 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	button.primary:hover { color: #000; background: var(--accent); }
 	.panel .error { color: var(--error); }
 	textarea { display: block; width: 100%; min-height: 12rem; box-sizing: border-box; font-size: .92rem; margin: .5rem 0; resize: vertical; tab-size: 2; }
+	/* Skills: a list, then one skill at a time in its place. */
+	button.fill { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+	button.fill:hover { color: #000; background: var(--bright); border-color: var(--bright); }
+	.skill-intro { max-width: 76ch; margin: .4rem 0 0; }
+	.skill-buttons { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.4rem 0; }
+	.skill { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .6rem 1.4rem; align-items: center; border: 1px solid var(--line); padding: 1rem 1.2rem; margin-bottom: .7rem; }
+	.skill h3 { font-size: 1rem; font-weight: 600; color: var(--bright); margin: 0; overflow-wrap: anywhere; }
+	.skill p { color: var(--dim); margin: .2rem 0 0; overflow-wrap: anywhere; }
+	.switch { display: inline-flex; gap: .6rem; align-items: center; white-space: nowrap; border-color: transparent; padding: .2rem .4rem; }
+	.switch::before { content: ""; box-sizing: border-box; width: 2.2rem; height: 1.1rem; border: 1px solid var(--accent); background: linear-gradient(var(--accent), var(--accent)) no-repeat right 2px center / .8rem calc(100% - 4px); }
+	.switch[aria-checked="false"] { color: var(--dim); }
+	.switch[aria-checked="false"]::before { border-color: #3a3a3a; background: linear-gradient(var(--dim), var(--dim)) no-repeat left 2px center / .8rem calc(100% - 4px); }
+	.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.6rem 0; padding: 0; list-style: none; }
+	.steps li { border: 1px solid var(--line); padding: 1rem 1.2rem; }
+	.steps b { display: block; color: var(--accent); }
+	.skill-head { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: center; justify-content: space-between; margin: 1.2rem 0; }
+	.skill-head h3 { font-size: 1.4rem; color: var(--bright); margin: 0; overflow-wrap: anywhere; }
+	#skill-form { display: block; }
+	#skill-form label { display: block; margin: 1.2rem 0; color: var(--bright); }
+	#skill-form small { display: block; color: var(--dim); font-size: .88rem; }
+	#skill-form [name="name"] { display: block; margin-top: .4rem; width: 100%; max-width: 24rem; box-sizing: border-box; }
+	#skill-form [name="when"] { min-height: 0; field-sizing: content; }
+	.skill-editor { display: grid; grid-template-columns: 17rem minmax(0, 1fr); border: 1px solid var(--line); margin-top: .5rem; }
+	.skill-files { border-right: 1px solid var(--line); padding: .6rem 0; }
+	.skill-files button { display: block; width: 100%; border: 0; border-left: 2px solid transparent; padding: .4rem 1rem; text-align: left; color: var(--dim); overflow-wrap: anywhere; }
+	.skill-files button:hover { color: var(--text); background: #0c0c0c; }
+	.skill-files button[aria-current="true"] { color: var(--bright); border-left-color: var(--accent); background: #0c0c0c; }
+	.skill-files #add-file { color: var(--accent); }
+	.skill-files input { width: calc(100% - 2rem); box-sizing: border-box; margin: .4rem 1rem; }
+	.skill-text { display: flex; flex-direction: column; background: #0a0a0a; }
+	.skill-text textarea { flex: 1; min-height: 22rem; border-color: transparent; margin: 0; padding: .8rem 1rem; }
+	.skill-text button { align-self: end; margin: .4rem; }
+	#delete-skill { margin-left: auto; }
 	details { margin: 1rem 0 0; color: var(--dim); }
 	summary { cursor: pointer; }
 	pre { font: inherit; font-size: .9rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
@@ -204,6 +236,13 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		.prices td.model { padding-bottom: .4rem; }
 		.fields, .field, .item .field { grid-template-columns: minmax(0, 1fr); }
 		.record-table { overflow-x: auto; }
+		.skill { grid-template-columns: minmax(0, 1fr) auto; }
+		.skill > div { grid-column: 1 / -1; }
+		.switch { justify-self: start; padding-left: 0; }
+		.steps, .skill-editor { grid-template-columns: minmax(0, 1fr); }
+		.skill-files { border-right: 0; border-bottom: 1px solid var(--line); }
+		.skill-files button { min-height: 2.8rem; }
+		#delete-skill { margin-left: 0; }
 		table { display: block; overflow-x: auto; }
 	}
 </style>
@@ -365,32 +404,53 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </section>
 
 <section id="tab-skills" hidden>
-	<h2 data-i18n>Team skills</h2>
-	<p class="hint" data-i18n>Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).</p>
-	<div id="skills"></div>
-	<div id="skill-view" hidden><h2 id="skill-view-title"></h2><pre></pre></div>
-	<div class="admin-only actions">
-		<button type="button" id="new-skill" data-i18n>New skill</button>
-		<button type="button" id="import-skill" class="primary" data-i18n>Import a skill folder</button>
-		<span class="hint" data-i18n>A folder with SKILL.md and its files, subfolders included. You see everything here before it is saved.</span>
-		<input type="file" id="skill-folder" webkitdirectory hidden aria-hidden="true">
+	<div id="skill-list">
+		<h2 data-i18n>Skills</h2>
+		<p class="skill-intro" data-i18n>A skill is a set of instructions for your agent. It first reads “When to use it”, then opens the rest only if the task matches.</p>
+		<div id="skills-empty" class="panel" hidden>
+			<h3 data-i18n>No skill yet</h3>
+			<p class="hint" data-i18n>For example “deploy-checklist”: the steps to follow before each release.</p>
+			<ol class="steps">
+				<li><b data-i18n>1. Name it</b><span data-i18n>A short name, such as deploy-checklist.</span></li>
+				<li><b data-i18n>2. Say when to use it</b><span data-i18n>One sentence, which the agent always sees.</span></li>
+				<li><b data-i18n>3. Write the steps</b><span data-i18n>The agent follows them when the task matches.</span></li>
+			</ol>
+		</div>
+		<div class="skill-buttons admin-only">
+			<button type="button" id="new-skill"></button>
+			<button type="button" id="import-skill" data-i18n>Import a .zip</button>
+			<input type="file" id="skill-zip" accept=".zip" hidden aria-hidden="true">
+		</div>
+		<div id="skills"></div>
 	</div>
-	<h2 id="skill-title" class="admin-only"></h2>
-	<p class="hint admin-only" id="skill-origin"></p>
-	<form id="skill-form" class="admin-only">
-		<label><span data-i18n>Name</span> <input name="name" required pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
-		<textarea name="content" spellcheck="false" aria-label="SKILL.md"></textarea>
-		<button data-i18n>Save</button>
-	</form>
-	<div id="skill-files" class="admin-only">
-		<h2 data-i18n>Files of this skill</h2>
-		<p class="hint" data-i18n>Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.</p>
-		<p class="hint" id="skill-draft" data-i18n>Nothing is saved yet: these files are saved together with the skill, by its Save button.</p>
-		<div id="skill-file-list"></div>
-		<form id="skill-file-form">
-			<label><span data-i18n>File</span> <input name="path" required placeholder="references/api.md"></label>
-			<textarea name="content" spellcheck="false" aria-label="File"></textarea>
-			<button data-i18n>Save the file</button>
+	<div id="skill-open" hidden>
+		<button type="button" data-close-skill data-i18n>← All skills</button>
+		<div class="skill-head"><h3 id="skill-title"></h3><span id="skill-state"></span></div>
+		<p class="hint" id="skill-origin"></p>
+		<form id="skill-form">
+			<label id="skill-name"><span data-i18n>Name</span> <small data-i18n>Short, in lowercase, with hyphens.</small>
+				<input name="name" pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
+			<label><span data-i18n>When to use it</span> <small data-i18n>One sentence. It is what makes the agent open this skill.</small>
+				<textarea name="when" rows="1" required></textarea></label>
+			<span data-i18n>Content</span>
+			<small data-i18n>The instructions, and the text files the agent opens when needed (50 at most, 100 KB each, 1 MB in all).</small>
+			<div class="skill-editor">
+				<div class="skill-files">
+					<div id="skill-files"></div>
+					<button type="button" id="add-file" class="admin-only" data-i18n>+ Add a file</button>
+					<input id="new-file" placeholder="references/api.md" hidden>
+				</div>
+				<div class="skill-text">
+					<textarea name="text" spellcheck="false"></textarea>
+					<button type="button" id="delete-file" class="danger" data-i18n>Delete this file</button>
+				</div>
+			</div>
+			<div class="actions admin-only">
+				<button class="fill" id="save-skill"></button>
+				<button type="button" data-close-skill data-i18n>Cancel</button>
+				<span class="hint" id="skill-unsaved"></span>
+				<button type="button" id="delete-skill" class="danger" data-i18n>Delete the skill</button>
+			</div>
 		</form>
 	</div>
 </section>
@@ -464,6 +524,12 @@ const SERVER_TEXTS = {
 	skillDescription: "The description must stay under 1024 characters.",
 	skillSecret: "The skill seems to contain a secret ({secret}).",
 	skillExists: "The skill {name} already exists.",
+	zipDamaged: "This .zip file cannot be read: it is damaged, or of a kind not supported.",
+	zipNoSkill: "This .zip has no SKILL.md.",
+	zipSeveral: "This .zip holds several skills: import them one by one.",
+	zipOutside: "{path}: leads out of the .zip.",
+	zipLink: "{path}: a link, not a file.",
+	zipPassword: "This .zip is protected by a password.",
 	noAnswer: "The team server {server} does not answer: {error}",
 	olderServer: "The team server {server} is older than this machine: update it to see its data here.",
 };
@@ -568,10 +634,10 @@ let heldOnFocus = "";
 const TEXT_FIELD = "main textarea, main input:not([type=checkbox], [type=radio], [type=file], [type=search])";
 document.addEventListener("focusin", ({ target }) => { heldOnFocus = target.value; });
 document.addEventListener("input", ({ target }) => {
-	if (target.matches(TEXT_FIELD) && !target.closest("#code-search") && !written.has(target)) written.set(target, heldOnFocus);
+	if (target.matches(TEXT_FIELD) && !target.closest("#code-search, #skill-form") && !written.has(target)) written.set(target, heldOnFocus);
 });
 /** Something a reload would lose: a text not saved, or a token shown only once. */
-const wouldLose = () => draftFiles.size > 0 || document.getElementById("new-token").innerHTML !== "" ||
+const wouldLose = () => skillChanged() || document.getElementById("new-token").innerHTML !== "" ||
 	[...written].some(([field, before]) => field.isConnected && field.value !== before && field.value !== field.defaultValue);
 
 function reloadPage() {
@@ -1268,97 +1334,179 @@ async function loadCode() {
 	if (chosen) select.value = chosen;
 }
 
-const SKILL_TEMPLATE = (name) => "---\\nname: " + name + "\\ndescription: When to use this skill, in one sentence.\\n---\\n\\n# Steps\\n\\n1. ...\\n";
-
+/** The list of skills; the one open, if any, stays as it is. */
 async function loadSkills() {
-	table("skills", await api("api/skills"), [
-		{ title: t("Skill"), value: (r) => r.name },
-		{ title: t("Description"), value: (r) => r.description },
-		...(isMember()
-			? [{ title: "", html: (r) => button(t("Read"), 'data-read-skill="' + escape(r.name) + '"') }]
-			: [
-				{ title: "", html: (r) => button(r.enabled ? t("Enabled") : t("Disabled"), 'data-toggle-skill="' + escape(r.name) + '" data-enabled="' + escape(r.enabled) + '"') },
-				{ title: "", html: (r) => button(t("Edit"), 'data-edit-skill="' + escape(r.name) + '"') },
-				{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-skill="' + escape(r.name) + '"') },
-			]),
-	], isMember() ? t("No skill yet: an admin of the team can add some.") : t("No skill yet: write the first one below, or import a folder."));
-	if (isMember()) return;
-	if (!skillForm.elements.content.value) newSkill();
-	await loadSkillFiles();
+	const skills = await api("api/skills");
+	document.getElementById("skills-empty").hidden = skills.length > 0 || isMember();
+	const create = document.getElementById("new-skill");
+	create.textContent = skills.length ? t("+ New skill") : t("Create my first skill");
+	create.className = skills.length ? "primary" : "fill";
+	document.getElementById("skills").innerHTML = skills.map((s) =>
+		'<div class="skill"><div><h3>' + escape(s.name) + "</h3><p>" + escape(s.description) + "</p></div>" + skillSwitch(s) +
+		button(t("Open"), 'data-open-skill="' + escape(s.name) + '" aria-label="' + escape(t("Open {name}", { name: s.name })) + '"') + "</div>").join("") ||
+		(isMember() ? '<p class="empty">' + escape(t("No skill yet: an admin of the team can add some.")) + "</p>" : "");
 }
 
-// The skill being edited, whose files are saved one by one; or null for a new one, whose files
-// (path -> text) wait here to be saved with it, all together.
-let editedSkill = null;
-let draftFiles = new Map();
-const skillForm = document.getElementById("skill-form");
-const skillFileForm = document.getElementById("skill-file-form");
-
-/** Fills the form with a skill: a new one, an imported one, or one being edited. */
-function showSkill({ name, content, files = new Map(), edited = null, title, origin = "" }) {
-	editedSkill = edited;
-	draftFiles = files;
-	for (const field of [...skillForm.elements, ...skillFileForm.elements]) written.delete(field);
-	skillForm.elements.name.value = name;
-	skillForm.elements.content.value = content;
-	skillFileForm.reset();
-	document.getElementById("skill-title").textContent = title;
-	document.getElementById("skill-origin").textContent = origin;
-}
-const newSkill = () => showSkill({ name: "", content: SKILL_TEMPLATE("my-skill"), title: t("New skill") });
-
-async function loadSkillFiles() {
-	const skill = editedSkill && await api("api/skills/" + encodeURIComponent(editedSkill)).catch(() => null);
-	if (editedSkill && !skill) newSkill(); // it was deleted
-	document.getElementById("skill-draft").hidden = editedSkill !== null;
-	const files = skill ? skill.files : [...draftFiles].map(([path, content]) => ({ path, bytes: new Blob([content]).size }));
-	const attrs = (f) => 'data-path="' + escape(f.path) + '"';
-	table("skill-file-list", files, [
-		{ title: t("File"), value: (f) => f.path },
-		{ title: t("Size"), num: true, value: (f) => f.bytes < 1000 ? t("{n} bytes", { n: f.bytes }) : kb(f.bytes) },
-		{ title: "", html: (f) => button(t("Edit"), "data-edit-file " + attrs(f)) },
-		{ title: "", html: (f) => button(t("Delete"), 'class="danger" data-delete-file ' + attrs(f)) },
-	], t("No file: a skill can be SKILL.md alone."));
+/** Its state, which an admin changes with a click. */
+function skillSwitch({ name, enabled }) {
+	const label = enabled ? t("Enabled") : t("Disabled");
+	if (isMember()) return '<span class="hint">' + escape(label) + "</span>";
+	return button(label, 'type="button" class="switch" role="switch" aria-checked="' + enabled + '" aria-label="' + escape(name + ": " + label) +
+		'" data-toggle-skill="' + escape(name) + '"');
 }
 
+const SKILL_FILE = "SKILL.md";
 /**
- * Reads a skill folder chosen on this machine and shows it in the form: nothing is saved before
- * the person has seen it. Throws with what is wrong with the folder.
+ * The skill open: its texts by path, as they were ("saved") and as they are now ("texts"). A file
+ * not read yet is null in both. "name" is null until the skill is created.
  */
-async function importSkill(chosen) {
-	const all = chosen.map((file) => ({ file, path: file.webkitRelativePath || file.name }));
-	const visible = all.filter(({ path }) => !path.split("/").some((part) => part.startsWith(".")));
-	const mains = visible.filter(({ path }) => path.split("/").pop() === "SKILL.md");
-	if (mains.length === 0) throw new Error(t("This folder has no SKILL.md."));
-	// The one nearest to the top; a skill may hold another as an example.
-	const depth = ({ path }) => path.split("/").length;
-	const top = Math.min(...mains.map(depth));
-	const nearest = mains.filter((main) => depth(main) === top);
-	if (nearest.length > 1) throw new Error(t("This folder holds several skills: choose the folder of one."));
-	const folder = nearest[0].path.slice(0, -"SKILL.md".length);
-	const own = visible.filter(({ path }) => path.startsWith(folder));
-	// Before reading them: a wrong folder may hold gigabytes.
-	if (own.reduce((sum, { file }) => sum + file.size, 0) > 1e6)
-		throw new Error(t("A skill and its files must stay under 1 MB in all."));
-	const files = new Map();
-	const binary = [];
-	for (const { file, path } of own) {
-		const name = path.slice(folder.length);
-		try { files.set(name, new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())); }
-		catch { binary.push(name); }
-	}
-	if (binary.length > 0)
-		throw new Error(binary.map((path) => t("{path}: not a text file.", { path })).join(String.fromCharCode(10)));
-	const content = files.get("SKILL.md");
-	files.delete("SKILL.md");
-	const name = content.match(/^name:\\s*["']?([^"'\\s]+)/m)?.[1] ?? folder.split("/").at(-2) ?? "";
-	const hidden = all.length - visible.length;
-	showSkill({ name, content, files, title: t("Imported skill, not saved yet"),
-		origin: t("From {folder}: SKILL.md and {n} files.", { folder: folder.slice(0, -1), n: files.size }) +
-			(hidden ? " " + t("Hidden files left out: {n}.", { n: hidden }) : "") });
-	await loadSkillFiles();
+let skill = null;
+const skillForm = document.getElementById("skill-form");
+const newFile = document.getElementById("new-file");
+const skillUrl = (name) => "api/skills/" + encodeURIComponent(name);
+const skillFileUrl = (name, path) => skillUrl(name) + "/files/" + encodeURIComponent(path);
+
+/** SKILL.md in two: its front matter, then the instructions. */
+function splitSkill(text) {
+	const head = text.match(/^---\\r?\\n(?:[\\s\\S]*?\\r?\\n)?---(?:\\r?\\n|$)(?:[ \\t]*\\r?\\n)*/)?.[0] ?? "";
+	return { head, body: text.slice(head.length) };
 }
-const skillFileUrl = (skill, path) => "api/skills/" + encodeURIComponent(skill) + "/files/" + encodeURIComponent(path);
+/** SKILL.md again, with this name and description; the other fields of its front matter are kept. */
+function joinSkill(head, name, when, body) {
+	const others = head.split(/\\r?\\n/).slice(1).join("\\n").replace(/^---\\s*$[\\s\\S]*/m, "")
+		.replace(/^(?:name|description):.*\\n(?:[ \\t]+\\S.*\\n|[ \\t]*\\n(?=[ \\t]*\\n|[ \\t]+\\S))*/gm, "");
+	// ">-": on its own line, a sentence may hold any sign (a colon, a quote).
+	return "---\\nname: " + name + "\\ndescription: >-\\n  " + when + "\\n" + others + "---\\n\\n" + body;
+}
+/** What is typed for the description, on one line. */
+const skillWhen = () => skillForm.elements.when.value.trim().replace(/\\s+/g, " ");
+
+/** Opens a skill in place of the list: one saved, one imported, or an empty one. */
+function showSkill({ name = null, enabled = true, when = "", content = "", files = [], proposed = "", origin = "" }) {
+	const { head, body } = splitSkill(content);
+	const texts = new Map([[SKILL_FILE, body], ...files.map((f) => [f.path, f.content ?? null])]);
+	skill = { name, enabled, head, when, imported: origin !== "", saved: name === null ? new Map([[SKILL_FILE, ""]]) : new Map(texts), texts, shown: SKILL_FILE };
+	const { elements } = skillForm;
+	elements.name.value = proposed;
+	elements.name.required = name === null;
+	elements.when.value = when;
+	elements.when.placeholder = t("Before putting a version into production.");
+	for (const field of [elements.when, elements.text]) field.readOnly = isMember();
+	document.getElementById("skill-name").hidden = name !== null;
+	document.getElementById("skill-title").textContent = name ?? (origin ? t("Imported skill") : t("New skill"));
+	document.getElementById("skill-state").innerHTML = name === null ? "" : skillSwitch(skill);
+	document.getElementById("skill-origin").textContent = origin;
+	document.getElementById("save-skill").textContent = name === null ? t("Create the skill") : t("Save");
+	document.getElementById("delete-skill").hidden = name === null;
+	document.getElementById("skill-list").hidden = true;
+	document.getElementById("skill-open").hidden = false;
+	showSkillText(SKILL_FILE);
+	scrollTo(0, 0);
+	document.querySelector("[data-close-skill]").focus();
+}
+
+async function openSkill(name) {
+	const [{ content, files }, list] = await Promise.all([api(skillUrl(name)), api("api/skills")]);
+	const { description, enabled } = list.find((s) => s.name === name);
+	showSkill({ name, enabled, when: description, content, files });
+}
+
+/** Shows one text of the skill in the editor, read from the server the first time. */
+async function showSkillText(path) {
+	const from = skill;
+	if (skill.texts.get(path) === null) {
+		const { content } = await api(skillFileUrl(skill.name, path));
+		if (skill !== from) return; // closed meanwhile
+		skill.saved.set(path, content);
+		skill.texts.set(path, content);
+	}
+	skill.shown = path;
+	const { text } = skillForm.elements;
+	text.value = skill.texts.get(path);
+	text.setAttribute("aria-label", path);
+	text.placeholder = path === SKILL_FILE ? t("1. Run the tests.\\n2. Change the version number.\\n3. Publish, then check.") : "";
+	document.getElementById("delete-file").hidden = path === SKILL_FILE || isMember();
+	newFile.hidden = true;
+	document.getElementById("skill-files").innerHTML = [...skill.texts.keys()].map((p) =>
+		button(p === SKILL_FILE ? t("Instructions (SKILL.md)") : p, 'type="button" data-skill-text="' + escape(p) + '" aria-current="' + (p === path) + '"')).join("");
+	showSkillChanges();
+}
+
+/** The paths whose text is new or different, and those deleted. */
+function skillChanges() {
+	const { saved, texts } = skill;
+	return {
+		written: [...texts.keys()].filter((path) => texts.get(path) !== (saved.get(path) ?? null)),
+		deleted: [...saved.keys()].filter((path) => !texts.has(path)),
+	};
+}
+/** Something that closing the skill would lose. */
+function skillChanged() {
+	if (!skill) return false;
+	const { written, deleted } = skillChanges();
+	return skill.imported || written.length + deleted.length > 0 || skillWhen() !== skill.when ||
+		(skill.name === null && skillForm.elements.name.value !== "");
+}
+function showSkillChanges() {
+	document.getElementById("skill-unsaved").textContent =
+		skill.name === null ? t("Nothing is saved before this button.") : skillChanged() ? t("Changes not saved yet.") : "";
+}
+
+function closeSkill() {
+	if (skillChanged() && !confirm(t("Leave without saving your changes?"))) return;
+	hideSkill();
+	loadTab("skills");
+}
+function hideSkill() {
+	skill = null;
+	document.getElementById("skill-open").hidden = true;
+	document.getElementById("skill-list").hidden = false;
+}
+
+/** Saves what changed. Returns false when the person gave up. */
+async function saveSkill() {
+	const { name, enabled, head, when, texts, saved } = skill;
+	const newName = name ?? skillForm.elements.name.value;
+	const newWhen = skillWhen();
+	const main = () => joinSkill(head, newName, newWhen, texts.get(SKILL_FILE));
+	if (name === null) {
+		// With its files: all of it, or nothing.
+		const files = [...texts].filter(([path]) => path !== SKILL_FILE).map(([path, content]) => ({ path, content }));
+		const replace = (await api("api/skills")).some((s) => s.name === newName);
+		if (replace && !confirm(t("The skill {name} already exists. Replace it, with all its files?", { name: newName }))) return false;
+		await api(skillUrl(newName), "PUT", { content: main(), files, replace });
+		return true;
+	}
+	// Only what changed: another admin may be working on the other files. What is done is
+	// remembered, so that saving again after a refusal goes on from there.
+	const { written, deleted } = skillChanges();
+	for (const path of written.filter((p) => p !== SKILL_FILE)) {
+		await api(skillFileUrl(name, path), "PUT", { content: texts.get(path) });
+		saved.set(path, texts.get(path));
+	}
+	if (written.includes(SKILL_FILE) || newWhen !== when)
+		await api(skillUrl(name), "PUT", { content: main(), enabled });
+	for (const path of deleted) {
+		await api(skillFileUrl(name, path), "DELETE");
+		saved.delete(path);
+	}
+	return true;
+}
+
+/** Shows the skill of a .zip chosen on this machine: nothing is saved before the person has seen it. */
+async function importSkill(file) {
+	if (file.size > 2e6) throw new Error(t("This .zip is too big: 2 MB at most."));
+	const url = await new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result);
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(file);
+	});
+	const found = await api("api/skill-zip", "POST", { zip: url.slice(url.indexOf(",") + 1) });
+	showSkill({ when: found.description, content: found.content, files: found.files, proposed: found.name || file.name.replace(/\\.zip$/i, ""),
+		origin: t("From {file}: the instructions and {n} files. Check them, then create the skill.", { file: file.name, n: found.files.length }) +
+			(found.hidden ? " " + t("Hidden files left out: {n}.", { n: found.hidden }) : "") });
+}
 
 // The numbers change while agents work: refresh them while their tab is shown.
 setInterval(() => {
@@ -1532,34 +1680,18 @@ document.addEventListener("click", (event) => {
 	}
 	else if (d.serverUpdate) serverUpdate(d.serverUpdate);
 	else if ("reload" in d) reloadPage();
-	else if (d.readSkill)
-		api("api/skills/" + encodeURIComponent(d.readSkill)).then((skill) => {
-			const view = document.getElementById("skill-view");
-			document.getElementById("skill-view-title").textContent = skill.name;
-			const files = skill.files.map((f) => "  " + f.path);
-			view.querySelector("pre").textContent = [skill.content, ...(files.length ? ["", t("Files of this skill") + ":", ...files] : [])].join(String.fromCharCode(10));
-			view.hidden = false;
-			view.scrollIntoView();
-		}).catch((error) => status(error.message, false));
-	else if (d.toggleSkill)
-		act(() => api("api/skills/" + encodeURIComponent(d.toggleSkill), "PUT", { enabled: d.enabled !== "true" }), t("Skill updated."));
-	else if (d.deleteSkill && confirm(t("Delete the skill {name}?", { name: d.deleteSkill })))
-		act(() => api("api/skills/" + encodeURIComponent(d.deleteSkill), "DELETE"), t("Skill deleted."));
-	else if (d.editSkill)
-		api("api/skills/" + encodeURIComponent(d.editSkill)).then((skill) => {
-			showSkill({ name: skill.name, content: skill.content, edited: skill.name, title: t("Edit {name}", { name: skill.name }) });
-			document.getElementById("skill-title").scrollIntoView();
-			return loadSkillFiles();
-		}).catch((error) => status(error.message, false));
-	else if (target.hasAttribute("data-edit-file"))
-		(editedSkill ? api(skillFileUrl(editedSkill, d.path)) : Promise.resolve({ path: d.path, content: draftFiles.get(d.path) })).then((file) => {
-			skillFileForm.elements.path.value = file.path;
-			skillFileForm.elements.content.value = file.content;
-			skillFileForm.scrollIntoView();
-		}).catch((error) => status(error.message, false));
-	else if (target.hasAttribute("data-delete-file") && !editedSkill) { draftFiles.delete(d.path); loadSkillFiles(); }
-	else if (target.hasAttribute("data-delete-file") && confirm(t("Delete the file {name}?", { name: d.path })))
-		act(() => api(skillFileUrl(editedSkill, d.path), "DELETE"), t("File deleted."));
+	else if (d.openSkill) { status("", true); openSkill(d.openSkill).catch((error) => status(error.message, false)); }
+	else if ("closeSkill" in d) { status("", true); closeSkill(); }
+	else if (d.skillText) showSkillText(d.skillText).catch((error) => status(error.message, false));
+	else if (d.toggleSkill) {
+		const enabled = target.getAttribute("aria-checked") !== "true";
+		act(async () => {
+			await api(skillUrl(d.toggleSkill), "PUT", { enabled });
+			if (!skill) return;
+			skill.enabled = enabled;
+			document.getElementById("skill-state").innerHTML = skillSwitch(skill);
+		}, t("Skill updated."));
+	}
 });
 
 document.getElementById("add-member").addEventListener("submit", async (event) => {
@@ -1590,56 +1722,57 @@ document.getElementById("code-search").addEventListener("submit", async (event) 
 	} catch (error) { status(error.message, false); }
 });
 
-// A new skill: the name typed goes into the text too, where it must be the same.
-skillForm.elements.name.addEventListener("input", (event) => {
-	const content = skillForm.elements.content;
-	if (!editedSkill) content.value = content.value.replace(/^name:.*$/m, () => "name: " + event.target.value);
-});
-document.getElementById("new-skill").onclick = () => { newSkill(); status("", true); loadSkillFiles(); };
-const skillFolder = document.getElementById("skill-folder");
-document.getElementById("import-skill").onclick = () => skillFolder.click();
-skillFolder.onchange = () => {
-	const chosen = [...skillFolder.files];
-	skillFolder.value = ""; // so that the same folder can be chosen again
+document.getElementById("new-skill").onclick = () => { status("", true); showSkill({}); };
+const skillZip = document.getElementById("skill-zip");
+document.getElementById("import-skill").onclick = () => skillZip.click();
+skillZip.onchange = () => {
+	const [file] = skillZip.files;
+	skillZip.value = ""; // so that the same file can be chosen again
 	status("", true);
-	importSkill(chosen).catch((error) => status(error.message, false));
+	if (file) importSkill(file).catch((error) => status(error.message, false));
 };
-
+skillForm.addEventListener("input", (event) => {
+	if (event.target.name === "text") skill.texts.set(skill.shown, event.target.value);
+	showSkillChanges();
+});
+document.getElementById("add-file").onclick = () => { newFile.hidden = false; newFile.value = ""; newFile.focus(); };
+/** The file named in the field, opened empty; one that exists is opened as it is. */
+function addSkillFile() {
+	const path = newFile.value.trim();
+	newFile.hidden = true;
+	if (!path || !skill) return;
+	const known = [...skill.texts.keys()].find((p) => p.toLowerCase() === path.toLowerCase());
+	if (!known) skill.texts.set(path, "");
+	showSkillText(known ?? path).then(() => skillForm.elements.text.focus(), (error) => status(error.message, false));
+}
+newFile.addEventListener("keydown", (event) => {
+	if (event.key === "Enter") { event.preventDefault(); addSkillFile(); }
+	else if (event.key === "Escape") { newFile.value = ""; newFile.hidden = true; }
+});
+newFile.onblur = () => { if (!newFile.hidden) addSkillFile(); };
+document.getElementById("delete-file").onclick = () => {
+	if (!confirm(t("Delete the file {name}? It is really deleted when you save the skill.", { name: skill.shown }))) return;
+	skill.texts.delete(skill.shown);
+	showSkillText(SKILL_FILE);
+};
+document.getElementById("delete-skill").onclick = () => {
+	const { name } = skill;
+	if (confirm(t("Delete the skill {name}?", { name })))
+		act(async () => { await api(skillUrl(name), "DELETE"); hideSkill(); }, t("Skill deleted."));
+};
 skillForm.addEventListener("submit", async (event) => {
 	event.preventDefault();
-	const name = skillForm.elements.name.value;
-	const body = { content: skillForm.elements.content.value };
-	const url = "api/skills/" + encodeURIComponent(name);
+	if (isMember()) return;
+	const save = document.getElementById("save-skill");
+	const name = skill.name ?? skillForm.elements.name.value;
+	save.disabled = true; // not twice
 	try {
-		if (editedSkill !== name) {
-			// A new skill, or a copy under another name: with its files, all or nothing.
-			keepDraftFile();
-			body.files = editedSkill ? await filesOf(editedSkill) : [...draftFiles].map(([path, content]) => ({ path, content }));
-			if ((await api("api/skills")).some((skill) => skill.name === name)) {
-				if (!confirm(t("The skill {name} already exists. Replace it, with all its files?", { name }))) return;
-				body.replace = true;
-			}
-		}
-		await api(url, "PUT", body);
-		showSkill({ name, content: body.content, edited: name, title: t("Edit {name}", { name }) });
+		if (!(await saveSkill())) return;
+		hideSkill();
 		status(t("Skill {name} saved.", { name }), true);
-	} catch (error) { status(error.message, false); return; }
-	await loadSkills();
-});
-const filesOf = async (skill) => Promise.all((await api("api/skills/" + encodeURIComponent(skill))).files.map((f) => api(skillFileUrl(skill, f.path))));
-
-/** Puts the file being written with those waiting for the skill to be saved. */
-function keepDraftFile() {
-	const { path, content } = skillFileForm.elements;
-	if (editedSkill || !path.value) return;
-	draftFiles.set(path.value, content.value);
-	skillFileForm.reset();
-}
-skillFileForm.addEventListener("submit", async (event) => {
-	event.preventDefault();
-	const { path, content } = skillFileForm.elements;
-	if (!editedSkill) { keepDraftFile(); return loadSkillFiles(); }
-	await act(() => api(skillFileUrl(editedSkill, path.value), "PUT", { content: content.value }), t("File {name} saved.", { name: path.value }));
+		await loadTab("skills");
+	} catch (error) { status(error.message, false); }
+	finally { save.disabled = false; }
 });
 
 document.getElementById("sign-in-form").addEventListener("submit", async (event) => {
