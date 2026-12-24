@@ -15,7 +15,7 @@ import { text } from "node:stream/consumers";
 import { withWholeOutput } from "./adapters/claude-code-output.js";
 import { contextTokens } from "./adapters/claude-code-transcript.js";
 import { getAdapter } from "./adapters/index.js";
-import { isStandalone } from "./assets.js";
+import { isStandalone, ownCommand } from "./assets.js";
 import { loadConfig, readSettings } from "./core/config.js";
 import { traced } from "./core/debug.js";
 import { errorMessage } from "./core/errors.js";
@@ -44,6 +44,8 @@ export interface HookSources {
 	fileSize?: (path: string, cwd: string) => number | undefined;
 	/** Tokens the session holds, measured on the developer's machine (contextTokens). */
 	contextTokens?: number | undefined;
+	/** See HookOptions. Not on a team server: its index is not on the agent's machine. */
+	searchCommand?: string;
 	/** Index and stats files in dataDir where long shell outputs go. Default: the local server's. */
 	outputFiles?: { index: string; stats: string };
 	/** Team server: the member whose shell outputs these are, the only one to find them. */
@@ -114,6 +116,7 @@ function answerHook(
 				event.cwd,
 			),
 			contextTokens: sources.contextTokens,
+			searchCommand: sources.searchCommand,
 			alertTokens: readSettings(dataDir, SESSION_FILE, sessionFileSchema)
 				.alertTokens,
 			// Team rules: versioned in the project. Personal rules: in the data directory.
@@ -163,12 +166,26 @@ export async function runHookCommand(
 		const output = processHook(agentId, withWholeOutput(input), {
 			dataDir,
 			contextTokens: contextTokens(input),
+			searchCommand: searchCommand(input),
 			indexLater: (source, text) => indexInBackground(dataDir, source, text),
 		});
 		if (output !== undefined) process.stdout.write(output);
 	} catch (error) {
 		process.exit(hookFailed(error, input, agentId, dataDir));
 	}
+}
+
+/** `free-context search`, as the shell the agent just used runs it: Free-Context may not be on its PATH. */
+function searchCommand(input: unknown): string {
+	const words = ownCommand().map((word) => word.replaceAll("\\", "/"));
+	const quoted = words.map((word) => (/\s/.test(word) ? `"${word}"` : word));
+	// PowerShell only shows a quoted text, unless told to run it.
+	const run =
+		quoted[0]?.startsWith('"') &&
+		(input as { tool_name?: unknown } | null)?.tool_name === "PowerShell"
+			? "& "
+			: "";
+	return `${run}${quoted.join(" ")} search`;
 }
 
 /**
