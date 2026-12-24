@@ -100,6 +100,34 @@ describe("Insight dashboard", () => {
 		});
 	});
 
+	it("imports a thread's journal, and refuses another file", async () => {
+		const base = await start();
+		const page = await (await fetch(base)).text();
+		const key = /name="write-key" content="([^"]+)"/.exec(page)?.[1] ?? "";
+		const send = (text: string) =>
+			fetch(`${base}/api/journal`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					[WRITE_KEY_HEADER]: key,
+				},
+				body: JSON.stringify({ thread: "Fix it", text }),
+			});
+		expect((await send("hello")).status).toBe(400);
+		const line =
+			'{"at":"2026-01-01T10:00:00.000Z","rule":"x","level":"default","decision":"ask","audit":true,"action":{"kind":"shell"}}';
+		expect((await send(line)).status).toBe(200);
+		const { entries } = await (await fetch(`${base}/api/journal`)).json();
+		expect(entries).toMatchObject([{ rule: "x", thread: "Fix it" }]);
+		// Without the page's write key, another website cannot add anything.
+		const foreign = await fetch(`${base}/api/journal`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: "{}",
+		});
+		expect(foreign.status).toBe(403);
+	});
+
 	it("creates, switches off and deletes team skills", async () => {
 		const base = await start();
 		const page = await (await fetch(base)).text();

@@ -46,10 +46,37 @@ expression, upper or lower case alike, `path` a glob pattern, `outsideProject: t
 outside the project. The first level that contains a matching rule decides: a team `allow` rule can
 override a default rule, but never one of your personal `deny` rules (the team file comes with the
 repository you cloned). With `"mode": "audit"`, the file's rules block nothing, but each targeted
-action is logged in `protect-audit.jsonl`, so you can test rules before enabling them. In the team
+action is noted in the journal, so you can test rules before enabling them. In the team
 file it only covers the team rules; in your personal file it also covers the default rules. An
 invalid team file is ignored with a warning, and the other rules still apply.
 
 When a rule asks for confirmation, Claude Code shows no "always allow": the rule would lose its
 meaning. To stop one from asking, add a personal rule of the same kind with the `allow` action, as
 narrow as you can (dashboard, Settings, Security, "Protect rules", or `protect.json`).
+
+## The journal
+
+Each action a rule blocks, sends for confirmation or, in audit mode, only notes is a line of
+`protect-audit.jsonl` in the data folder: date, rule, session, project, and the file or the command.
+The dashboard shows it in the Journal tab. It never says what you answered to a confirmation.
+
+A machine that does not last, such as a cloud thread of a Claude project, loses this file. In your
+personal `protect.json`, `"journal"` names a folder where each session also leaves its own file,
+without the text of the commands, which may hold a secret:
+
+```json
+{
+	"mode": "audit",
+	"journal": "/mnt/project-files/free-context-journal",
+	"rules": [
+		{ "id": "scratch", "kind": "write_file", "path": "/tmp/**", "action": "allow" }
+	]
+}
+```
+
+Download these files and import them in the Journal tab: the name of the file becomes the name of the
+thread. The `allow` rule keeps temporary files out of the journal. A team file cannot set this folder.
+
+The journal is there to follow an agent, not as proof: an agent that writes files could change it. The
+scripts and files refused by Free-Context's own tools (`ctx_execute`, `ctx_index`…) are not in it, nor
+what a team server refuses to its members.

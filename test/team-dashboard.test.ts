@@ -343,6 +343,21 @@ describe("team server dashboard", () => {
 		expect(team.status).toBe(200);
 	});
 
+	it("has no journal, even for an admin: its rules file is the server's", async () => {
+		const base = await listen(createDashboard({ dataDir, users }) as Server);
+		for (const [token, status] of [
+			[root, 404],
+			[users.add("erin", "member"), 403],
+		] as const) {
+			const { call } = await browser(base);
+			await call("POST", "/api/sign-in", { token });
+			for (const path of ["/api/journal", "/api/server/journal"])
+				for (const method of ["GET", "POST", "DELETE"])
+					expect((await call(method, path)).status).toBe(status);
+		}
+		users.remove("erin");
+	});
+
 	it("ends a removed account's session at once", async () => {
 		const base = await listen(createDashboard({ dataDir, users }) as Server);
 		const { call } = await browser(base);

@@ -181,7 +181,7 @@ describe("priorities and modes", () => {
 				undefined,
 				protectFileSchema.parse({ mode: "audit" }),
 			),
-			onAudit: (entry: { rule: string }) => audited.push(entry.rule),
+			onRule: (entry: { rule: string }) => audited.push(entry.rule),
 		};
 		expect(handleEvent(event(shell("rm -rf /")), undefined, options).type).toBe(
 			"allow",
