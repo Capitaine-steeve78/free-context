@@ -174,10 +174,10 @@ export async function lookForUpdate(
 	);
 }
 
-/** Looks now, then every five minutes. `tellAgent`: this process answers the person's own agent. */
-export function watchUpdates(dataDir: string, tellAgent = false): void {
+/** Looks now, then every five minutes, until the function returned is called. `tellAgent`: this process answers the person's own agent. */
+export function watchUpdates(dataDir: string, tellAgent = false): () => void {
 	toAgent = tellAgent;
-	if (process.env.CI) return; // no network in CI
+	if (process.env.CI) return () => {}; // no network in CI
 	const look = () =>
 		lookForUpdate(dataDir).catch((error) =>
 			console.error(
@@ -185,5 +185,6 @@ export function watchUpdates(dataDir: string, tellAgent = false): void {
 			),
 		);
 	void look();
-	setInterval(look, LOOK_EVERY_MS).unref();
+	const timer = setInterval(look, LOOK_EVERY_MS).unref();
+	return () => clearInterval(timer);
 }

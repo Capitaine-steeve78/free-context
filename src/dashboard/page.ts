@@ -401,6 +401,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </section>
 </main>
 <script>
+const VERSION = "${VERSION}";
 // Strings of each language but English, by their English text (src/dashboard/i18n/).
 const STRINGS = {{STRINGS}};
 const LANGUAGES = { en: "English", fr: "Français" };
@@ -495,7 +496,7 @@ function card(value, label) {
 	return '<div class="card"><div class="value">' + escape(value) + '</div><div class="label">' + escape(label) + "</div></div>";
 }
 
-const writeKey = document.querySelector('meta[name="write-key"]').content;
+let writeKey = document.querySelector('meta[name="write-key"]').content;
 
 /** Calls the dashboard API. Throws with the server's message; not signed in, shows the sign-in form. */
 async function api(path, method = "GET", body) {
@@ -523,7 +524,12 @@ function showSignIn() {
 /** What the page shows depends on who is looking, but the server checks every request anyway. */
 async function start() {
 	try { who = await api("api/whoami"); }
-	catch (error) { if (document.getElementById("sign-in").hidden) status(error.message, false); return; }
+	catch (error) {
+		// The team server may be restarting: asked again until it answers.
+		if (document.getElementById("sign-in").hidden) { status(error.message, false); setTimeout(start, 3000); }
+		return;
+	}
+	status("", true);
 	document.body.dataset.role = who.role ?? "owner";
 	document.body.dataset.place = who.place;
 	const role = who.role === "admin" ? t("admin") : t("member");
@@ -534,11 +540,18 @@ async function start() {
 		where.textContent = t("Team server, signed in as {name} ({role}).", { name: who.name, role });
 	if (who.place !== "local") where.removeAttribute("data-i18n");
 	document.getElementById("sign-out").hidden = !who.signedIn;
+	// Reloaded for a new version: on the tab that was open.
+	const before = JSON.parse(sessionStorage.getItem("free-context-reload") ?? "null");
+	sessionStorage.removeItem("free-context-reload");
+	if (before?.settingGroup in SETTING_GROUPS) settingGroup = before.settingGroup;
+	if (before && before.version !== VERSION)
+		status(t("The dashboard now runs version {version}. Restart your agent so that it uses it too.", { version: VERSION }), true);
 	// A member: no team accounts, no settings but the language; the code index is the server's.
 	document.querySelector('nav button[data-tab="team"]').hidden = isMember();
 	document.querySelector('nav button[data-tab="code"]').hidden = isMember() && who.place === "server";
 	document.querySelector('nav button[data-tab="context"]').hidden = who.place === "server";
-	loadTab("activity");
+	loadTab(before?.tab in LOADERS ? before.tab : "activity");
+	setInterval(checkRestart, 3000);
 	// The update box: this machine's binary, or on the server the server's, for its admins.
 	if (!(isMember() && who.place === "server")) api("api/update").then(showUpdate, () => {});
 	// An admin on a light client also sees the critical updates of the team server.
@@ -546,6 +559,44 @@ async function start() {
 		api("api/server/update").then((job) => {
 			if (job.alert) status(t("Team server:") + " " + serverText(job.alert), false);
 		}, () => {});
+}
+
+// --- The program restarted, for a new version most often: this page reloads to be its own ---
+/** Text fields written in, with what they held before. */
+const written = new Map();
+let heldOnFocus = "";
+const TEXT_FIELD = "main textarea, main input:not([type=checkbox], [type=radio], [type=file], [type=search])";
+document.addEventListener("focusin", ({ target }) => { heldOnFocus = target.value; });
+document.addEventListener("input", ({ target }) => {
+	if (target.matches(TEXT_FIELD) && !target.closest("#code-search") && !written.has(target)) written.set(target, heldOnFocus);
+});
+/** Something a reload would lose: a text not saved, or a token shown only once. */
+const wouldLose = () => draftFiles.size > 0 || document.getElementById("new-token").innerHTML !== "" ||
+	[...written].some(([field, before]) => field.isConnected && field.value !== before && field.value !== field.defaultValue);
+
+function reloadPage() {
+	sessionStorage.setItem("free-context-reload", JSON.stringify({ tab: currentTab, settingGroup, version: VERSION }));
+	location.reload();
+}
+
+let waiting = false; // reloads once nothing would be lost
+async function checkRestart() {
+	if (!document.getElementById("sign-in").hidden) return;
+	let now;
+	try { now = await api("api/whoami"); } catch { return; } // restarting: next time
+	if (now.run === who.run) {
+		// The new version did not start, or a later one is on its way.
+		if (now.restart !== who.restart) api("api/update").then(showUpdate, () => {});
+		who.restart = now.restart;
+		return;
+	}
+	if (!wouldLose()) return reloadPage();
+	if (waiting) return;
+	// What is being written can still be saved: with the key of the program running now.
+	const page = await (await fetch(location.href)).text();
+	writeKey = new DOMParser().parseFromString(page, "text/html").querySelector('meta[name="write-key"]').content;
+	waiting = true;
+	showUpdate({});
 }
 
 function status(message, ok) {
@@ -1247,6 +1298,7 @@ const skillFileForm = document.getElementById("skill-file-form");
 function showSkill({ name, content, files = new Map(), edited = null, title, origin = "" }) {
 	editedSkill = edited;
 	draftFiles = files;
+	for (const field of [...skillForm.elements, ...skillFileForm.elements]) written.delete(field);
 	skillForm.elements.name.value = name;
 	skillForm.elements.content.value = content;
 	skillFileForm.reset();
@@ -1409,7 +1461,15 @@ async function showUpdate(job) {
 		html = escape(t("Installing the update…")) +
 			(job.percent == null ? "" : " " + job.percent + " %") +
 			'<div class="progress"><div style="width:' + (job.percent ?? 0) + '%"></div></div>';
+	else if (waiting)
+		html = escape(document.getElementById("new-token").innerHTML !== ""
+			? t("The dashboard restarted. Copy the token shown, then reload this page.")
+			: t("The dashboard restarted. This page reloads once what you are writing is saved.")) +
+			"<br>" + button(t("Reload now"), "data-reload");
+	else if (job.restart === "failed")
+		html = '<span class="error">' + escape(t("The dashboard could not restart with the version installed: stop it, then start it again.")) + "</span>";
 	else if (job.error) html = '<span class="error">' + escape(job.error) + "</span>";
+	else if (job.result?.updated && job.restart) html = escape(t("Update installed: the dashboard restarts…"));
 	else if (job.result?.updated) html = escape(serverText(job.result.message));
 	else if (job.available && job.fromSource) html = escape(serverText(job.result.message));
 	else if (job.available)
@@ -1471,6 +1531,7 @@ document.addEventListener("click", (event) => {
 		updateAction(d.update);
 	}
 	else if (d.serverUpdate) serverUpdate(d.serverUpdate);
+	else if ("reload" in d) reloadPage();
 	else if (d.readSkill)
 		api("api/skills/" + encodeURIComponent(d.readSkill)).then((skill) => {
 			const view = document.getElementById("skill-view");

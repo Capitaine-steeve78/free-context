@@ -67,6 +67,7 @@ import { readContextUse } from "./context-use.js";
 import { readOverview } from "./data.js";
 import { FR } from "./i18n/fr.js";
 import { DASHBOARD_HTML } from "./page.js";
+import { restartState, type Sessions } from "./restart.js";
 
 export interface DashboardOptions {
 	dataDir: string;
@@ -81,6 +82,8 @@ export interface DashboardOptions {
 	remote?: RemoteConfig;
 	/** A code that signs in once, as `/?token=<code>`: the link `free-context dashboard` opens. */
 	once?: string;
+	/** Those already signed in, when the dashboard restarts (restart.ts); filled as others do. */
+	sessions?: Sessions;
 	/** Certificate files: HTTPS instead of HTTP. */
 	tls?: TlsFiles | undefined;
 }
@@ -91,6 +94,9 @@ export interface Account {
 	role: Role;
 	createdAt: number;
 }
+
+/** New at each start: the page reloads when it changes, so as to be the one of the program running. */
+const RUN = randomBytes(8).toString("hex");
 
 /** Where the page runs, so that it shows what makes sense there. */
 type Place = "local" | "server" | "client";
@@ -364,16 +370,14 @@ function fail(res: ServerResponse, error: unknown): void {
  * is not locked out by a few wrong tries).
  */
 class SignIn {
-	/** Session id → the token it was opened with (its account is read again at each request), or null for the one-use link. */
-	readonly #sessions = new Map<
-		string,
-		{ token: string | null; expires: number }
-	>();
+	/** The account of a session's token is read again at each request. */
+	readonly #sessions: Sessions;
 	readonly #failures = new Map<string, { count: number; since: number }>();
 	#once: string | undefined;
 
 	constructor(private readonly options: DashboardOptions) {
 		this.#once = options.once;
+		this.#sessions = options.sessions ?? new Map();
 	}
 
 	get required(): boolean {
@@ -608,9 +612,18 @@ async function forward(
 			502,
 			`The team server ${remote.server} is older than this machine: update it to see its data here.`,
 		);
-	// The page needs to know it runs on a light client, and of which server.
-	if (response.ok && path.startsWith("/api/whoami"))
-		data = { ...(data as object), place: "client", server: remote.server };
+	// The page needs to know it runs on a light client, and of which server. It reloads when
+	// either of the two programs restarts.
+	if (response.ok && path.startsWith("/api/whoami")) {
+		const team = data as { run?: string };
+		data = {
+			...team,
+			place: "client",
+			server: remote.server,
+			run: `${RUN} ${team.run}`,
+			restart: restartState(),
+		};
+	}
 	send(res, response.status, data);
 }
 
@@ -643,6 +656,8 @@ async function api(
 	if (method === "GET" && path === "/api/whoami")
 		return send(res, 200, {
 			place,
+			run: RUN,
+			restart: restartState(),
 			signedIn: signedIn || place === "server",
 			...(account ? { name: account.name, role: account.role } : {}),
 		});
@@ -693,7 +708,11 @@ async function api(
 			Date.now() - (job.checkedAt ?? 0) > CHECK_EVERY_MS
 		)
 			await checkUpdate(dataDir, job);
-		return send(res, 200, { ...job, alert: updateAlert() });
+		return send(res, 200, {
+			...job,
+			alert: updateAlert(),
+			restart: restartState(),
+		});
 	}
 
 	// --- The versions kept, and going back to one ---

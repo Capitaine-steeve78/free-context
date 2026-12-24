@@ -14,6 +14,14 @@ opens the others. When a newer version is out, it is shown at the bottom of the 
 of the screen on a phone), on every tab, with a button to install it and the percentage downloaded.
 The dashboard checks at most once an hour.
 
+When the standalone binary changes version (the button, `free-context update`, an automatic update, or
+a return to an earlier version), a running dashboard restarts by itself with it, in the same terminal,
+and the open page reloads on the same tab, still signed in. A text you are writing is kept: the page
+then waits until you save it, or click "Reload now". If the new version does not start, the old one
+goes on and says so. On a light client, the page also reloads when the team server restarts. Your
+agent still has to be restarted by you. The first dashboard that can do this is the one of v0.9.3:
+updating to it still needs a restart by hand.
+
 | Tab      | What you can do                                                                         |
 | -------- | --------------------------------------------------------------------------------------- |
 | Activity | Bytes and tokens saved, and their value in dollars at the input price of the first model of the prices, yours first (see [gateway](gateway.md)); per day and per tool, gateway requests and costs, recent sessions; delete an indexed source. Refreshed every 15 s. |
