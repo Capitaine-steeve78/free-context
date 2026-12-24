@@ -19,6 +19,7 @@ import {
 	buildProtectConfig,
 	findRule,
 	type ProtectConfig,
+	type ProtectLevel,
 	ruleMessage,
 } from "./protect.js";
 import {
@@ -61,12 +62,14 @@ export interface HookOptions {
 	searchCommand?: string | undefined;
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
-	/** Called in audit mode for each action that would have been blocked or sent for confirmation. */
-	onAudit?: (entry: {
+	/** Called for each action a rule blocks or sends for confirmation, or would have (audit mode). */
+	onRule?: (entry: {
 		rule: string;
-		level: string;
+		level: ProtectLevel;
 		action: ToolAction;
 		decision: "deny" | "ask";
+		/** Noted, but not applied. */
+		audit: boolean;
 	}) => void;
 }
 
@@ -212,15 +215,14 @@ function checkProtect(
 	if (!match || match.rule.action === "allow") return { type: "allow" };
 
 	const decision = match.rule.action;
-	if (match.audit) {
-		options.onAudit?.({
-			rule: match.rule.id,
-			level: match.level,
-			action,
-			decision,
-		});
-		return { type: "allow" };
-	}
+	options.onRule?.({
+		rule: match.rule.id,
+		level: match.level,
+		action,
+		decision,
+		audit: match.audit,
+	});
+	if (match.audit) return { type: "allow" };
 	return { type: decision, message: ruleMessage(match) };
 }
 

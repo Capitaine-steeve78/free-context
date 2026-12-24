@@ -50,6 +50,41 @@ export const FR: Record<string, string> = {
 		"S'il répond qu'il ne peut pas, redémarrez-le : un agent reçoit le chat à sa prochaine session.",
 	"Delete this message?": "Supprimer ce message ?",
 	"Message deleted.": "Message supprimé.",
+	// Journal
+	Journal: "Journal",
+	"What the Protect rules did": "Ce que les règles Protect ont fait",
+	"Each action of your agent that a rule blocked, sent to you for confirmation or, in audit mode, only noted. To follow your agent, not as proof: an agent could change this journal.":
+		"Chaque action de votre agent qu'une règle a bloquée, soumise à votre confirmation ou, en mode audit, seulement notée. Pour suivre votre agent, pas comme preuve : un agent pourrait modifier ce journal.",
+	"A cloud thread set up to copy its journal leaves a <code>.jsonl</code> file in your project's files: download it, name it after the thread, then import it here.":
+		"Un fil cloud réglé pour copier son journal laisse un fichier <code>.jsonl</code> dans les fichiers de votre projet : téléchargez-le, donnez-lui le nom du fil, puis importez-le ici.",
+	"Import a thread's journal": "Importer le journal d'un fil",
+	"Remove the imported journals": "Retirer les journaux importés",
+	"Nothing noted yet": "Rien de noté pour l'instant",
+	"Nothing to do here: this page fills in when your agent tries an action that a rule watches, such as reading a <code>.env</code> file.":
+		"Vous n'avez rien à faire : cette page se remplit quand votre agent tente une action surveillée par une règle, comme lire un fichier <code>.env</code>.",
+	Result: "Résultat",
+	All: "Tous",
+	Blocked: "Bloquée",
+	"Confirmation asked": "Confirmation demandée",
+	"Only noted": "Seulement notée",
+	"a command (its text stays in the thread)":
+		"une commande (son texte reste dans le fil)",
+	"Thread or project": "Fil ou projet",
+	Rule: "Règle",
+	Target: "Cible",
+	"No action matches.": "Aucune action ne correspond.",
+	"too big, 1 MB at most": "trop gros, 1 Mo au plus",
+	"{added} actions imported, {known} already there, {refused} unreadable lines left out.":
+		"Actions importées : {added}. Déjà présentes : {known}. Lignes illisibles ignorées : {refused}.",
+	"Remove the imported journals?": "Retirer les journaux importés ?",
+	"Their files in your project stay: you can import them again.":
+		"Leurs fichiers restent dans votre projet : vous pourrez les importer à nouveau.",
+	"Imported journals removed.": "Journaux importés retirés.",
+	"This file is not a Free-Context journal.":
+		"Ce fichier n'est pas un journal de Free-Context.",
+	"Copy the journal to this folder": "Copier le journal dans ce dossier",
+	"For a machine that does not last, such as a cloud thread: one file per session, without the text of the commands. Empty: no copy.":
+		"Pour une machine qui ne dure pas, comme un fil cloud : un fichier par session, sans le texte des commandes. Vide : pas de copie.",
 	// Settings sub-tabs
 	General: "Général",
 	"Search and web": "Recherche et web",

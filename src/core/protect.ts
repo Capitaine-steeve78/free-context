@@ -34,6 +34,11 @@ export const protectFileSchema = z.object({
 	/** audit: records what would have been blocked, without blocking anything. Handy for testing rules. */
 	mode: z.enum(["enforce", "audit"]).default("enforce"),
 	rules: z.array(ruleSchema).default([]),
+	/**
+	 * Personal file only: a folder where each session also leaves its journal, for a machine that
+	 * does not last (a cloud thread). Never taken from the team file, which comes with a repository.
+	 */
+	journal: z.string().optional(),
 });
 
 export type ProtectRule = z.infer<typeof ruleSchema>;
