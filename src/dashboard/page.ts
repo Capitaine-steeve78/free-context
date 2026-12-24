@@ -45,7 +45,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	nav { display: flex; flex-direction: column; gap: .2rem; margin: 2rem 0 0; }
 	nav button { border: 0; border-left: 2px solid transparent; padding: .5rem .8rem; text-align: left; color: var(--dim); }
 	nav button:hover { color: var(--text); background: #0c0c0c; }
-	nav button.active { color: var(--bright); border-left-color: var(--accent); background: #0c0c0c; }
+	nav button.active { position: relative; color: var(--bright); background: #0c0c0c; }
+	/* The bar slides from the tab just left: loadTab() gives how far it was. */
+	nav button.active::before { content: ""; position: absolute; top: 0; bottom: 0; left: -2px; width: 2px; background: var(--accent); animation: slide .2s ease-out; }
+	@keyframes slide { from { transform: translateY(var(--from, 0)); } }
 
 	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 2rem 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 	.cards[hidden] { display: none; }
@@ -229,7 +232,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	/* A terminal's cursor after the title of every popup. The second content hides it from screen readers, where known. */
 	.popup > h3::after, dialog > h3::after { content: "_"; content: "_" / ""; margin-left: .3em; color: var(--accent); -webkit-text-stroke: .05em; animation: cursor 1s step-end infinite; }
 	@keyframes cursor { 50% { opacity: 0; } }
-	@media (prefers-reduced-motion: reduce) { .popup > h3::after, dialog > h3::after { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .popup > h3::after, dialog > h3::after, nav button.active::before { animation: none; } }
 	dialog button.danger { border-color: var(--error); padding: .2rem .8rem; }
 	dialog button.danger:hover { color: #000; background: var(--error); }
 	details { margin: 1rem 0 0; color: var(--dim); }
@@ -257,6 +260,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		nav { display: none; position: absolute; left: 1rem; right: 1rem; z-index: 10; margin: .3rem 0 0; background: var(--bg); border: 1px solid var(--line); }
 		aside.open nav { display: flex; }
 		nav button { min-height: 3rem; }
+		nav button.active::before { animation: none; } /* the menu closes on a choice */
 		main { padding: 1.2rem 1rem 3rem; }
 		.card + .card { border-left: 0; padding-left: 0; }
 		.blurred:not([hidden]) { padding: 5rem .6rem; }
@@ -2171,6 +2175,9 @@ let currentTab = "activity";
 async function loadTab(tab) {
 	currentTab = tab;
 	for (const name of Object.keys(LOADERS)) document.getElementById("tab-" + name).hidden = name !== tab;
+	const left = document.querySelector("nav button.active");
+	const chosen = document.querySelector('nav button[data-tab="' + tab + '"]');
+	if (chosen !== left) chosen.style.setProperty("--from", left.offsetTop - chosen.offsetTop + "px");
 	for (const b of document.querySelectorAll("nav button")) b.classList.toggle("active", b.dataset.tab === tab);
 	document.getElementById("menu").textContent = document.querySelector("nav button.active").textContent;
 	showMenu(false);
