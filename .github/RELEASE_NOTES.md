@@ -10,6 +10,10 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 # v0.9.7 - Hooks that follow the updates
 
+## New
+
+- **A cursor in the popups.** The titles of the dashboard's popups end with a blinking `_`, like a terminal. It stays still if your system asks for less motion.
+
 ## Fixes
 
 - **Hooks up to date after an update.** An update did not touch your agent's settings, so old hooks stayed until you ran `free-context install` again, and some tools escaped the Protect rules. Free-Context now brings its hooks in Claude Code up to date by itself, the first time it starts after an update. Your other hooks are left alone, and nothing is added where you removed them all.

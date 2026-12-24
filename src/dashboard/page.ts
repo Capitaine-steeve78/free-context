@@ -226,6 +226,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .4rem; }
 	dialog form { display: block; }
 	dialog h3 { overflow-wrap: anywhere; }
+	/* A terminal's cursor after the title of every popup. The second content hides it from screen readers, where known. */
+	.popup > h3::after, dialog > h3::after { content: "_"; content: "_" / ""; margin-left: .3em; color: var(--accent); -webkit-text-stroke: .05em; animation: cursor 1s step-end infinite; }
+	@keyframes cursor { 50% { opacity: 0; } }
+	@media (prefers-reduced-motion: reduce) { .popup > h3::after, dialog > h3::after { animation: none; } }
 	dialog button.danger { border-color: var(--error); padding: .2rem .8rem; }
 	dialog button.danger:hover { color: #000; background: var(--error); }
 	details { margin: 1rem 0 0; color: var(--dim); }
