@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	assetName,
 	compareVersions,
@@ -71,6 +71,21 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect((await findRelease("prerelease", github))?.tag_name).toBe(
 			"v0.5.3-dev001",
 		);
+	});
+
+	it("does without a GITHUB_TOKEN that GitHub refuses", async () => {
+		vi.stubEnv("GITHUB_TOKEN", "expired");
+		try {
+			const github = (async (_url, init) =>
+				new Headers(init?.headers).has("authorization")
+					? new Response("", { status: 401 })
+					: Response.json([
+							{ tag_name: "v1.0.0", assets: [] },
+						])) as typeof fetch;
+			expect((await findRelease("stable", github))?.tag_name).toBe("v1.0.0");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("replaces the binary with a newer one whose SHA-256 matches", async () => {

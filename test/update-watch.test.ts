@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -118,6 +118,13 @@ describe("updates by themselves", () => {
 		watchUpdates(machine.dir, true);
 		expect(alertForAgent()).toContain("Tell the user now");
 		expect(alertForAgent()).toBeUndefined();
+	});
+
+	it("looks before Free-Context was ever used: no data folder yet", async () => {
+		rmSync(machine.dir, { recursive: true });
+		machine.file.security = "99.0.0";
+		await machine.at(5);
+		expect(machine.installs).toEqual(["99.0.0"]);
 	});
 
 	it("asks once for every process of the machine, and survives a wrong answer", async () => {
