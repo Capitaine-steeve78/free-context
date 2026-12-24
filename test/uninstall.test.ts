@@ -1,9 +1,12 @@
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +16,7 @@ import { dataFolders } from "../src/core/config.js";
 import {
 	askWhatToRemove,
 	removeData,
+	removePathLine,
 	removeProgram,
 } from "../src/uninstall.js";
 
@@ -77,6 +81,32 @@ describe("uninstall", () => {
 		expect(existsSync(bin)).toBe(os === "linux");
 		expect(removeProgram(program, os)).toBe(false); // already gone: said, not thrown
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"takes only the installer's line out of the shells' files",
+		() => {
+			const home = folder();
+			const line =
+				'export PATH="/x/.local/bin:$PATH" # added by the Free-Context installer\n';
+			const mine = Buffer.from("alias a=b # \xe9\n", "latin1");
+			writeFileSync(
+				join(home, "dotfile"),
+				Buffer.concat([mine, Buffer.from(line), mine]),
+			);
+			symlinkSync(join(home, "dotfile"), join(home, ".bashrc"));
+			writeFileSync(join(home, ".zshrc"), "# mine\n");
+			const fish = join(home, "fish/conf.d/free-context.fish");
+			mkdirSync(join(home, "fish/conf.d"), { recursive: true });
+			writeFileSync(fish, line);
+			removePathLine({ XDG_CONFIG_HOME: home }, home);
+			expect(readFileSync(join(home, "dotfile"))).toEqual(
+				Buffer.concat([mine, mine]),
+			);
+			expect(lstatSync(join(home, ".bashrc")).isSymbolicLink()).toBe(true);
+			expect(readFileSync(join(home, ".zshrc"), "utf8")).toBe("# mine\n");
+			expect(existsSync(fish)).toBe(false);
+		},
+	);
 
 	// Never without a person: an agent or a script gets the previous behavior.
 	it("deletes nothing without a terminal", () => {
