@@ -33,7 +33,8 @@ mise à jour, message sur stderr et plantage, avec sa durée et son résultat ou
 
 - Le fichier reste sur la machine : rien dans Free-Context ne l'envoie, et le dashboard ne le sert pas.
 - Les jetons, clés et mots de passe de forme connue sont masqués, et le dossier personnel est écrit `~`.
-  Ce n'est pas une garantie : relis le fichier avant de le partager.
+  Ce n'est pas une garantie : relis le fichier avant de le partager. Un agent à qui tu demandes de le
+  lire envoie ce qu'il lit à son modèle.
 - Chaque texte est coupé à 2 000 caractères. Au-delà de 5 Mo, le fichier devient `debug.log.old`, à la
   place du précédent : 10 Mo au maximum.
 - Sur un serveur d'équipe, seul un admin peut l'activer, et il contient les requêtes de tous les

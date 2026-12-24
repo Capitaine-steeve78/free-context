@@ -84,7 +84,8 @@ admin can, for the server. Good to know:
 
 - your data stays as it is;
 - the version you leave does not come back by itself: only a newer one installs itself. "Update now"
-  or `free-context update` still installs it;
+  or `free-context update` still installs it. So a critical flaw fixed in the version you left is only
+  announced: update when you are told;
 - a version with a known critical security flaw is marked, and asks you to confirm;
 - the first version kept is the first one replaced by v0.9.0 or newer. The install scripts replace the
   binary without keeping it.

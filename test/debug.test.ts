@@ -57,6 +57,36 @@ describe("dev mode", () => {
 			expect(last().text).toContain("~");
 		});
 
+		it("masks the secrets of command lines and headers", () => {
+			const secret = "Zx9kQ2mLp7";
+			for (const written of [
+				`-H "Authorization: Basic ${secret}=="`,
+				`curl -u bob:${secret} https://x`,
+				`mysql --password ${secret}`,
+				`docker login -p ${secret}`,
+				`machine x password ${secret}`,
+				`https://x/?X-Amz-Signature=${secret}`,
+				`passphrase: ${secret}`,
+				`"password" => "${secret}"`,
+				`Cookie: a=1; session=${secret}`,
+				`x-free-context-token: ${secret}`,
+			]) {
+				debug("x", { written });
+				expect(last().written, written).toContain("[masked");
+				expect(last().written).not.toContain(secret);
+			}
+			debug("x", { written: "npm test -- -p 3000, no token here" });
+			expect(last().written).toBe("npm test -- -p 3000, no token here");
+		});
+
+		it("is not held up by a huge or hostile request", () => {
+			const started = performance.now();
+			debug("x", { texts: Array(100_000).fill("password 1"), end: 1 });
+			debug("x", { texts: Array(3_000).fill("\\".repeat(20_000)) });
+			expect(performance.now() - started).toBeLessThan(1_000);
+			expect(last().event).toBe("x");
+		});
+
 		it("shortens long texts, and starts a new file when it is full", () => {
 			debug("x", { text: "é".repeat(100_000) });
 			expect(last().text).toMatch(/^é{2000}… \(100000 characters\)$/);

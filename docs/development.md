@@ -32,7 +32,8 @@ crash, with its duration and its result or error.
 
 - The file stays on the machine: nothing in Free-Context sends it, and the dashboard does not serve it.
 - Tokens, keys and passwords of known shapes are masked, and the home folder is written `~`. This is not
-  a guarantee: read the file before you share it.
+  a guarantee: read the file before you share it. An agent you ask to read it sends what it reads to
+  its model.
 - Each text is cut at 2,000 characters. Past 5 MB the file becomes `debug.log.old`, in place of the one
   before: 10 MB at most.
 - On a team server, only an admin can turn it on, and it holds the requests of every member. A light

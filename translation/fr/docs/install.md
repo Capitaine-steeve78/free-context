@@ -91,7 +91,8 @@ agent. Sur un serveur d'équipe, seul un admin le peut, pour le serveur. Bon à 
 
 - tes données restent comme elles sont ;
 - la version que tu quittes ne revient pas toute seule : seule une plus récente s'installe d'elle-même.
-  « Mettre à jour maintenant » ou `free-context update` l'installent quand même ;
+  « Mettre à jour maintenant » ou `free-context update` l'installent quand même. Une faille critique
+  corrigée dans la version quittée est donc seulement annoncée : mets à jour quand on te le dit ;
 - une version qui a une faille critique connue est signalée, et demande une confirmation ;
 - la première version gardée est la première remplacée par la v0.9.0 ou une plus récente. Les scripts
   d'installation remplacent le binaire sans le garder.

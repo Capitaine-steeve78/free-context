@@ -22,19 +22,44 @@ const MAX_FILE_BYTES = 5_000_000;
 /** What is kept of each text, and of a whole line. */
 const MAX_TEXT_CHARS = 2_000;
 const MAX_LINE_CHARS = 50_000;
+/** Of one line, what is read at most, so that a huge request cannot hold up the server. */
+const MAX_TEXTS = 1_000;
+const MAX_READ_CHARS = 500_000;
 
 /** Fields whose value is never written, whatever it looks like. */
 const SECRET_FIELD =
-	/token$|password|passwd|pwd|secret|credential|authorization|cookie|(api|access|private|write)[_-]?key/i;
+	/token$|password|passwd|passphrase|pwd|secret|credential|^auth$|authorization|cookie|signature|(api|access|private|write)[_-]?key/i;
+
+/**
+ * What maskSecrets leaves, as it must not refuse an ordinary note: here, masking too much does no
+ * harm. The first group is kept.
+ */
+const LOOSE_SECRETS = [
+	// Headers, to the end of the line or of the quotes.
+	/((?:authorization|cookie|x-[\w-]{0,40}(?:token|key))["']?\s{0,5}[:=]\s{0,5}["']?)(?!\[masked)[^"'\r\n]+/gi,
+	// token=…, "password" => "…", ?sig=…
+	/((?:token|password|passwd|passphrase|pwd|secret|credentials?|signature|\bsig|(?:api|access|private)[_-]?key)["']?\s{0,5}(?:=>|[:=])\s{0,5}["']?)(?!\[masked)[^\s"'&,;)]{4,}/gi,
+	// --password …, and "password …" when the next word holds a digit.
+	/(--?[\w-]{0,40}(?:token|password|passphrase|secret|key)\s{1,5}["']?)(?!\[masked)[^\s"']+/gi,
+	/(\b(?:token|password|passphrase|secret)\s{1,5}["']?)(?!\[masked)(?=[^\s"']{0,200}\d)[^\s"']{6,}/gi,
+	// curl -u name:password, docker login -p …, mysql -p…
+	/(\s(?:-u|--user)[\s=]{0,5}["']?[^\s:"']{1,100}:)[^\s"']+/g,
+	/(\b(?:login|mysql\w{0,10})\b[^\n]{0,200}?\s-p\s{0,5}["']?)[^\s"']+/g,
+];
 
 /** Undefined until startDebug: code used on its own (tests) writes nothing. */
 let folder: string | undefined;
+/** Read so far for the line being written. */
+let texts = 0;
+let chars = 0;
 
 /** Adds a line to the log, if dev mode is on now. Never throws. */
 export function debug(event: string, details: Record<string, unknown> = {}) {
 	if (!folder) return;
 	try {
 		if (!readSettings(folder, DEV_FILE, devFileSchema).enabled) return;
+		texts = 0;
+		chars = 0;
 		let line = JSON.stringify(
 			{ at: new Date().toISOString(), pid: process.pid, event, ...details },
 			clean,
@@ -121,12 +146,17 @@ function clean(key: string, value: unknown): unknown {
 }
 
 function cleanText(text: string): string {
-	// Masked before it is cut, so that half a secret is not left at the end. Ten times the limit
-	// is enough for that, without going through an output of 30 MB.
-	const masked = maskSecrets(
+	// Ten times what is kept: masked before it is cut, so that no half secret is left at the end.
+	const read = text.slice(0, 10 * MAX_TEXT_CHARS);
+	chars += read.length;
+	if (++texts > MAX_TEXTS || chars > MAX_READ_CHARS) return "…";
+	let masked = maskSecrets(
 		// Quotes escaped in a JSON text: "password": "…" must still be recognized.
-		text.slice(0, 10 * MAX_TEXT_CHARS).replace(/\\+"/g, '"'),
-	).replace(HOME, "~");
+		read.replace(/\\+"?/g, (found) => (found.endsWith('"') ? '"' : found)),
+	);
+	for (const pattern of LOOSE_SECRETS)
+		masked = masked.replace(pattern, "$1[masked]");
+	masked = masked.replace(HOME, "~");
 	return masked.length > MAX_TEXT_CHARS || text.length > 10 * MAX_TEXT_CHARS
 		? `${masked.slice(0, MAX_TEXT_CHARS)}… (${text.length} characters)`
 		: masked;
@@ -137,6 +167,6 @@ const HOME = new RegExp(
 	`${homedir()
 		.split(/[\\/]+/)
 		.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-		.join("[\\\\/]+")}(?![\\w-])`,
+		.join("[\\\\/]{1,8}")}(?![\\w-])`,
 	"gi",
 );
