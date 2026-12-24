@@ -82,6 +82,21 @@ dashboard le disent.
 `free-context update auto off` arrête les installations automatiques : une mise à jour critique est
 alors seulement annoncée.
 
+### Revenir à une version précédente
+
+Une mise à jour garde le binaire qu'elle remplace, jusqu'à trois (environ 50 Mo chacun, compressés),
+dans le dossier `versions` du [dossier de données](dashboard.md#où-sont-les-données). Pour revenir à
+l'un d'eux : dashboard, Réglages > Général > Mises à jour > Versions précédentes, puis redémarre ton
+agent. Sur un serveur d'équipe, seul un admin le peut, pour le serveur. Bon à savoir :
+
+- tes données restent comme elles sont ;
+- la version que tu quittes ne revient pas toute seule : seule une plus récente s'installe d'elle-même.
+  « Mettre à jour maintenant » ou `free-context update` l'installent quand même. Une faille critique
+  corrigée dans la version quittée est donc seulement annoncée : mets à jour quand on te le dit ;
+- une version qui a une faille critique connue est signalée, et demande une confirmation ;
+- la première version gardée est la première remplacée par la v0.9.0 ou une plus récente. Les scripts
+  d'installation remplacent le binaire sans le garder.
+
 ## La commande /free-context dans Claude Code
 
 `free-context install` ajoute aussi une commande `/free-context` à Claude Code (dans

@@ -5,7 +5,7 @@ def number: .tag_name[1:] | split(".") | map(tonumber);
 def announce: {
   version: .tag_name[1:],
   publishedAt: .published_at,
-  files: (.assets | map(select(.digest and (.name | endswith(".sha256") | not)) | {(.name): .digest[7:]}) | add // {})
+  files: (.assets | map(select(.digest) | {(.name): .digest[7:]}) | add // {})
 };
 
 map(select((.draft | not) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))))

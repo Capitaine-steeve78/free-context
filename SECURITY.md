@@ -85,6 +85,8 @@ script, whatever its language, not what it does.
   connection. Semantic search downloads its model once. The updater reads GitHub: every five minutes
   a public file that says which version is the newest ([docs/install.md](docs/install.md#updates)),
   and the releases. It sends nothing about you.
+- Dev mode ([docs/development.md](docs/development.md#finding-a-bug-dev-mode)), off by default, writes
+  a detailed log on this machine only, for its user alone, with the secrets of known shapes masked.
 
 ## Release integrity
 

@@ -1,10 +1,12 @@
 // Tries an update that skips many versions, with real binaries (Linux x64), in a folder of its own:
 //   - v0.8.1, the first one of this repository, goes straight to the newest release;
-//   - what v0.8.1 stored (index, memory, team accounts) is found again by the new binary.
+//   - what v0.8.1 stored (index, memory, team accounts) is found again by the new binary;
+//   - and the other way round, as when going back to a kept version: the newest release reads what
+//     the new binary stored.
 // Usage: node scripts/test-upgrade.mjs <new binary>
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -67,22 +69,33 @@ const { version } = await (
 ).json();
 assert.match(run(first, ["--version"]), new RegExp(`Free-Context ${version}`));
 
-const old = await release("v0.8.1");
-await callTools(old, [
-	[
-		"ctx_index",
-		{ source: "notes", content: "The zebra crossing is painted blue." },
-	],
-	["memory_save", { text: "Deploys happen on Tuesdays." }],
-]);
-run(old, ["team", "add", "ada"]);
+async function store(binary) {
+	await callTools(binary, [
+		[
+			"ctx_index",
+			{ source: "notes", content: "The zebra crossing is painted blue." },
+		],
+		["memory_save", { text: "Deploys happen on Tuesdays." }],
+	]);
+	run(binary, ["team", "add", "ada"]);
+}
+async function findAgain(binary) {
+	console.log(run(binary, ["--version"]).trim());
+	const found = await callTools(binary, [
+		["ctx_search", { query: "zebra crossing" }],
+		["memory_search", { query: "deploys" }],
+	]);
+	assert.match(found, /painted blue/);
+	assert.match(found, /Tuesdays/);
+	assert.match(run(binary, ["team", "list"]), /ada/);
+}
 
-console.log(run(newBinary, ["--version"]).trim());
-const found = await callTools(newBinary, [
-	["ctx_search", { query: "zebra crossing" }],
-	["memory_search", { query: "deploys" }],
-]);
-assert.match(found, /painted blue/);
-assert.match(found, /Tuesdays/);
-assert.match(run(newBinary, ["team", "list"]), /ada/);
+const newest = join(folder, "newest");
+renameSync(first, newest); // the next line downloads v0.8.1 again under the same name
+await store(await release("v0.8.1"));
+await findAgain(newBinary);
+
+env.FREE_CONTEXT_DATA_DIR = join(folder, "data-of-new");
+await store(newBinary);
+await findAgain(newest);
 console.log("All good.");

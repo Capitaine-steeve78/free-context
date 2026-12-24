@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
 	assetName,
-	compareVersions,
 	findRelease,
 	readUpdateSettings,
 	saveUpdateSettings,
 	update,
 } from "../src/update.js";
+import { compareVersions } from "../src/versions.js";
 
 // A fake GitHub: no network in tests.
 // published: what GitHub computed its digest from.

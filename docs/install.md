@@ -75,6 +75,21 @@ restarts; for a critical update, the agent and the dashboard say so.
 `free-context update` updates now, `--check` only looks. `free-context update auto off` stops the
 automatic installs: a critical update is then only announced.
 
+### Going back to an earlier version
+
+An update keeps the binary it replaces, up to three of them (about 50 MB each, compressed), in the
+`versions` folder of the [data folder](dashboard.md#where-the-data-is). To go back to one: dashboard,
+Settings > General > Updates > Earlier versions, then restart your agent. On a team server, only an
+admin can, for the server. Good to know:
+
+- your data stays as it is;
+- the version you leave does not come back by itself: only a newer one installs itself. "Update now"
+  or `free-context update` still installs it. So a critical flaw fixed in the version you left is only
+  announced: update when you are told;
+- a version with a known critical security flaw is marked, and asks you to confirm;
+- the first version kept is the first one replaced by v0.9.0 or newer. The install scripts replace the
+  binary without keeping it.
+
 ## The /free-context command in Claude Code
 
 `free-context install` also adds a `/free-context` command to Claude Code (in

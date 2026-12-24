@@ -1,22 +1,16 @@
 // Updates the standalone binary from GitHub Releases: `free-context update`, the dashboard's
 // Update button, and by itself while Free-Context runs (update-watch.ts).
-// The new binary must match the SHA-256 published next to it by the release workflow.
+// The new binary must match the SHA-256 that GitHub computed for it.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-	chmodSync,
-	existsSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { builtFrom, isStandalone } from "./assets.js";
 import { writeJson } from "./core/config.js";
+import { traced } from "./core/debug.js";
 import { VERSION } from "./version.js";
+import { changeVersion, compareVersions, readVersions } from "./versions.js";
 
 const REPO = "Capitaine-steeve78/free-context";
 const API = `https://api.github.com/repos/${REPO}/releases`;
@@ -72,41 +66,6 @@ export function assetName(
 		"win32-x64": "free-context-windows-x64.exe",
 	};
 	return names[`${platform}-${arch}`];
-}
-
-/**
- * -1, 0 or 1, comparing versions as semver does: "v1.2.3" by its numbers, and a test version
- * comes before its final one, in the order of its label (0.5.2-dev001 < 0.5.2-dev002 < 0.5.2).
- */
-export function compareVersions(a: string, b: string): number {
-	const parse = (v: string) => {
-		const [core = "", ...label] = v.replace(/^v/, "").split("-");
-		return {
-			numbers: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
-			label: label.join("-"), // "" for a final version
-		};
-	};
-	const [x, y] = [parse(a), parse(b)];
-	for (let i = 0; i < 3; i++) {
-		const diff = (x.numbers[i] ?? 0) - (y.numbers[i] ?? 0);
-		if (diff !== 0) return Math.sign(diff);
-	}
-	if (x.label === y.label) return 0;
-	if (!x.label) return 1; // the final version comes after its test versions
-	if (!y.label) return -1;
-	// Dot-separated parts: numbers by value, and before words; words in ASCII order.
-	const [p, q] = [x.label.split("."), y.label.split(".")];
-	for (let i = 0; i < Math.max(p.length, q.length); i++) {
-		const [m, n] = [p[i], q[i]];
-		if (m === undefined) return -1;
-		if (n === undefined) return 1;
-		const [mNum, nNum] = [/^\d+$/.test(m), /^\d+$/.test(n)];
-		if (mNum && nNum && Number(m) !== Number(n))
-			return Math.sign(Number(m) - Number(n));
-		if (mNum !== nNum) return mNum ? -1 : 1;
-		if (m !== n) return m < n ? -1 : 1;
-	}
-	return 0;
 }
 
 type Fetch = typeof fetch;
@@ -192,23 +151,34 @@ export interface UpdateResult {
 	available?: boolean;
 }
 
+export interface UpdateOptions {
+	checkOnly?: boolean;
+	fetchFn?: Fetch;
+	executable?: string;
+	/** Leaves a version published less than this ago: it may still be withdrawn. */
+	minAgeMs?: number;
+	/** The version that fixes a critical flaw: up to it, a release does not wait for its age. */
+	urgent?: string | undefined;
+	/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
+	onProgress?: (received: number, total: number) => void;
+}
+
 /**
  * Checks the channel's release and, unless `checkOnly`, replaces this binary with it. The new
  * version is used from the next start.
  */
-export async function update(
+export function update(
 	dataDir: string,
-	options: {
-		checkOnly?: boolean;
-		fetchFn?: Fetch;
-		executable?: string;
-		/** Leaves a version published less than this ago: it may still be withdrawn. */
-		minAgeMs?: number;
-		/** The version that fixes a critical flaw: up to it, a release does not wait for its age. */
-		urgent?: string | undefined;
-		/** Called as the binary arrives: bytes received, and the total (0 when unknown). */
-		onProgress?: (received: number, total: number) => void;
-	} = {},
+	options: UpdateOptions = {},
+): Promise<UpdateResult> {
+	return traced("update", { checkOnly: options.checkOnly }, () =>
+		checkAndInstall(dataDir, options),
+	);
+}
+
+async function checkAndInstall(
+	dataDir: string,
+	options: UpdateOptions,
 ): Promise<UpdateResult> {
 	const fetchFn = options.fetchFn ?? fetch;
 	const unchanged = (message: string, latest?: string, available = false) => ({
@@ -240,7 +210,8 @@ export async function update(
 	// A normal version came out just after the critical one: that one first.
 	if (release && urgent !== undefined && tooRecent(release))
 		release = (await findRelease(channel, fetchFn, urgent)) ?? release;
-	if (!release || compareVersions(release.tag_name, current) <= 0)
+	const newer = (a: string, b: string) => compareVersions(a, b) > 0;
+	if (!release || !newer(release.tag_name, current))
 		return unchanged(
 			`Free-Context ${current} is up to date (${channel} channel).`,
 			release?.tag_name,
@@ -256,6 +227,15 @@ export async function update(
 	if (tooRecent(release))
 		return unchanged(
 			`${release.tag_name} has just been released: it will be installed a little later.`,
+			release.tag_name,
+			true,
+		);
+
+	const { left } = readVersions(dataDir);
+	// minAgeMs: this install was not asked for by a person.
+	if (minAgeMs !== undefined && left && !newer(release.tag_name, left))
+		return unchanged(
+			`You went back from ${left} to ${current}: only a newer version installs itself.`,
 			release.tag_name,
 			true,
 		);
@@ -289,46 +269,22 @@ export async function update(
 			`The downloaded binary does not match its published SHA-256: nothing was changed.`,
 		);
 
-	replaceExecutable(executable, binary);
+	// Another Free-Context may have installed it during the download.
+	if (!options.executable && installedVersion() !== current)
+		return unchanged(
+			"Free-Context was updated by another of its processes meanwhile.",
+			release.tag_name,
+		);
+	changeVersion(
+		dataDir,
+		executable,
+		binary,
+		current,
+		release.tag_name.replace(/^v/, ""),
+	);
 	return {
 		updated: true,
 		latest: release.tag_name,
 		message: `Free-Context updated from ${current} to ${release.tag_name}: restart your agent (and the dashboard) to use it.`,
 	};
-}
-
-/**
- * Puts `binary` in place of `executable`. A running program cannot be overwritten on Windows but
- * can be renamed, so the old one is moved aside first; on Unix a rename replaces the name only.
- */
-function replaceExecutable(executable: string, binary: Buffer): void {
-	// One per process: two updates at the same time must not write the same file.
-	const fresh = `${executable}.new-${process.pid}`;
-	try {
-		writeFileSync(fresh, binary);
-		if (process.platform !== "win32") {
-			chmodSync(fresh, 0o755);
-			renameSync(fresh, executable);
-			return;
-		}
-		// Old copies left by earlier updates; one still running cannot be deleted and stays.
-		const folder = dirname(executable);
-		for (const name of readdirSync(folder))
-			if (name.startsWith(`${basename(executable)}.old`))
-				try {
-					rmSync(join(folder, name), { force: true });
-				} catch {}
-		const old = `${executable}.old-${Date.now()}`;
-		renameSync(executable, old);
-		try {
-			renameSync(fresh, executable);
-		} catch (error) {
-			// An antivirus or a lock: without the old one back, there would be no program left.
-			renameSync(old, executable);
-			throw error;
-		}
-	} catch (error) {
-		rmSync(fresh, { force: true });
-		throw error;
-	}
 }
