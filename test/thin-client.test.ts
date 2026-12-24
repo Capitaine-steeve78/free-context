@@ -311,6 +311,7 @@ describe("what was indexed while the server was away", () => {
 		const local = new Store(join(dataDir, "index.sqlite"));
 		local.index("while-alone", "# Mine\nindexed after leaving team A");
 		local.close();
+		await new Promise((done) => setTimeout(done, 5)); // not in the same millisecond as team B's outage
 		// Team B goes away: its outage replaces team A's, from now on.
 		markOffline(dataDir, "http://team-b");
 		const sent: string[] = [];
