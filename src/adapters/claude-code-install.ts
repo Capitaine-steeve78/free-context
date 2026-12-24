@@ -38,10 +38,13 @@ const HOOK_SUFFIX = "hook --agent claude-code";
 const HOOKS: { event: string; matcher?: string }[] = [
 	{
 		event: "PreToolUse",
-		matcher: "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
+		matcher: "Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit",
 	},
 	{ event: "UserPromptSubmit" },
-	{ event: "PostToolUse", matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit" },
+	{
+		event: "PostToolUse",
+		matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit",
+	},
 	{ event: "PreCompact" }, // what the summary must keep
 	{ event: "SessionStart" }, // every start: project memory; after a compaction: Session Guide too
 ];

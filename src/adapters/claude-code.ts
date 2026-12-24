@@ -88,7 +88,11 @@ function parseEvent(raw: unknown): Event {
 
 /** Translates a Claude Code tool call into the core's common vocabulary. */
 function toolAction(tool: string, args: Record<string, unknown>): ToolAction {
-	if (tool === "Bash" && typeof args.command === "string")
+	// On Windows, PowerShell is the main one.
+	if (
+		(tool === "Bash" || tool === "PowerShell") &&
+		typeof args.command === "string"
+	)
 		return { kind: "shell", command: args.command };
 	if (tool === "Read" && typeof args.file_path === "string") {
 		const partial = args.offset !== undefined || args.limit !== undefined;

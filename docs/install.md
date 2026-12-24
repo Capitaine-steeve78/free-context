@@ -7,11 +7,11 @@ For Claude Code, `install` declares the MCP server (via `claude mcp add`) and ad
 `~/.claude/settings.json`; your other hooks are left alone. A copy of the original is kept in
 `settings.json.free-context.bak`. The hook blocks full reads of a file larger than 50 KB (Read tool,
 `cat`, `type`, `Get-Content`) and suggests the agent use `ctx_index` then `ctx_search` instead. When
-a Bash command prints more than 10 KB, the whole output goes to the index for 24 hours and the agent
+a Bash or PowerShell command prints more than 10 KB, the whole output goes to the index for 24 hours and the agent
 only sees its start, its end, the lines that look like problems, and the name to search it with
 (`ctx_search` with `source`). The bytes kept out are counted in the stats as "Bash (hook)". Past 2
 MB, the agent gets its answer at once and the output can be searched a few seconds later. A command
-that only shows source files (`cat`, `sed -n`…, not a `.log` or `.csv`) keeps its output up to 50 KB,
+that only shows source files (`cat`, `sed -n`, `Get-Content`…, not a `.log` or `.csv`) keeps its output up to 50 KB,
 like a file read: cut, the agent would read the same files again.
 
 Other hooks record the session (user requests, modified files, commands run). When Claude Code
@@ -41,6 +41,9 @@ in the data folder.
 
 **Updating from v0.6.1 or older?** Updates do not touch your agent's settings: run
 `free-context install` once more to add the `PreCompact` hook and the `/free-context` command.
+
+**Updating from v0.9.5 or older on Windows?** Run `free-context install` once more: it adds the
+PowerShell tool, Claude Code's main shell there, to the hooks.
 
 ## As a Claude Code plugin
 

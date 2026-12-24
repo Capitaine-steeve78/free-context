@@ -137,6 +137,7 @@ describe("long shell outputs", () => {
 		["cd /p && sed -n 1,400p src/a.ts; cat src/b.ts", true],
 		["cat build.log", false],
 		["cat src/a.ts 2>/dev/null; grep -n 'a|b;c' src/b.ts | head -20", true],
+		["Get-Content src/a.ts; Select-String foo src/b.ts", true],
 		["cat src/a.ts | sh", false],
 		["cat $(ls)", false],
 		["grep -rn x src", false],
@@ -173,6 +174,20 @@ describe("long shell outputs", () => {
 		expect(stdout(10)).toMatch(cut);
 		Object.assign(input.tool_response, { persistedOutputPath: `${file}.no` });
 		expect(stdout()).toMatch(cut);
+	});
+
+	it("are kept out for PowerShell too, the main shell on Windows", () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "free-context-out-"));
+		const input = { ...bash("x".repeat(20_000)), tool_name: "PowerShell" };
+		expect(processHook("claude-code", input, { dataDir })).toContain(
+			"this output is 20000 bytes",
+		);
+		const before = {
+			...bash("", "Remove-Item -Recurse -Force ~"),
+			tool_name: "PowerShell",
+			hook_event_name: "PreToolUse",
+		};
+		expect(processHook("claude-code", before, { dataDir })).toContain("deny");
 	});
 
 	it("leave a short output alone", () => {
