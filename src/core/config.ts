@@ -1,6 +1,12 @@
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { z } from "zod";
 
 export interface Config {
@@ -82,11 +88,12 @@ export function readSettings<T extends z.ZodType>(
 	}
 }
 
-/** Writes a file a person may read and edit: indented JSON. */
+/** Writes a file a person may read and edit: indented JSON. Creates its folder when needed. */
 export function writeJson(
 	file: string,
 	value: unknown,
 	options: { mode?: number } = {},
 ): void {
+	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`, options);
 }

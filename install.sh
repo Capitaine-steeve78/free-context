@@ -207,13 +207,13 @@ command -v curl >/dev/null 2>&1 || fail "curl is required."
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# curl with the token when there is one. Fails (non-zero) on any HTTP error.
+# curl with the token when there is one, then without: the repository is public, so an expired token
+# must not stop the install. Fails (non-zero) on any HTTP error.
 fetch() {
-	if [ -n "${GITHUB_TOKEN:-}" ]; then
-		curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$@"
-	else
-		curl -fsSL "$@"
+	if [ -n "${GITHUB_TOKEN:-}" ] && curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$@" 2>/dev/null; then
+		return
 	fi
+	curl -fsSL "$@"
 }
 
 # The standalone binary: downloads it to $BIN_DIR. Fails when the release has none for this system.

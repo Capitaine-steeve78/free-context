@@ -112,13 +112,22 @@ export function compareVersions(a: string, b: string): number {
 type Fetch = typeof fetch;
 
 async function github(url: string, fetchFn: Fetch): Promise<Response> {
-	const headers: Record<string, string> = {
+	const headers = {
 		"user-agent": "free-context-updater",
 		accept: "application/vnd.github+json",
 	};
-	if (process.env.GITHUB_TOKEN)
-		headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-	return fetchFn(url, { headers, signal: AbortSignal.timeout(60_000) });
+	const ask = (more = {}) =>
+		fetchFn(url, {
+			headers: { ...headers, ...more },
+			signal: AbortSignal.timeout(60_000),
+		});
+	const token = process.env.GITHUB_TOKEN;
+	if (token) {
+		const response = await ask({ authorization: `Bearer ${token}` });
+		if (response.ok) return response;
+	}
+	// The repository is public: an expired token, or one for something else, must not stop updates.
+	return ask();
 }
 
 interface Release {

@@ -31,11 +31,20 @@ function Fail($message) { throw "Free-Context install failed: $message" }
 function Step($message) { Write-Host "==> $message" }
 
 $headers = @{ 'User-Agent' = 'free-context-installer' }
-if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
+
+# With the token when there is one, then without: the repository is public, so an expired token must
+# not stop the install.
+function Get-Url($url, $options = @{}) {
+    if ($env:GITHUB_TOKEN) {
+        $signed = $headers + @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
+        try { return Invoke-WebRequest -Uri $url -Headers $signed -UseBasicParsing @options } catch { }
+    }
+    Invoke-WebRequest -Uri $url -Headers $headers -UseBasicParsing @options
+}
 
 # Downloads to a file; returns $false on any HTTP error instead of stopping.
 function Fetch($url, $file) {
-    try { Invoke-WebRequest -Uri $url -Headers $headers -OutFile $file -UseBasicParsing; return $true }
+    try { Get-Url $url @{ OutFile = $file }; return $true }
     catch { return $false }
 }
 
@@ -81,7 +90,7 @@ try {
     # computed for its files. Unlike GitHub's API, it has no limit of requests per hour.
     $release = $null
     if ($Channel -ne 'main') {
-        try { $release = ((Invoke-WebRequest "https://raw.githubusercontent.com/$Repo/main/docs/updates.json" -Headers $headers -UseBasicParsing).Content | ConvertFrom-Json).$Channel }
+        try { $release = ((Get-Url "https://raw.githubusercontent.com/$Repo/main/docs/updates.json").Content | ConvertFrom-Json).$Channel }
         catch { Fail 'cannot read the list of versions from GitHub: check your connection, then try again.' }
     }
     $tag = if ($release) { "v$($release.version)" } else { $wanted }

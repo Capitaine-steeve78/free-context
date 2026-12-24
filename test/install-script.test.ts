@@ -9,7 +9,7 @@ import { assetName } from "../src/update.js";
 const PROGRAM = "#!/bin/sh\nexit 0\n";
 
 /** Runs install.sh with a fake `curl`, which serves docs/updates.json and one binary only. */
-function install(binary: string, channel = "prerelease") {
+function install(binary: string, channel = "prerelease", token = "") {
 	const dir = mkdtempSync(join(tmpdir(), "fc-install-"));
 	const sha = createHash("sha256").update(PROGRAM).digest("hex");
 	const files = { [assetName() as string]: sha };
@@ -23,7 +23,11 @@ function install(binary: string, channel = "prerelease") {
 		join(dir, "curl"),
 		`#!/bin/sh
 out=/dev/stdout
-while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+while [ $# -gt 1 ]; do
+	[ "$1" = -o ] && out=$2
+	case "$1" in Authorization:*) exit 22 ;; esac # GitHub refuses the token
+	shift
+done
 echo "$1" >>"${dir}/asked"
 case "$1" in
 	*/main/docs/updates.json) cat "${dir}/updates" >"$out" ;;
@@ -40,6 +44,7 @@ esac
 			PATH: `${dir}:${process.env.PATH}`,
 			FREE_CONTEXT_CHANNEL: channel,
 			FREE_CONTEXT_SERVICE: "no",
+			GITHUB_TOKEN: token,
 		},
 	});
 	return {
@@ -59,6 +64,12 @@ describe.skipIf(process.platform === "win32" || !assetName())(
 			expect(run.asked).toHaveLength(2);
 		});
 
+		it("does without a GITHUB_TOKEN that GitHub refuses", () => {
+			const run = install(PROGRAM, "prerelease", "expired");
+			expect(run.status, run.stderr).toBe(0);
+			expect(run.installed).toBe(true);
+		});
+
 		it("installs nothing when the binary does not match its SHA-256", () => {
 			const run = install(`${PROGRAM}# changed`);
 			expect(run.status).toBe(1);
@@ -73,4 +84,36 @@ describe.skipIf(process.platform === "win32" || !assetName())(
 			expect(run.installed).toBe(false);
 		});
 	},
+);
+
+const powershell = ["powershell", "pwsh"].find(
+	(name) => spawnSync(name, ["-NoProfile", "-Command", "exit 0"]).status === 0,
+);
+// Its download functions only: the rest changes the user's PATH.
+it.skipIf(!powershell)(
+	"install.ps1 does without a GITHUB_TOKEN that GitHub refuses",
+	() => {
+		const script = readFileSync("install.ps1", "utf8");
+		const functions = script.slice(0, script.indexOf("$work = "));
+		const run = spawnSync(
+			powershell as string,
+			[
+				"-NoProfile",
+				"-Command",
+				`${functions}
+function Invoke-WebRequest($Uri, $Headers, $OutFile, [switch]$UseBasicParsing) {
+	if ($Headers.Authorization) { throw '401' }
+	"$Uri to $OutFile"
+}
+Get-Url 'https://x/list'
+Get-Url 'https://x/bin' @{ OutFile = 'file' }`,
+			],
+			{ encoding: "utf8", env: { ...process.env, GITHUB_TOKEN: "expired" } },
+		);
+		expect(run.stdout.trimEnd().split(/\r?\n/), run.stderr).toEqual([
+			"https://x/list to ",
+			"https://x/bin to file",
+		]);
+	},
+	30_000,
 );
