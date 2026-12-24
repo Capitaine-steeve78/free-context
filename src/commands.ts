@@ -366,13 +366,13 @@ async function runUpdate(
 	const { dataDir } = loadConfig();
 	mkdirSync(dataDir, { recursive: true });
 	if (action === "channel" || action === "auto") {
+		// Only the one named: partial() would put the other settings back to their defaults.
 		const parsed = updateFileSchema
-			.partial()
-			.safeParse(
-				action === "channel"
-					? { channel: value }
-					: { auto: value === "on" ? true : value === "off" ? false : value },
-			);
+			.pick(action === "channel" ? { channel: true } : { auto: true })
+			.safeParse({
+				channel: value ?? "",
+				auto: value === "on" ? true : value === "off" ? false : "",
+			});
 		if (!parsed.success) {
 			console.error(
 				`Usage: free-context update channel stable|prerelease|main, or update auto on|off.`,

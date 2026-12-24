@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { main } from "../src/commands.js";
 import {
 	assetName,
 	findRelease,
@@ -188,6 +189,22 @@ describe.skipIf(assetName() === undefined)("update", () => {
 		expect(readUpdateSettings(dir)).toMatchObject({
 			auto: false,
 			agent: false,
+		});
+	});
+
+	it("changes only the setting named on the command line", async () => {
+		const { dir } = setup();
+		vi.stubEnv("FREE_CONTEXT_DATA_DIR", dir);
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		await main(["update", "channel", "prerelease"]);
+		await main(["update", "auto", "off"]);
+		// What the install scripts run again.
+		await main(["update", "channel", "prerelease"]);
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+		expect(readUpdateSettings(dir)).toMatchObject({
+			channel: "prerelease",
+			auto: false,
 		});
 	});
 
