@@ -54,7 +54,7 @@ the install changes](docs/install.md).
 | Command                           | What it does                                                        |
 | --------------------------------- | ------------------------------------------------------------------- |
 | `free-context install`            | Plugs Free-Context into your agents (`--scope project`: this folder only). |
-| `free-context uninstall`          | Removes it from your agents.                                        |
+| `free-context uninstall`          | Removes it, and asks whether to [keep your data](docs/install.md#uninstall). |
 | `free-context doctor`             | Checks the installation.                                            |
 | `free-context dashboard`          | Starts the local dashboard: open http://127.0.0.1:8788.             |
 | `free-context server`             | Runs a team server: shared server, gateway and dashboard together.  |

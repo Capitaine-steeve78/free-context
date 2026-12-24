@@ -147,6 +147,29 @@ read without your being asked. The choice is written
 in `~/.claude/settings.json`, whatever the project. `free-context install` offers it too, and
 `free-context uninstall` removes it.
 
+## Uninstall
+
+```sh
+free-context uninstall
+```
+
+It first asks what to remove, and does nothing until you answer:
+
+1. **Free-Context only** (default): it is unplugged from your agents and the program is deleted. Your
+   data stays in the [data folder](dashboard.md#where-the-data-is), and a later install finds it again.
+2. **Everything**: the data folder too, with the index, memory notes, skills, statistics, settings and
+   team accounts. This cannot be undone, so you must type `yes` to confirm. Close your agents and the
+   dashboard first: on Windows, a file in use cannot be deleted.
+
+If you change your mind, nothing is removed. What is in your projects (`.free-context/`) always stays,
+and so does the data of a team server you were connected to.
+
+With `--agent <id>` or `--scope project`, it only unplugs Free-Context from that agent or that project.
+Without a terminal (a script, an agent), it only unplugs it from your agents: neither the program nor
+your data is deleted. A program built from source is removed with `npm uninstall -g free-context`, which the
+command reminds you of. A team server that runs as a service has [its own
+command](team-server.md).
+
 ## Build from source
 
 The install script builds the main branch, or a version of your choice, with Node.js 24 or newer:

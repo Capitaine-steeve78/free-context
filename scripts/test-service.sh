@@ -90,5 +90,8 @@ if id free-context 2>/dev/null; then die "user still there"; fi
 install
 answers
 listens_on 0.0.0.0
-sh install.sh --uninstall-service
+
+step "Removed with its data, when asked to"
+FREE_CONTEXT_DELETE_DATA=yes sh install.sh --uninstall-service
+if sudo test -e "$DATA" || sudo test -e /etc/free-context; then die "data left"; fi
 echo "All good."

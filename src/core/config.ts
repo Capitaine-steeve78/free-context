@@ -6,7 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { z } from "zod";
 
 export interface Config {
@@ -33,13 +33,7 @@ function defaultDataDir(
 		// starts write there into its own private copy, so the agent's MCP server and a dashboard
 		// started from a terminal would each see different data.
 		const dir = join(env.USERPROFILE ?? homedir(), ".free-context");
-		moveFromAppData(
-			join(
-				env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
-				"free-context",
-			),
-			dir,
-		);
+		moveFromAppData(oldWindowsDir(env), dir);
 		return dir;
 	}
 	if (platform === "darwin")
@@ -48,6 +42,25 @@ function defaultDataDir(
 		env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
 		"free-context",
 	);
+}
+
+const oldWindowsDir = (env: NodeJS.ProcessEnv) =>
+	join(env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "free-context");
+
+/**
+ * Every folder that holds data, for an uninstall. The old Windows one comes first: left behind
+ * alone, it would be copied again by the next install.
+ */
+export function dataFolders(
+	env: NodeJS.ProcessEnv = process.env,
+	platform = process.platform,
+): string[] {
+	const { dataDir } = loadConfig(env, platform);
+	const old =
+		platform === "win32" && !env.FREE_CONTEXT_DATA_DIR
+			? [oldWindowsDir(env)]
+			: [];
+	return [...old.filter((dir) => existsSync(dir)), resolve(dataDir)];
 }
 
 const MOVED_MARKER = "moved-from-appdata.txt";
