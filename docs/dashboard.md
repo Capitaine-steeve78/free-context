@@ -43,6 +43,29 @@ browser already signed in; only the version, the Context tab and the Code tab st
 machine: see [the team dashboard](team-server.md). Every change also needs a write key that only the
 page served by the dashboard knows, so another website open in your browser cannot change anything.
 
+## The settings in a terminal
+
+```sh
+free-context config
+```
+
+The Settings tab without a browser, for a server reached by SSH for example: the same groups, panels,
+help and checks, in English or French (the system's language by default, or the one picked in the
+screen). The arrows move, Enter changes a value, `s` saves the panel you are in, `q` leaves and asks
+first if something is not saved. Delete puts a value back to its default. A `●` marks what is not
+saved yet. Installing an update, going back to an earlier version and editing a file as text stay in
+the dashboard; `free-context update` also installs an update.
+
+On a light client it changes the team server's settings, for an admin only. For the service that the
+install script creates, run it as the service's user, or it shows your own settings:
+
+```sh
+sudo -u free-context -H /var/lib/free-context/bin/free-context config
+```
+
+The host and the certificate of that service are not in these settings: see [the team
+server](team-server.md).
+
 ## Where the data is
 
 - Windows: `%USERPROFILE%\.free-context` (before 0.3.0: `%LOCALAPPDATA%\free-context`, copied over

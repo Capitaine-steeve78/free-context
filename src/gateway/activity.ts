@@ -59,14 +59,20 @@ export function loadPrices(file: string): PriceTable {
 	return { ...own, ...withoutKeys(shippedPrices(), own) };
 }
 
-/** What to save in prices.json: only the prices that differ from the shipped ones. */
+/**
+ * What to save in prices.json: only the prices that differ from the shipped ones, and the first
+ * model when it would not come first again by itself (loadPrices): it is the one chosen for the
+ * "$ saved" card. Its price is then the person's, and no longer follows the new versions.
+ */
 export function changedPrices(prices: PriceTable): PriceTable {
 	const shipped = shippedPrices();
-	return Object.fromEntries(
-		Object.entries(prices).filter(
-			([model, price]) => !isDeepStrictEqual(price, shipped[model]),
-		),
+	const changed = Object.entries(prices).filter(
+		([model, price]) => !isDeepStrictEqual(price, shipped[model]),
 	);
+	const [first] = Object.entries(prices);
+	const firstAgain = changed[0]?.[0] ?? Object.keys(shipped)[0];
+	if (first && first[0] !== firstAgain) changed.unshift(first);
+	return Object.fromEntries(changed);
 }
 
 const withoutKeys = (table: PriceTable, remove: PriceTable) =>

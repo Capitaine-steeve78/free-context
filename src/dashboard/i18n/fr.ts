@@ -768,4 +768,27 @@ export const FR: Record<string, string> = {
 		"Tout de suite, sur le serveur d'équipe (pas sur le serveur MCP de cette machine).",
 	"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.":
 		"Au prochain démarrage du serveur MCP. Les variables FREE_CONTEXT_*, si elles existent, l'emportent.",
+	// The terminal screen (free-context config)
+	"Settings of the team server {server}.":
+		"Réglages du serveur d'équipe {server}.",
+	"The settings of this machine.": "Les réglages de cette machine.",
+	"The language of this screen, on this machine.":
+		"La langue de cet écran, sur cette machine.",
+	"These are your own settings. Those of the Free-Context service of this machine: {command}":
+		"Ce sont vos propres réglages. Ceux du service Free-Context de cette machine : {command}",
+	"This file is not valid JSON. Saving here replaces it: {file}":
+		"Ce fichier n'est pas du JSON valide. Enregistrer ici le remplace : {file}",
+	"Up/Down: move   Enter: change   Left/Right: section   s: save   q: quit":
+		"Haut/Bas : se déplacer   Entrée : modifier   Gauche/Droite : section   s : enregistrer   q : quitter",
+	"Enter: confirm   Esc: cancel   Empty: the default":
+		"Entrée : valider   Échap : annuler   Vide : valeur par défaut",
+	"Arrows: choose   Enter: confirm   Esc: cancel":
+		"Flèches : choisir   Entrée : valider   Échap : annuler",
+	"Quit without saving?": "Quitter sans enregistrer ?",
+	"Not saved: {names}.": "Non enregistré : {names}.",
+	Quit: "Quitter",
+	"Not a number: {text}": "Pas un nombre : {text}",
+	"Give a name that is not taken.": "Donnez un nom qui n'est pas déjà pris.",
+	default: "par défaut",
+	Image: "Image",
 };
