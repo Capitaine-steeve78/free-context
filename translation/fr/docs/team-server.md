@@ -37,7 +37,11 @@ le lancer en service (`FREE_CONTEXT_SERVICE=yes` ou `no` répond d'avance). Il :
 - démarre au boot et redémarre après un plantage ;
 - redémarre quand son binaire change, donc une mise à jour (l'automatique, `ctx_update` par un
   admin, ou une nouvelle installation) sert tout de suite ;
-- garde qui peut le joindre dans `/etc/free-context/server.env`, lisible par root seulement.
+- garde qui peut le joindre dans `/etc/free-context/server.env`, lisible par root seulement ;
+- donne la commande `free-context` à tous les utilisateurs de la machine qui ont droit à `sudo`, par
+  `/usr/local/bin/free-context` : elle tourne sous l'utilisateur du service, sur les données du
+  serveur. La copie que le script avait mise dans votre `~/.local/bin` est retirée, sauf si l'un de
+  vos agents s'en sert.
 
 **Qui peut joindre le service.** L'installation le demande : cette machine seulement (par défaut),
 le réseau en HTTPS (elle demande le certificat et sa clé, que l'utilisateur `free-context` doit
@@ -50,9 +54,11 @@ modifiez ces mêmes noms dans `/etc/free-context/server.env`, puis
 Le premier jeton `admin` est dans
 `/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lisez-le avec `sudo cat`,
 puis supprimez le fichier. Les comptes s'ajoutent avec
-`sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
-dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`, ses réglages
-dans `/etc/free-context`) :
+`free-context team add <nom>`, ou depuis le
+dashboard. Pour retirer le service, lancez la commande ci-dessous. Elle demande s'il faut garder les
+données (dans `/var/lib/free-context`) et les réglages (dans `/etc/free-context`), le choix par défaut,
+ou les supprimer aussi ; sans terminal, elle les garde. `FREE_CONTEXT_DELETE_DATA=yes` ou `no` répond
+d'avance :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
@@ -92,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 (Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
 L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
-`free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
+`free-context uninstall` le supprime (avec `--agent claude-code`, le programme reste). Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
 peuvent remplacer ce fichier. Avec `FREE_CONTEXT_TOKEN`, `install --connect` n'a pas besoin de
 `--token`.
 

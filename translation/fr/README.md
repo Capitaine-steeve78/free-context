@@ -35,7 +35,7 @@ irm https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/insta
 ```
 
 Le script télécharge le binaire de la dernière release pour votre système, dans `~/.local/bin`
-(Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows, ajouté à votre PATH), puis
+(Linux, macOS) ou `%LOCALAPPDATA%\Programs\free-context` (Windows), ajoute ce dossier à votre PATH, puis
 branche Free-Context sur les agents qu'il trouve. Redémarrez ensuite votre agent. Sans binaire pour
 votre système, il faut Node.js 24 ou plus récent. Le binaire se met ensuite à jour tout seul
 pendant qu'il tourne, vers la dernière version du canal choisi : environ une heure après sa sortie,
@@ -57,7 +57,7 @@ change](docs/install.md).
 | Commande                          | Ce qu'elle fait                                                     |
 | --------------------------------- | ------------------------------------------------------------------- |
 | `free-context install`            | Branche Free-Context sur vos agents (`--scope project` : ce dossier seulement). |
-| `free-context uninstall`          | Le retire de vos agents.                                            |
+| `free-context uninstall`          | Le désinstalle, et demande s'il faut [garder vos données](docs/install.md#désinstaller). |
 | `free-context doctor`             | Vérifie l'installation.                                             |
 | `free-context dashboard`          | Lance le dashboard local : ouvre http://127.0.0.1:8788.             |
 | `free-context server`             | Lance un serveur d'équipe : serveur partagé, gateway et dashboard ensemble. |

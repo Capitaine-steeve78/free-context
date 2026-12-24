@@ -41,6 +41,13 @@ first=$DATA/.local/share/free-context/first-admin-token.txt
 if logged "$(sudo cat "$first")"; then die "admin token in the logs"; fi
 [ "$(sudo stat -c '%a %U' "$ENV_FILE")" = "600 root" ] || die "rights of $ENV_FILE"
 
+step "One command for every user, on the server's data, that never runs the service's binary as someone else"
+[ "$(stat -c '%a %U' /usr/local/bin/free-context)" = "755 root" ] || die "rights of the command"
+if [ -e "$HOME/.local/bin/free-context" ]; then die "the user's own copy hides the command"; fi
+free-context team add someone >/dev/null
+free-context team list | grep -q someone || die "account not added"
+if free-context uninstall 2>/dev/null; then die "uninstalled from inside"; fi
+
 step "A new binary (as an update writes it) restarts it"
 before=$(pid)
 sudo -u free-context cp "$DATA/bin/free-context" "$DATA/bin/new"
@@ -82,13 +89,21 @@ if install; then die "installed through a link"; fi
 sudo -u free-context unlink "$DATA/bin"
 sudo -u free-context mv "$DATA/bin.real" "$DATA/bin"
 
+step "Its own program does not uninstall the service"
+if sudo -u free-context -H "$DATA/bin/free-context" uninstall; then die "uninstalled from inside"; fi
+answers
+
 step "Removed: service and user gone, data kept, then found again by a new install"
 sh install.sh --uninstall-service
 if systemctl is-active free-context; then die "still running"; fi
 if id free-context 2>/dev/null; then die "user still there"; fi
+if [ -e /usr/local/bin/free-context ]; then die "command still there"; fi
 [ "$(sudo stat -c '%a %U' "$DATA")" = "700 root" ] || die "data folder open to others"
 install
 answers
 listens_on 0.0.0.0
-sh install.sh --uninstall-service
+
+step "Removed with its data, when asked to"
+FREE_CONTEXT_DELETE_DATA=yes sh install.sh --uninstall-service
+if sudo test -e "$DATA" || sudo test -e /etc/free-context; then die "data left"; fi
 echo "All good."

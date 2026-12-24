@@ -21,6 +21,8 @@
 # 0.0.0.0), FREE_CONTEXT_TLS_CERT and FREE_CONTEXT_TLS_KEY answer ahead. The answer is kept in
 # /etc/free-context/server.env: a later install follows it. Remove the service with:
 #   curl -fsSL .../install.sh | sh -s -- --uninstall-service
+# It asks whether to keep the server's data (default) or to delete it too: FREE_CONTEXT_DELETE_DATA=yes|no
+# answers ahead.
 # FREE_CONTEXT_BINARY=<file> installs that binary instead of downloading one (tests).
 #
 # Where Free-Context comes from, first that works:
@@ -50,10 +52,15 @@ SERVICE_BIN=$SERVICE_HOME/bin/free-context
 SERVICE_CONF=/etc/free-context
 SERVICE_ENV=$SERVICE_CONF/server.env
 UNITS=/etc/systemd/system
+# The command of the service for every user of the machine, and what tells it from another program.
+COMMAND=/usr/local/bin/free-context
+COMMAND_MARK="# Added by the Free-Context installer for its service."
 # Root rights for the user, the units and /etc only: sudo when not root already. Nothing is written
 # as root inside $SERVICE_HOME, where the service could put links to other places.
 as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 as_service() { as_root env HOME="$SERVICE_HOME" setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --init-groups "$@"; }
+
+has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
 
 # A setting of the service: the one of $SERVICE_ENV.
 service_setting() { as_root sed -n "s/^$1=//p" "$SERVICE_ENV" 2>/dev/null | tail -n 1; }
@@ -179,17 +186,77 @@ UNIT
 	esac
 	step "To change who can reach it: edit $SERVICE_ENV, then sudo systemctl restart free-context (see docs/team-server.md)."
 	step "On a new server, the first admin token is in (read it, then delete it): sudo cat $SERVICE_HOME/.local/share/free-context/first-admin-token.txt"
-	step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
+	if install_command; then
+		drop_own_copy "$1"
+		step "Team accounts: free-context team add <name>"
+	else
+		step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
+	fi
+}
+
+# "free-context ..." for everyone, acting on the server's own data. A script of root, not a link: the
+# service can replace its own binary, which must then never run as another user. Fails when another
+# program has the name.
+install_command() {
+	if [ -e "$COMMAND" ] && ! grep -qF "$COMMAND_MARK" "$COMMAND"; then
+		step "Note: $COMMAND is another program, left alone. For the server, use: sudo -u $SERVICE_USER -H $SERVICE_BIN"
+		return 1
+	fi
+	as_root install -d -m 755 "${COMMAND%/*}"
+	as_root sh -c 'umask 022; cat >"$1.new" && chmod 755 "$1.new" && mv -f "$1.new" "$1"' sh "$COMMAND" <<SCRIPT
+#!/bin/sh
+$COMMAND_MARK
+cd / # the service cannot read the folders of the users
+if command -v sudo >/dev/null 2>&1; then exec sudo -u $SERVICE_USER -H $SERVICE_BIN "\$@"; fi
+exec env HOME=$SERVICE_HOME setpriv --reuid=$SERVICE_USER --regid=$SERVICE_USER --init-groups $SERVICE_BIN "\$@"
+SCRIPT
+	step "free-context now works for every user who may use sudo, and acts on the team server."
+}
+
+# The copy just installed for this user ($1) would be found before the server's command, and work on
+# its own empty data. Kept when an agent uses it.
+drop_own_copy() {
+	if grep -qs free-context "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.openclaw/openclaw.json"; then
+		step "Note: your agent uses your own free-context ($1), so it is kept. For the server, type $COMMAND."
+	else
+		rm -f "$1"
+	fi
 }
 
 uninstall_service() {
+	delete=${FREE_CONTEXT_DELETE_DATA:-}
+	if [ -z "$delete" ] && has_tty; then
+		printf 'What should be removed?
+  1. the service only: its data stays, for a later install (default)
+  2. everything: its data too (team accounts, index, memory notes, skills, settings), in
+     %s
+     %s
+Your choice [1]: ' "$SERVICE_HOME" "$SERVICE_CONF"
+		read -r answer </dev/tty || fail "no answer: nothing was removed."
+		case "$answer" in
+			"" | 1) ;;
+			2)
+				printf 'These folders are deleted whole, for good. Type "yes" to delete everything: '
+				read -r delete </dev/tty || delete=
+				[ "$delete" = yes ] || fail "not confirmed: nothing was removed."
+				;;
+			*) fail "unknown choice: nothing was removed." ;;
+		esac
+	fi
+	case "$delete" in "" | yes | no) ;; *) fail "FREE_CONTEXT_DELETE_DATA must be yes or no." ;; esac
 	step "Removing the Free-Context service"
 	as_root systemctl disable --now free-context.service free-context-restart.path 2>/dev/null || true
 	as_root rm -f "$UNITS/free-context.service" "$UNITS/free-context-restart.path" "$UNITS/free-context-restart.service"
 	as_root systemctl daemon-reload
-	# The data (accounts, index, settings) is kept: the user goes, its folder stays, given to root so
-	# that a later user with the same number cannot read it.
+	if grep -qsF "$COMMAND_MARK" "$COMMAND"; then as_root rm -f "$COMMAND"; fi
 	id "$SERVICE_USER" >/dev/null 2>&1 && as_root userdel "$SERVICE_USER"
+	if [ "$delete" = yes ]; then
+		as_root rm -rf "$SERVICE_HOME" "$SERVICE_CONF"
+		step "Done. The service, its data and its settings are deleted."
+		return
+	fi
+	# The data (accounts, index, settings) is kept: the user is gone, its folder stays, given to root so
+	# that a later user with the same number cannot read it.
 	if as_root test -d "$SERVICE_HOME"; then
 		as_root chown root:root "$SERVICE_HOME"
 		as_root chmod 700 "$SERVICE_HOME"
@@ -266,10 +333,35 @@ install_binary() {
 	chmod +x "$WORK/free-context"
 	# mv replaces the name only: a free-context still running keeps its old file until it stops.
 	mv -f "$WORK/free-context" "$BIN_DIR/free-context"
-	case ":$PATH:" in
-		*":$BIN_DIR:"*) ;;
-		*) printf 'Note: add %s to your PATH to type free-context anywhere.\n' "$BIN_DIR" ;;
+}
+
+# So that "free-context" works in the next terminals: one line in the shell's own settings, which
+# free-context uninstall finds by its comment and takes out (src/uninstall.ts). Only in a terminal:
+# a script is only told.
+add_to_path() {
+	case ":$PATH:" in *":$BIN_DIR:"*) return ;; esac
+	mark="# added by the Free-Context installer"
+	line="export PATH=\"$BIN_DIR:\$PATH\" $mark"
+	shell=${SHELL:-}
+	case "${shell##*/}" in
+		bash) file=$HOME/.bashrc ;;
+		zsh) file=${ZDOTDIR:-$HOME}/.zshrc ;;
+		fish)
+			file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/free-context.fish
+			line="set -gx PATH \"$BIN_DIR\" \$PATH $mark"
+			;;
+		*) file= ;;
 	esac
+	# A folder the line could not hold as it is.
+	case "$BIN_DIR" in [!/]* | *[\"\$\`\\]*) file= ;; esac
+	if [ -n "$file" ] && grep -qsxF "$line" "$file"; then
+		step "free-context works in new terminals."
+	elif [ -n "$file" ] && has_tty && mkdir -p "${file%/*}" && printf '\n%s\n' "$line" 2>/dev/null >>"$file"; then
+		step "Added $BIN_DIR to your PATH in $file: free-context works in new terminals. In this one, first type:"
+		printf '    . "%s"\n' "$file"
+	else
+		printf 'Note: add %s to your PATH to type free-context anywhere.\n' "$BIN_DIR"
+	fi
 }
 
 file_sha256() {
@@ -328,7 +420,6 @@ BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
 
 # With "curl | sh" the script itself is on stdin: questions are read from the terminal instead.
 # No terminal (CI, scripts): nothing is asked and the defaults apply.
-has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
 tty_in() { if has_tty; then "$@" </dev/tty; else "$@" </dev/null; fi; }
 
 MODE=${FREE_CONTEXT_MODE:-}
@@ -427,6 +518,7 @@ if [ "$MODE" = server ]; then
 	if [ "$SERVICE" = yes ]; then
 		install_service "$FC"
 	else
+		[ "$FC" != "$BIN_DIR/free-context" ] || add_to_path
 		# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 		"$FC" remote on
 		tty_in "$FC" embeddings
@@ -434,6 +526,7 @@ if [ "$MODE" = server ]; then
 		step "To open it to the network: --host 0.0.0.0 --tls-cert <file> --tls-key <file>"
 	fi
 else
+	[ "$FC" != "$BIN_DIR/free-context" ] || add_to_path
 	step "Plugging Free-Context into your agents"
 	if [ "$MODE" = client ]; then
 		# Given as a variable: an argument can be read in the list of processes.
