@@ -3,7 +3,7 @@
 # Langages
 
 Ce que Free-Context fait avec chaque langage. Deux parties en dépendent : le graphe de code, qui lit
-tes fichiers source, et `ctx_execute`, qui exécute les scripts de l'agent. Tout le reste marche avec
+vos fichiers source, et `ctx_execute`, qui exécute les scripts de l'agent. Tout le reste marche avec
 n'importe quel langage.
 
 | Langage | Graphe de code (`code_context`, `code_impact`, `code_search`, `code_changes`) | Scripts lancés par `ctx_execute` |
@@ -36,5 +36,5 @@ Ce qui limite un script à son dossier temporaire et au projet, sans réseau ([d
 Sur un projet dans un autre langage, tout cela marche pareil : l'index de recherche (`ctx_index`,
 `ctx_search`), les pages web, les longues sorties de commandes gardées hors du contexte, le blocage de
 la lecture de très gros fichiers, la mémoire de projet, les skills d'équipe, les règles Protect, le
-résumé de session après une compaction, la gateway et le dashboard. L'agent cherche et lit ton code avec
+résumé de session après une compaction, la gateway et le dashboard. L'agent cherche et lit votre code avec
 ses propres outils.

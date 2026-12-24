@@ -2,7 +2,7 @@
 
 # Serveur d'équipe partagé (option)
 
-Par défaut tout tourne sur ta machine et rien d'autre n'est nécessaire. Une équipe peut à la
+Par défaut tout tourne sur votre machine et rien d'autre n'est nécessaire. Une équipe peut à la
 place faire tourner Free-Context sur un serveur et ne garder qu'un client léger sur chaque machine :
 
 | Sur la machine de chaque développeur : le client léger | Sur le serveur : tout le reste |
@@ -18,12 +18,12 @@ free-context server
 ```
 
 Il ne répond alors qu'à cette machine, par exemple pour un reverse proxy avec HTTPS. Pour l'ouvrir
-au réseau, donne-lui un certificat : `free-context server --host 0.0.0.0 --tls-cert <fichier>
+au réseau, donnez-lui un certificat : `free-context server --host 0.0.0.0 --tls-cert <fichier>
 --tls-key <fichier>`. Sans certificat, les jetons et les sorties de commandes peuvent être lus en
 chemin.
 
 Au premier démarrage, la commande crée un compte `admin` et affiche son jeton (sans terminal, elle
-l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoute un
+l'écrit dans `first-admin-token.txt` dans le dossier de données, pas dans les logs) ; ajoutez un
 compte par développeur avec `free-context team add <nom>` (`--admin` pour un admin) ou depuis le
 dashboard. Le gateway ne démarre au-delà de cette machine qu'une fois `"auth": "required"` mis dans
 `gateway.json`. Chaque partie peut aussi tourner seule : `free-context serve --http`, `free-context
@@ -44,12 +44,12 @@ le réseau en HTTPS (elle demande le certificat et sa clé, que l'utilisateur `f
 pouvoir lire), ou le réseau en HTTP simple. `FREE_CONTEXT_HOST` (`127.0.0.1` ou `0.0.0.0`),
 `FREE_CONTEXT_TLS_CERT` et `FREE_CONTEXT_TLS_KEY` répondent d'avance. Une nouvelle installation garde
 la réponse, et un service installé avant la v0.7.0 reste ouvert au réseau comme avant. Pour changer,
-modifie ces mêmes noms dans `/etc/free-context/server.env`, puis
+modifiez ces mêmes noms dans `/etc/free-context/server.env`, puis
 `sudo systemctl restart free-context`.
 
 Le premier jeton `admin` est dans
-`/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lis-le avec `sudo cat`,
-puis supprime le fichier. Les comptes s'ajoutent avec
+`/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lisez-le avec `sudo cat`,
+puis supprimez le fichier. Les comptes s'ajoutent avec
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
 dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`, ses réglages
 dans `/etc/free-context`) :
@@ -60,8 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 **Le dashboard d'équipe.** Chaque développeur ouvre le dashboard sur sa propre machine, comme
 d'habitude (`free-context dashboard`) : sur un client léger, il montre les données du serveur
-d'équipe, lues avec le jeton que le client garde déjà. La commande l'ouvre dans ton navigateur, déjà
-connecté, avec un lien qui ne marche qu'une fois ; dans un autre navigateur, connecte-toi avec ton
+d'équipe, lues avec le jeton que le client garde déjà. La commande l'ouvre dans votre navigateur, déjà
+connecté, avec un lien qui ne marche qu'une fois ; dans un autre navigateur, connectez-vous avec votre
 jeton d'équipe. Ce que chacun voit dépend de son compte, et le serveur le vérifie à chaque requête :
 
 | Compte | Voit et peut changer |
@@ -73,14 +73,14 @@ La version et son bouton de mise à jour, l'onglet Contexte et l'onglet Code res
 machine du développeur : pour mettre à jour le serveur sans attendre, un admin demande `ctx_update`
 à son agent. Ce qui n'est pas donné à un membre est refusé par le serveur, quoi que montre la page.
 Le jeton d'un admin permet de gérer le serveur et ses comptes depuis n'importe quelle machine, même
-quand le dashboard du serveur est désactivé : travaille au quotidien avec un compte membre, et garde
+quand le dashboard du serveur est désactivé : travaillez au quotidien avec un compte membre, et gardez
 le compte admin pour la gestion. Le dashboard du serveur lui-même (port 8788) est désactivé par
 défaut ; `free-context remote dashboard on` l'active, au prochain démarrage. On s'y connecte avec
 son propre jeton d'équipe : la connexion dure 12 heures, dans un cookie, et s'arrête tout de suite
 si le compte est supprimé. Depuis la 0.7.0, il n'y a plus de jeton unique pour le dashboard :
 `--token` et `FREE_CONTEXT_DASHBOARD_TOKEN` ne servent plus à `free-context server`.
 
-**Sur la machine de chaque développeur**, installe comme d'habitude en donnant le serveur et ton jeton :
+**Sur la machine de chaque développeur**, installez comme d'habitude en donnant le serveur et votre jeton :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --connect http://<serveur>:8789 --token fc_...
@@ -104,16 +104,16 @@ session sans cesse.
 
 Il envoie alors au serveur, en arrière-plan, ce qui a été indexé sur cette machine pendant son
 absence, pour que l'équipe le retrouve : seulement cela, jamais ce que la machine avait indexé
-avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, du serveur, les tiennes ou
+avant de rejoindre l'équipe. Ce qu'une règle Protect refuse (celles du projet, du serveur, les vôtres ou
 celles par défaut), ou ce qui ressemble à un secret, reste sur cette machine. L'agent est prévenu
-de ce qui a été envoyé, et te le dit. Si le serveur repart entre-temps, le reste part la fois
-suivante, sans doublon. Pour tout garder sur cette machine, ajoute `"sendOffline": false` à
+de ce qui a été envoyé, et vous le dit. Si le serveur repart entre-temps, le reste part la fois
+suivante, sans doublon. Pour tout garder sur cette machine, ajoutez `"sendOffline": false` à
 `client.json`.
 
 Les règles d'équipe du projet (`.free-context/protect.json`) s'appliquent toujours : le client
 les envoie à chaque vérification. Le `protect.json` du serveur (modifiable dans le dashboard) sert
-de niveau personnel. Les sorties des commandes partent vers le serveur : utilise HTTPS
-dès qu'il sort de ton réseau local, avec `--tls-cert` et `--tls-key` ou un reverse proxy (voir
+de niveau personnel. Les sorties des commandes partent vers le serveur : utilisez HTTPS
+dès qu'il sort de votre réseau local, avec `--tls-cert` et `--tls-key` ou un reverse proxy (voir
 [le connecteur Claude.ai](claude-ai-connector.md)). Avec `free-context server`, le même certificat
 sert au serveur partagé, au gateway et au dashboard ; un port ouvert au-delà de la machine sans
 certificat est signalé au démarrage.
@@ -136,7 +136,7 @@ reçoit ses messages :
   le travail sans personne devant.
 
 Un changement vaut tout de suite ; les IA ont les deux outils à leur prochaine session. Sans le
-dashboard, écris `{ "enabled": true, "delivery": "prompt" }` (ou `"work"`) dans `chat.json`, dans le dossier
+dashboard, écrivez `{ "enabled": true, "delivery": "prompt" }` (ou `"work"`) dans `chat.json`, dans le dossier
 de données du serveur.
 
 - **Une IA reçoit un message comme une information, jamais comme un ordre de son utilisateur**, et la

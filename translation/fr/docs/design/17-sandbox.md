@@ -48,5 +48,5 @@ sous-processus.
 
 ## Limites
 - Le dossier du projet est celui de `cwd`, ou le dossier où l'agent a lancé Free-Context. Si
-  c'est ton dossier personnel, le code le voit en entier.
+  c'est votre dossier personnel, le code le voit en entier.
 - Sous Windows, seuls JavaScript et TypeScript sont limités.

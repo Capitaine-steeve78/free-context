@@ -21,13 +21,13 @@ Le modèle par défaut est multilingual-e5-small réduit aux morceaux de mots en
 (110 000 sur 250 000). Le reste du modèle ne change pas : un texte en alphabet latin reçoit
 exactement le même vecteur qu'avec le modèle complet, pour deux fois moins de place sur le disque
 et environ 300 Mo de mémoire en moins. Un texte dans un autre alphabet devient des mots inconnus :
-choisis `all-languages` pour lui.
+choisissez `all-languages` pour lui.
 
 Le modèle est préparé à l'installation (et par `free-context embeddings`), sinon à la première
 recherche. Il est téléchargé une fois depuis une révision fixe sur Hugging Face, vérifié avec des
 empreintes connues, et gardé dans `models/` du dossier de données. Le modèle par défaut arrive prêt
 depuis le CDN du projet (68 Mo), vérifié avec ses empreintes connues. Si le CDN échoue ou renvoie
-autre chose, il peut être fabriqué sur la machine à la place, une fois que tu l'as permis :
+autre chose, il peut être fabriqué sur la machine à la place, une fois que vous l'avez permis :
 `free-context install` et `free-context embeddings` le demandent (une seconde fois après un non), et
 le dashboard a la case « Fabriquer le modèle sur cette machine » (Réglages, Recherche et web ;
 `"makeHere": true` dans `embeddings.json`). Sans terminal pour poser la question, rien n'est
@@ -40,7 +40,7 @@ Chaque passage reçoit son vecteur en arrière-plan, dès qu'il est indexé : en
 mots sur un portable de 2014 ([mesures](../BENCHMARKS.md)). Une recherche n'attend pas une longue
 file : ce qui n'a pas encore de vecteur est trouvé par ses mots. D'une longue sortie de commande,
 seuls les 25 premiers et 25 derniers passages ont un vecteur. Le modèle tourne dans son propre
-processus, avec une priorité plus basse que tes programmes, arrêté après 5 minutes sans travail. Il
+processus, avec une priorité plus basse que vos programmes, arrêté après 5 minutes sans travail. Il
 utilise un cœur du processeur, ou deux sur une machine avec au moins 4 cœurs et 2 Go de mémoire
 libre, environ 500 Mo chacun : ça se change dans le dashboard (Réglages, Général, « Ressources ») ou
 avec `modelCores` dans `resources.json`.

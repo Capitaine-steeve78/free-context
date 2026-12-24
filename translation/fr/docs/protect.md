@@ -13,13 +13,13 @@ Règles par défaut : `rm -rf` (ou `Remove-Item -Recurse` dans PowerShell) sur l
 joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
 `.env`, aussi depuis une commande shell ou un script (confirmation) ; écriture hors du dossier du
 projet (confirmation) ; changer les réglages de Claude Code ou lancer `free-context permissions` pour
-autoriser plus (confirmation) ; changer la liste des dépôts d'où viennent tes [skills](skills.md)
+autoriser plus (confirmation) ; changer la liste des dépôts d'où viennent vos [skills](skills.md)
 (confirmation).
 
-Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
+Vous pouvez en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 
 1. `.free-context/protect.json` dans le projet : règles d'équipe, versionnées avec le code ;
-2. `protect.json` dans le dossier de données : tes règles personnelles.
+2. `protect.json` dans le dossier de données : vos règles personnelles.
 
 ```json
 {
@@ -47,14 +47,14 @@ Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 est une expression régulière, sans différence entre majuscules et minuscules, `path` un motif glob,
 `outsideProject: true` vise les fichiers hors du projet. Le premier niveau qui contient une règle
 correspondante décide : une règle d'équipe `allow` peut lever une règle par défaut, mais jamais une
-de tes règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt cloné). Avec `"mode":
+de vos règles personnelles `deny` (le fichier d'équipe arrive avec le dépôt cloné). Avec `"mode":
 "audit"`, les règles du fichier ne bloquent rien mais chaque action visée est notée dans
 `protect-audit.jsonl`, pour tester des règles avant de les activer. Dans le fichier d'équipe, il ne
-couvre que les règles d'équipe ; dans ton fichier personnel, il couvre aussi les règles par défaut.
+couvre que les règles d'équipe ; dans votre fichier personnel, il couvre aussi les règles par défaut.
 Un fichier d'équipe invalide est ignoré avec un avertissement, les autres règles s'appliquent
 toujours.
 
 Quand une règle demande une confirmation, Claude Code ne propose pas « toujours autoriser » : la
-règle perdrait son sens. Pour qu'elle ne demande plus, ajoute une règle personnelle du même genre
+règle perdrait son sens. Pour qu'elle ne demande plus, ajoutez une règle personnelle du même genre
 avec l'action `allow`, aussi étroite que possible (dashboard, Réglages, Sécurité, « Règles Protect »,
 ou `protect.json`).

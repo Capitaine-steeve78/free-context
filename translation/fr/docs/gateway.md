@@ -2,9 +2,9 @@
 
 # Gateway self-host
 
-Un proxy local entre tes agents et les API de modèles : chaque requête passe par des middlewares
+Un proxy local entre vos agents et les API de modèles : chaque requête passe par des middlewares
 (comptes, quotas, limite de débit), est journalisée (modèle, tokens, coût estimé) et repart vers
-l'API d'origine avec ta propre clé, qui n'est jamais stockée. Le streaming est transmis tel quel.
+l'API d'origine avec votre propre clé, qui n'est jamais stockée. Le streaming est transmis tel quel.
 
 ```sh
 free-context gateway                       # écoute sur http://127.0.0.1:8787
@@ -21,11 +21,11 @@ donne le nombre de tokens que si la requête le demande (`stream_options.include
 requête est notée sans coût.
 
 Le journal est dans `gateway.sqlite`. Les coûts utilisent les prix fournis avec la version
-(dollars par million de tokens). Pour en changer ou en ajouter un, modifie-le dans le dashboard
-(Réglages, Passerelle) ou dans `prices.json` du dossier de données : ce fichier ne garde que tes
-changements, donc une nouvelle version apporte quand même ses nouveaux prix, et les tiens gagnent.
+(dollars par million de tokens). Pour en changer ou en ajouter un, modifiez-le dans le dashboard
+(Réglages, Passerelle) ou dans `prices.json` du dossier de données : ce fichier ne garde que vos
+changements, donc une nouvelle version apporte quand même ses nouveaux prix, et les vôtres gagnent.
 `free-context doctor` affiche combien de modèles ont un prix. La carte « $ économisés » du dashboard
-prend le prix d'entrée du premier modèle (les tiens d'abord). [Les prix
+prend le prix d'entrée du premier modèle (les vôtres d'abord). [Les prix
 fournis](../../../assets/prices.json)
 sont les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
@@ -37,9 +37,9 @@ OpenAI ne compte pas les écritures dans le cache). Un modèle peut avoir `longP
 prix, pour
 une requête dont le prompt (entrée, lectures et écritures du cache ensemble) dépasse `over` tokens ;
 toute la requête les prend alors, comme les deux entreprises le facturent (Claude Haiku 5.5
-au-delà de 100 000 tokens, plusieurs modèles OpenAI au-delà de 272 000). Les prix changent : vérifie
+au-delà de 100 000 tokens, plusieurs modèles OpenAI au-delà de 272 000). Les prix changent : vérifiez
 ces pages avant de
-t'y fier. Un nom de modèle suivi d'une date (`gpt-5.4-2026-03-05`) prend le prix de son nom sans la
+vous y fier. Un nom de modèle suivi d'une date (`gpt-5.4-2026-03-05`) prend le prix de son nom sans la
 date. Chaque entrée :
 
 ```json
@@ -70,7 +70,7 @@ sans cette ligne ; le texte tapé par l'utilisateur n'est jamais touché.
 
 ## Équipes
 
-Pour partager un gateway entre plusieurs développeurs, crée `gateway.json` dans le dossier de
+Pour partager un gateway entre plusieurs développeurs, créez `gateway.json` dans le dossier de
 données :
 
 ```json

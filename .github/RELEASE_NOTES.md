@@ -13,7 +13,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 ## New
 
 - **A cursor in the popups.** The titles of the dashboard's popups end with a blinking `_`, like a terminal. It stays still if your system asks for less motion.
-- **A more formal French dashboard.** The French texts now say "vous" everywhere, instead of a mix of "tu" and "vous". The English texts do not change.
+- **A more formal French.** The French texts of the dashboard and the French documentation now say "vous" everywhere. The English texts do not change.
 
 ## Fixes
 
