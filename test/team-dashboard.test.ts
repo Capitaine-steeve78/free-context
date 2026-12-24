@@ -1,7 +1,7 @@
 // The dashboard of a team: what each account sees and may change, checked by the server at
 // every request. A member: their own activity and notes, the team's skills to read. An admin:
 // everything. Refused by default: a route nobody listed is an admin's.
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -144,6 +144,8 @@ describe("team server API", () => {
 			["GET", "/api/team"],
 			["POST", "/api/team", { name: "mallory", admin: true }],
 			["DELETE", "/api/team/bob"],
+			["GET", "/api/versions"],
+			["POST", "/api/versions", { version: "0.0.1" }],
 			...Object.keys(CONFIG_FILES).flatMap(
 				(name): [string, string, unknown?][] => [
 					["GET", `/api/config/${name}`],
@@ -201,6 +203,39 @@ describe("team server API", () => {
 		expect(await (await asAccount(root, "GET", "/api/memory")).json()).toEqual(
 			[],
 		);
+	});
+
+	it("lets an admin see the kept versions, with a warning before one with a known flaw", async () => {
+		mkdirSync(join(dataDir, "versions"));
+		writeFileSync(
+			join(dataDir, "versions", "versions.json"),
+			JSON.stringify({
+				kept: [
+					{ version: "0.0.3", sha256: "", replacedAt: 2 },
+					{ version: "0.0.1", sha256: "", replacedAt: 1 },
+				],
+			}),
+		);
+		const last = { version: "0.0.3", publishedAt: "2020-01-01T00:00:00Z" };
+		writeFileSync(
+			join(dataDir, "update-state.json"),
+			JSON.stringify({
+				announced: { stable: last, prerelease: last, security: "0.0.2" },
+			}),
+		);
+		expect(
+			await (await asAccount(root, "GET", "/api/versions")).json(),
+		).toEqual([
+			{ version: "0.0.3", replacedAt: 2, flaw: false },
+			{ version: "0.0.1", replacedAt: 1, flaw: true },
+		]);
+		const goBack = (body: object) =>
+			asAccount(root, "POST", "/api/versions", body);
+		expect((await goBack({ version: "0.0.1" })).status).toBe(409);
+		// Accepted, but this test does not run the standalone binary: nothing to replace.
+		const accepted = await goBack({ version: "0.0.1", acceptFlaw: true });
+		expect(accepted.status).toBe(400);
+		expect((await accepted.json()).error).toContain("Built from source");
 	});
 
 	it("reads the role again at each request", async () => {

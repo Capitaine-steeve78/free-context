@@ -67,6 +67,21 @@ export function withoutInvisible(text: string): string {
 	);
 }
 
+/** The text with every secret of a known shape replaced, for a log. */
+export function maskSecrets(text: string): string {
+	let masked = withoutInvisible(text).replace(
+		// The whole key, not only its first line, even if the text stops before its end.
+		/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+		"[masked: private key]",
+	);
+	for (const { name, pattern } of SECRET_PATTERNS)
+		masked = masked.replace(
+			new RegExp(pattern.source, `${pattern.flags}g`),
+			`[masked: ${name}]`,
+		);
+	return masked;
+}
+
 /** Name of the first kind of secret found in the text, or undefined. It knows common shapes only. */
 export function findSecret(text: string): string | undefined {
 	const visible = withoutInvisible(text);

@@ -16,6 +16,7 @@ import type { RemoteConfig } from "../client/config.js";
 import { CodeGraph } from "../code/graph.js";
 import { CHAT_FILE, Chat, chatFileSchema } from "../core/chat.js";
 import { readSettings, writeJson } from "../core/config.js";
+import { DEV_FILE, devFileSchema } from "../core/debug.js";
 import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
@@ -50,14 +51,16 @@ import {
 } from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import {
+	installedVersion,
 	readUpdateSettings,
 	UPDATE_FILE,
 	type UpdateResult,
 	update,
 	updateFileSchema,
 } from "../update.js";
-import { updateAlert } from "../update-watch.js";
+import { hasKnownFlaw, updateAlert } from "../update-watch.js";
 import { VERSION } from "../version.js";
+import { readVersions, restoreVersion } from "../versions.js";
 import { WEB_FILE, webFileSchema } from "../web/browser.js";
 import { readContextUse } from "./context-use.js";
 import { readOverview } from "./data.js";
@@ -176,6 +179,11 @@ export const CONFIG_FILES = {
 		file: UPDATE_FILE,
 		schema: updateFileSchema,
 		appliesWhen: "At the next look for updates (every five minutes).",
+	},
+	dev: {
+		file: DEV_FILE,
+		schema: devFileSchema,
+		appliesWhen: "At once.",
 	},
 	web: {
 		file: WEB_FILE,
@@ -679,6 +687,37 @@ async function api(
 		)
 			await checkUpdate(dataDir, job);
 		return send(res, 200, { ...job, alert: updateAlert() });
+	}
+
+	// --- The versions kept, and going back to one ---
+	if (method === "GET" && path === "/api/versions")
+		return send(
+			res,
+			200,
+			readVersions(dataDir).kept.map(({ version, replacedAt }) => ({
+				version,
+				replacedAt,
+				flaw: hasKnownFlaw(dataDir, version),
+			})),
+		);
+	if (method === "POST" && path === "/api/versions") {
+		const { version, acceptFlaw } = z
+			.object({ version: z.string(), acceptFlaw: z.boolean().default(false) })
+			.parse(await readBody(req));
+		if (updates.get(dataDir)?.running)
+			throw new HttpError(409, "An update is being installed: wait for it.");
+		if (!acceptFlaw && hasKnownFlaw(dataDir, version))
+			throw new HttpError(
+				409,
+				`Version ${version} has a known critical security flaw.`,
+			);
+		try {
+			const message = restoreVersion(dataDir, version, installedVersion());
+			updates.delete(dataDir); // what it said of the version before
+			return send(res, 200, { message });
+		} catch (error) {
+			throw new HttpError(400, errorMessage(error));
+		}
 	}
 
 	// --- Code graph (read only: indexing happens when the agent uses the code_* tools) ---

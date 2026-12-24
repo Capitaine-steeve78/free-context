@@ -17,6 +17,7 @@ import {
 	within,
 } from "./core/chat.js";
 import { mapWithConcurrency, withTimeout } from "./core/concurrency.js";
+import { traced } from "./core/debug.js";
 import { errorMessage } from "./core/errors.js";
 import {
 	MAX_NOTE_CHARS,
@@ -179,6 +180,7 @@ export function createServer(
 			].join("\n"),
 		},
 	);
+	traceTools(server, deps.user);
 	if (deps.embedder) deps.store.embedInBackground(deps.embedder);
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
@@ -215,6 +217,22 @@ export function createServer(
 	// On a team server, it is the server's version and update, for its admins only.
 	registerUpdateTool(server, deps);
 	return server;
+}
+
+/** Dev mode: logs each call of the tools registered from now on. */
+function traceTools(server: McpServer, user: string | undefined): void {
+	const register = server.registerTool.bind(server) as (
+		name: string,
+		config: { inputSchema?: unknown },
+		handler: (...args: unknown[]) => unknown,
+	) => unknown;
+	server.registerTool = ((name, config, handler) =>
+		register(name, config, (...args) =>
+			// Without a schema, the first argument is the request itself, with its token.
+			traced("tool", { name, user, args: config.inputSchema && args[0] }, () =>
+				handler(...args),
+			),
+		)) as typeof register as typeof server.registerTool;
 }
 
 /** What the agent must do once a newer binary is installed but the old one still runs. */

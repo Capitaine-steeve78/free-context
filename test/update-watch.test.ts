@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { compareVersions, saveUpdateSettings } from "../src/update.js";
+import { saveUpdateSettings } from "../src/update.js";
 import {
 	alertForAgent,
 	announcedSchema,
@@ -11,6 +11,7 @@ import {
 	updateAlert,
 	watchUpdates,
 } from "../src/update-watch.js";
+import { compareVersions } from "../src/versions.js";
 
 const MINUTE = 60_000;
 const START = Date.parse("2030-01-01T12:00:00Z");
@@ -145,10 +146,7 @@ it.skipIf(!hasJq)(
 			tag_name,
 			published_at: "2030-01-01T00:00:00Z",
 			prerelease: true,
-			assets: [
-				{ name: "free-context-linux-x64", digest: "sha256:ab12" },
-				{ name: "free-context-linux-x64.sha256", digest: "sha256:cd34" },
-			],
+			assets: [{ name: "free-context-linux-x64", digest: "sha256:ab12" }],
 			...more,
 		});
 		const run = (releases: object[]) =>

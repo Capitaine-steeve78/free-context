@@ -92,6 +92,9 @@ qu'il fait.
   La mise à jour lit GitHub : toutes les cinq minutes, un fichier public qui dit quelle version est
   la plus récente ([docs/install.md](docs/install.md#mises-à-jour)), et les releases. Elle n'envoie
   rien sur toi.
+- Le mode dev ([docs/development.md](docs/development.md#trouver-un-bug--le-mode-dev)), désactivé par
+  défaut, écrit un journal détaillé sur cette machine seulement, pour son seul utilisateur, avec les
+  secrets de forme connue masqués.
 
 ## Intégrité des versions
 

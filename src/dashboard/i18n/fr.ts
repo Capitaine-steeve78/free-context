@@ -298,6 +298,34 @@ export const FR: Record<string, string> = {
 	"Check for updates": "Chercher une mise à jour",
 	"Update now": "Mettre à jour maintenant",
 	"Checking…": "Recherche…",
+	"Earlier versions": "Versions précédentes",
+	"The last 3 versions replaced are kept. Going back to one keeps your data, and only a version newer than the one you leave then installs itself.":
+		"Les 3 dernières versions remplacées sont gardées. Revenir à l'une d'elles garde tes données, et seule une version plus récente que celle que tu quittes s'installera ensuite toute seule.",
+	"None yet: the next update will keep the version it replaces.":
+		"Aucune pour l'instant : la prochaine mise à jour gardera la version qu'elle remplace.",
+	"Go back to {version}": "Revenir à la {version}",
+	"Go back to Free-Context {version}?": "Revenir à Free-Context {version} ?",
+	"replaced on {date}": "remplacée le {date}",
+	"Known critical security flaw": "Faille de sécurité critique connue",
+	"Free-Context went back from {version} to {latest}: restart your agent (and the dashboard) to use it.":
+		"Free-Context est revenu de la {version} à la {latest} : redémarrez votre agent (et le tableau de bord) pour l'utiliser.",
+	"Built from source: run the install script with the version you want.":
+		"Compilé depuis le code source : relancez le script d'installation avec la version voulue.",
+	"Version {version} is not kept on this machine.":
+		"La version {version} n'est pas gardée sur cette machine.",
+	"The kept file of version {version} is damaged: nothing was changed.":
+		"Le fichier gardé de la version {version} est abîmé : rien n'a été changé.",
+	"An update is being installed: wait for it.":
+		"Une mise à jour est en cours d'installation : attendez la fin.",
+	"Version {version} has a known critical security flaw.":
+		"La version {version} a une faille de sécurité critique connue.",
+	"Dev mode": "Mode dev",
+	"To find a bug in Free-Context: writes everything it does in the file debug.log of its data folder. This file is never sent to anyone.":
+		"Pour trouver un bug dans Free-Context : écrit tout ce qu'il fait dans le fichier debug.log de son dossier de données. Ce fichier n'est jamais envoyé à qui que ce soit.",
+	"Turn on dev mode": "Activer le mode dev",
+	"The log holds what agents ask and part of what they get. Tokens, keys and passwords of known shapes are masked, but read it before you share it. 10 MB at most: the oldest lines go first. Turning it off keeps the file.":
+		"Le journal contient ce que les agents demandent et une partie de ce qu'ils reçoivent. Les jetons, clés et mots de passe de forme connue sont masqués, mais relis-le avant de le partager. 10 Mo au maximum : les lignes les plus anciennes partent en premier. Le désactiver garde le fichier.",
+	"At once.": "Tout de suite.",
 	"Search by meaning": "Recherche par le sens",
 	Resources: "Ressources",
 	"At the next MCP server start.": "Au prochain démarrage du serveur MCP.",
@@ -372,7 +400,7 @@ export const FR: Record<string, string> = {
 	"stable: finished versions. prerelease: also test versions. main: the code in progress (update it with the install script).":
 		"stable : les versions finies. prerelease : aussi les versions de test. main : le code en cours (mets-le à jour avec le script d'installation).",
 	"While Free-Context runs: a critical security update within 15 minutes, another version about an hour after its release. Off, critical updates are only announced.":
-		"Une fois par jour, au démarrage du serveur MCP, une version plus récente est installée.",
+		"Pendant que Free-Context tourne : une mise à jour de sécurité critique en 15 minutes, une autre version environ une heure après sa sortie. Désactivé, les mises à jour critiques sont seulement annoncées.",
 	"local: the model built into Free-Context. ollama: your own Ollama server. off: words only.":
 		"local : le modèle intégré à Free-Context. ollama : ton propre serveur Ollama. off : les mots seulement.",
 	"Only for ollama.": "Seulement pour ollama.",
@@ -466,7 +494,7 @@ export const FR: Record<string, string> = {
 	"At the next ctx_execute.": "Au prochain ctx_execute.",
 	"At once, on the shared server.": "Tout de suite, sur le serveur partagé.",
 	"At the next look for updates (every five minutes).":
-		"À la prochaine vérification quotidienne (au démarrage du serveur MCP).",
+		"À la prochaine recherche de mise à jour (toutes les cinq minutes).",
 	"At once, on the shared team server (not on this machine's MCP server).":
 		"Tout de suite, sur le serveur d'équipe (pas sur le serveur MCP de cette machine).",
 	"At the next MCP server start. FREE_CONTEXT_* variables, if set, win.":

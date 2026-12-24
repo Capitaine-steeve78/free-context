@@ -50,6 +50,8 @@ it.skipIf(process.arch !== "x64")(
 			/locked/,
 		);
 		expect(readFileSync(executable, "utf8")).toBe("old binary");
-		expect(readdirSync(dir)).toEqual(["free-context.exe"]);
+		expect(readdirSync(dir).sort()).toEqual(["free-context.exe", "versions"]);
+		// Nothing was replaced, so nothing is kept.
+		expect(readdirSync(join(dir, "versions"))).toEqual([]);
 	},
 );
