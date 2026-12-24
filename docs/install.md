@@ -39,11 +39,12 @@ request sent to the model. Nothing is blocked: the agent still chooses.
 A hook that fails never blocks the agent: it goes on, and the error is written to `hook-errors.log`
 in the data folder.
 
-**Updating from v0.6.1 or older?** Updates do not touch your agent's settings: run
-`free-context install` once more to add the `PreCompact` hook and the `/free-context` command.
+**After an update**, the hooks follow the new version by themselves the first time your agent starts
+Free-Context: restart it. Only the hooks `install` added for you (`--scope user`) are changed, once per
+version; one you take out stays out until the next version.
 
-**Updating from v0.9.5 or older on Windows?** Run `free-context install` once more: it adds the
-PowerShell tool, Claude Code's main shell there, to the hooks.
+The hooks need Claude Code 2.1.139 or newer. Updating from v0.6.1 or older? Run `free-context install`
+once more to add the `/free-context` command.
 
 ## As a Claude Code plugin
 
