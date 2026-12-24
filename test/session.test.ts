@@ -75,7 +75,9 @@ describe("session continuity", () => {
 			kind: "file_changed" as const,
 			path: `file-${i}.ts`,
 		}));
-		expect(buildSessionGuide(entries, 500)?.length).toBeLessThanOrEqual(502);
+		expect(
+			buildSessionGuide(entries, undefined, 500)?.length,
+		).toBeLessThanOrEqual(502);
 	});
 
 	it("recalls the first request, the long outputs and only the commands that did something", () => {

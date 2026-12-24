@@ -3,6 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "./database.js";
 import type { Event } from "./events.js";
+import { howToSearch } from "./output.js";
 
 export type SessionEntry =
 	| { kind: "prompt"; text: string }
@@ -123,6 +124,7 @@ const ONLY_LOOKS =
  */
 export function buildSessionGuide(
 	entries: SessionEntry[],
+	searchCommand?: string,
 	maxChars = 6000,
 ): string | undefined {
 	const prompts: string[] = [];
@@ -155,8 +157,13 @@ export function buildSessionGuide(
 			prompts.slice(-8).map((p) => oneLine(p, 400)),
 		],
 		[
-			"Long outputs still searchable for 24 hours (ctx_search, with source)",
-			recent(outputs, 6),
+			"Long outputs still searchable for 24 hours",
+			outputs.length > 0
+				? [
+						`With the name in front of the command, ${howToSearch("NAME", searchCommand)}`,
+						...recent(outputs, 6),
+					]
+				: [],
 		],
 		["Modified files, latest first", recent(files, 20)],
 		["Commands run, latest first", recent(commands, 10)],

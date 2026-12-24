@@ -30,6 +30,12 @@ export interface SearchResult {
 	body: string;
 }
 
+/** The passages found, as the agent reads them. */
+export const formatPassages = (results: SearchResult[]) =>
+	results
+		.map((r) => `### ${r.source}${r.title ? ` > ${r.title}` : ""}\n${r.body}`)
+		.join("\n\n");
+
 const SCHEMA = `
 	CREATE TABLE IF NOT EXISTS sources (
 		id          INTEGER PRIMARY KEY,

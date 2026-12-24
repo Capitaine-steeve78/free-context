@@ -9,7 +9,12 @@ import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Decision, Event, ToolAction } from "./events.js";
 import type { Memory } from "./memory.js";
-import { problemLines, showsSource } from "./output.js";
+import {
+	howToSearch,
+	isIndexSearch,
+	problemLines,
+	showsSource,
+} from "./output.js";
 import {
 	buildProtectConfig,
 	findRule,
@@ -53,6 +58,8 @@ export interface HookOptions {
 		 */
 		indexLater?: (source: string, text: string) => void;
 	};
+	/** The shell command that searches the index, for an agent without the MCP tools. */
+	searchCommand?: string | undefined;
 	/** Project memory, summarised when a session starts. */
 	memory?: Memory;
 	/** Called for each action a rule blocks or sends for confirmation, or would have (audit mode). */
@@ -94,7 +101,12 @@ export function handleEvent(
 			// Project memory on every start; the Session Guide only after a compaction.
 			const parts = [options.memory?.summary()];
 			if (event.source === "compact" && log)
-				parts.push(buildSessionGuide(log.entries(event.sessionId)));
+				parts.push(
+					buildSessionGuide(
+						log.entries(event.sessionId),
+						options.searchCommand,
+					),
+				);
 			const text = parts.filter((p) => p !== undefined).join("\n\n");
 			return text ? { type: "inject", text } : { type: "allow" };
 		}
@@ -166,9 +178,10 @@ function keepShellOutput(
 	const output =
 		typeof stderr === "string" && stderr ? `${stdout}\n${stderr}` : stdout;
 	const bytes = Buffer.byteLength(output);
-	const maxBytes = showsSource(action.command)
-		? options.maxReadBytes
-		: options.maxShellOutputBytes;
+	const maxBytes =
+		showsSource(action.command) || isIndexSearch(action.command)
+			? options.maxReadBytes
+			: options.maxShellOutputBytes;
 	if (bytes <= maxBytes) return { type: "allow" };
 
 	const source = `shell-${new Date().toISOString()}`;
@@ -183,7 +196,7 @@ function keepShellOutput(
 	const text = [
 		output.slice(0, kept),
 		`\n[… Free-Context: this output is ${bytes} bytes. All of it is ${later ? "being indexed (a few seconds)" : "indexed"} as '${source}' for 24 hours: ` +
-			`search it with ctx_search (source: '${source}'). Its start and end are shown here …]\n`,
+			`${howToSearch(source, options.searchCommand)}. Its start and end are shown here …]\n`,
 		output.slice(-kept),
 		problems.length
 			? `\n\nLines that look like problems:\n${problems.join("\n")}`
@@ -230,8 +243,8 @@ function checkFileRead(
 		type: "deny",
 		message:
 			`The file "${path}" is ${Math.round(size / 1000)} KB: reading it in full would fill the context. ` +
-			"Index it with the Free-Context ctx_index tool (path parameter), then find the useful passages with ctx_search. " +
-			"You can also read only part of it.",
+			"Read only the part you need or, if you have Free-Context's ctx_index tool, index it (path parameter), " +
+			"then find the useful passages with ctx_search.",
 	};
 }
 

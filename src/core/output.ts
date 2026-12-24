@@ -17,6 +17,25 @@ export function problemLines(output: string): string[] {
 }
 
 /**
+ * How the agent finds a source of the index again. Some sessions have the hooks without the MCP
+ * tools (the cloud threads of a Claude project): `searchCommand` then does it from the shell.
+ */
+export function howToSearch(source: string, searchCommand?: string): string {
+	return (
+		`search it with ctx_search (source: '${source}')` +
+		(searchCommand
+			? ` or, if you do not have that tool, in the shell: ${searchCommand} --source ${source} "words to find"`
+			: "")
+	);
+}
+
+/** `free-context search`: what it prints was asked for, passage by passage. */
+export const isIndexSearch = (command: string) =>
+	/^\s*(&\s*)?("[^"]*free-context[^"]*"|[^\s"]*free-context\S*|node \S+) search [^;&|<>`$\n]*$/.test(
+		command,
+	);
+
+/**
  * Does this shell command only show source files or documents, perhaps with a few searches? The
  * agent needs that text: put aside, it would be read again, piece by piece.
  */

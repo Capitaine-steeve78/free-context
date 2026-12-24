@@ -23,8 +23,9 @@ import {
 	loadProtectFile,
 	loadTeamProtectFile,
 } from "./core/protect.js";
+import { withoutInvisible } from "./core/secrets.js";
 import { Stats } from "./core/stats.js";
-import { Store } from "./core/store.js";
+import { formatPassages, Store } from "./core/store.js";
 import { handedOver, restartOnNewVersion } from "./dashboard/restart.js";
 import { createDashboard, type DashboardOptions } from "./dashboard/server.js";
 import { formatChecks, runDoctor } from "./doctor.js";
@@ -63,6 +64,9 @@ const USAGE = `Usage :
                                        runs the shared team server (MCP over HTTP, team tokens;
                                        HTTPS with a certificate)
   free-context hook --agent <id>       handles an agent hook (JSON on stdin)
+  free-context search <words> [--source <name>] [--limit 5]
+                                       finds passages in the index, by their words (what the
+                                       ctx_search tool does, for an agent that does not have it)
   free-context doctor                  checks the installation
   free-context version | --version     shows the installed version
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
@@ -107,6 +111,8 @@ const parseCommandLine = (args: string[]) =>
 			connect: { type: "string" },
 			embeddings: { type: "string" },
 			check: { type: "boolean", default: false },
+			source: { type: "string" },
+			limit: { type: "string", default: "5" },
 			"tls-cert": { type: "string" },
 			"tls-key": { type: "string" },
 		},
@@ -197,6 +203,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		case "hook":
 			await runHookCommand(values.agent);
 			break;
+		case "search":
+			runSearch(
+				positionals.slice(1).join(" "),
+				values.source,
+				Number(values.limit),
+			);
+			break;
 		case "index-pending": // started by a hook for a very long output, not by a person
 			if (positionals[1]) indexPending(loadConfig().dataDir, positionals[1]);
 			break;
@@ -229,6 +242,35 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		default:
 			console.error(`Unknown command: ${command}\n${USAGE}`);
 			process.exit(2);
+	}
+}
+
+function runSearch(query: string, source: string | undefined, limit: number) {
+	if (!query || !Number.isInteger(limit) || limit < 1 || limit > 20) {
+		console.error(
+			"Usage: free-context search <words> [--source <name>] [--limit 1 to 20]",
+		);
+		process.exit(2);
+	}
+	if (readClientConfig()) {
+		console.error("The index is on the team server: use the ctx_search tool.");
+		process.exit(1);
+	}
+	const { dataDir } = loadConfig();
+	const store = new Store(join(dataDir, "index.sqlite"));
+	const stats = new Stats(join(dataDir, "stats.sqlite"));
+	try {
+		const passages = formatPassages(
+			store.search(query, limit, undefined, source),
+		);
+		// A web page or a log may hold sequences that a terminal obeys.
+		const answer = withoutInvisible(passages) || `No results for '${query}'.`;
+		// As for ctx_search: taken off what the other tools kept out.
+		stats.record("ctx_search", 0, Buffer.byteLength(answer));
+		console.log(answer);
+	} finally {
+		store.close();
+		stats.close();
 	}
 }
 

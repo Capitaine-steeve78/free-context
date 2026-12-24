@@ -21,6 +21,10 @@
 | `skill_list`, `skill_read` | The team's skills: the list (name and when to use it), then one skill's instructions on demand, with the list of its files; `skill_read` with `file` reads one of them, only when needed. |
 | `code_changes`        | What the uncommitted changes touch (`git diff`, or against a branch), then what uses it. |
 
+Without the MCP tools, `free-context search <words> [--source <name>] [--limit 5]` searches the same
+index from the shell, by words only. On a [thin client](team-server.md), the index is on the server:
+use `ctx_search`.
+
 Measured on generated data (`npm run bench`, see [BENCHMARKS.md](../BENCHMARKS.md)): a 3 MB log,
 a 230 KB grep and a 500 KB documentation page each reach the context as less than 5 KB, and the
 line the agent was looking for is still in the answer.

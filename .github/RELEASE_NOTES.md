@@ -19,6 +19,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 ## Fixes
 
 - **Hooks up to date after an update.** An update did not touch your agent's settings, so old hooks stayed until you ran `free-context install` again, and some tools escaped the Protect rules. Free-Context now brings its hooks in Claude Code up to date by itself, the first time it starts after an update. Your other hooks are left alone, and nothing is added where you removed them all.
+- **Shortened outputs always within reach.** In a session that has the hooks but not the MCP tools, such as a cloud thread of a Claude project, the agent was sent to a tool it did not have and could not read the middle of a long output. It is now also given a shell command, `free-context search`, that finds it.
 - **Windows without Git.** When Git for Windows is not installed, Claude Code could not start any Free-Context hook: outputs were not shortened and the Protect rules were not applied. The hooks now work there too. They need Claude Code 2.1.139 or newer.
 
 After this update, open Claude Code once, then restart it: the new hooks are then in place. A running dashboard restarts by itself.
