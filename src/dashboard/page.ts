@@ -225,6 +225,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	dialog label { display: block; }
 	dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .4rem; }
 	dialog form { display: block; }
+	dialog h3 { overflow-wrap: anywhere; }
+	dialog button.danger { border-color: var(--error); padding: .2rem .8rem; }
+	dialog button.danger:hover { color: #000; background: var(--error); }
 	details { margin: 1rem 0 0; color: var(--dim); }
 	summary { cursor: pointer; }
 	pre { font: inherit; font-size: .9rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
@@ -634,15 +637,15 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <section id="tab-settings" hidden>
 	<p class="hint" data-i18n>Each section is saved on its own, after a check: a wrong value is refused and nothing changes.</p>
 	<div id="configs"></div>
-	<dialog id="go-back" class="panel" aria-labelledby="go-back-title">
-		<h3 id="go-back-title"></h3>
-		<p id="go-back-flaw" class="error" data-i18n>Known critical security flaw</p>
-		<p data-i18n>Your data is kept. Restart your agent afterwards to use this version.</p>
-		<form method="dialog">
-			<div class="actions"><button class="go-back" value="yes" data-i18n>Go back to this version</button><button value="" autofocus data-i18n>Cancel</button></div>
-		</form>
-	</dialog>
 </section>
+<dialog id="ask" class="panel" aria-labelledby="ask-title">
+	<h3 id="ask-title"></h3>
+	<p id="ask-warning" class="error"></p>
+	<p id="ask-text"></p>
+	<form method="dialog">
+		<div class="actions"><button id="ask-yes" value="yes"></button><button value="" autofocus data-i18n>Cancel</button></div>
+	</form>
+</dialog>
 </main>
 <script>
 const VERSION = "${VERSION}";
@@ -837,8 +840,8 @@ document.addEventListener("focusin", ({ target }) => { heldOnFocus = target.valu
 document.addEventListener("input", ({ target }) => {
 	if (target.matches(TEXT_FIELD) && !target.closest("#code-search, #skill-form") && !written.has(target)) written.set(target, heldOnFocus);
 });
-/** Something a reload would lose: a text not saved, or a token shown only once. */
-const wouldLose = () => skillChanged() || document.getElementById("new-token").innerHTML !== "" ||
+/** Something a reload would lose: a question being asked, a text not saved, or a token shown only once. */
+const wouldLose = () => askDialog.open || skillChanged() || document.getElementById("new-token").innerHTML !== "" ||
 	[...written].some(([field, before]) => field.isConnected && field.value !== before && field.value !== field.defaultValue);
 
 function reloadPage() {
@@ -870,6 +873,20 @@ function status(message, ok) {
 	const target = document.getElementById("status");
 	target.textContent = message;
 	target.className = "status " + (ok ? "ok" : "error");
+}
+
+const askDialog = document.getElementById("ask");
+/** Asks to confirm, in a popup of the page. True only for its "yes" button: Escape and Cancel refuse. */
+function ask(title, yes, { text = "", warning = "", look = "danger" } = {}) {
+	for (const [id, content] of [["ask-title", title], ["ask-warning", warning], ["ask-text", text], ["ask-yes", yes]]) {
+		const part = document.getElementById(id);
+		part.textContent = content;
+		part.hidden = !content;
+	}
+	document.getElementById("ask-yes").className = look;
+	askDialog.returnValue = ""; // Escape keeps the last answer
+	askDialog.showModal();
+	return new Promise((resolve) => { askDialog.onclose = () => resolve(askDialog.returnValue === "yes"); });
 }
 
 /** Runs a change, shows its outcome, then reloads the tab. */
@@ -1171,11 +1188,14 @@ function field(schema, value, path, required) {
 		const box = el("input", { type: "checkbox", "aria-label": path });
 		box.checked = value === true;
 		box.read = () => box.checked || (optional ? undefined : false);
-		// Same two questions as the command line: without it, no search by meaning.
+		// Same choice as the command line: without it, no search by meaning.
 		if (path === "embeddings.makeHere")
-			box.onchange = () => {
-				if (box.checked && !confirm(t("Make the search model on this machine when the Free-Context CDN does not have it? 135 MB downloaded from Hugging Face, about a minute.")))
-					box.checked = confirm(t("Without it, search by meaning is not available: searches use words only. Make it here after all?"));
+			box.onchange = async () => {
+				if (box.checked)
+					box.checked = await ask(t("Make the search model on this machine when the Free-Context CDN does not have it?"), t("Make it here"), {
+						text: t("135 MB downloaded from Hugging Face, about a minute. Without it, search by meaning is not available: searches use words only."),
+						look: "fill",
+					});
 			};
 		return box;
 	}
@@ -1454,7 +1474,6 @@ async function aboutPanel() {
 			el("div", { class: "field" }, el("span", { class: "field-label" }, label), el("span", {}, value)))));
 }
 
-const goBackDialog = document.getElementById("go-back");
 /** The versions replaced by the last updates, each with a button to go back to it. */
 async function keptVersions(info) {
 	const box = el("div", {}, el("h4", {}, t("Earlier versions")),
@@ -1465,19 +1484,17 @@ async function keptVersions(info) {
 	if (kept.length === 0) box.append(el("p", { class: "empty" }, t("None yet: the next update will keep the version it replaces.")));
 	for (const { version, replacedAt, flaw } of kept) {
 		const restore = el("button", { type: "button", class: "go-back" }, t("Go back to {version}", { version }));
-		restore.onclick = () => {
-			document.getElementById("go-back-title").textContent = t("Go back to Free-Context {version}?", { version });
-			document.getElementById("go-back-flaw").hidden = !flaw;
-			goBackDialog.returnValue = ""; // Escape keeps the last answer
-			goBackDialog.onclose = () => {
-				if (goBackDialog.returnValue !== "yes") return;
-				api("api/versions", "POST", { version, acceptFlaw: flaw }).then(({ message }) => {
-					status(serverText(message), true);
-					loadSettings();
-					if (who.place !== "client") api("api/update").then(showUpdate, () => {});
-				}).catch((error) => status(error.message, false));
-			};
-			goBackDialog.showModal();
+		restore.onclick = async () => {
+			if (!(await ask(t("Go back to Free-Context {version}?", { version }), t("Go back to this version"), {
+				text: t("Your data is kept. Restart your agent afterwards to use this version."),
+				warning: flaw ? t("Known critical security flaw") : "",
+				look: "go-back",
+			}))) return;
+			api("api/versions", "POST", { version, acceptFlaw: flaw }).then(({ message }) => {
+				status(serverText(message), true);
+				loadSettings();
+				if (who.place !== "client") api("api/update").then(showUpdate, () => {});
+			}).catch((error) => status(error.message, false));
 		};
 		box.append(el("p", {}, restore, " " + t("replaced on {date}", { date: date(replacedAt) }),
 			...(flaw ? [" ", el("span", { class: "error" }, t("Known critical security flaw"))] : [])));
@@ -1840,8 +1857,10 @@ function showSkillChanges() {
 		skill.name === null ? t("Nothing is saved before this button.") : skillChanged() ? t("Changes not saved yet.") : "";
 }
 
-function closeSkill() {
-	if (skillChanged() && !confirm(t("Leave without saving your changes?"))) return;
+/** False when the person stays on the skill, to save it. */
+const mayLeaveSkill = async () => !skillChanged() || await ask(t("Leave without saving your changes?"), t("Leave"));
+async function closeSkill() {
+	if (!(await mayLeaveSkill())) return;
 	hideSkill();
 	loadTab("skills");
 }
@@ -1861,7 +1880,7 @@ async function saveSkill() {
 		// With its files: all of it, or nothing.
 		const files = [...texts].filter(([path]) => path !== SKILL_FILE).map(([path, content]) => ({ path, content }));
 		const replace = (await api("api/skills")).some((s) => s.name === newName);
-		if (replace && !confirm(t("The skill {name} already exists. Replace it, with all its files?", { name: newName }))) return false;
+		if (replace && !(await ask(t("Replace the skill {name}?", { name: newName }), t("Replace"), { text: t("It already exists: all its files are replaced.") }))) return false;
 		await api(skillUrl(newName), "PUT", { content: main(), files, replace });
 		return true;
 	}
@@ -2055,18 +2074,18 @@ async function loadTab(tab) {
 	try { await LOADERS[tab](); } catch (error) { status(error.message, false); }
 }
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
 	const target = event.target.closest("button");
 	if (!target) return;
 	const d = target.dataset;
 	if (d.tab) { status("", true); document.getElementById("new-token").innerHTML = ""; loadTab(d.tab); }
-	else if (d.deleteSource && confirm(t("Delete the indexed source {name}?", { name: d.deleteSource })))
+	else if (d.deleteSource && await ask(t("Delete the indexed source {name}?", { name: d.deleteSource }), t("Delete")))
 		act(() => api("api/sources?label=" + encodeURIComponent(d.deleteSource), "DELETE"), t("Source deleted."));
-	else if (d.removeMember && confirm(t("Remove {name}? Their token stops working at once.", { name: d.removeMember })))
+	else if (d.removeMember && await ask(t("Remove {name}?", { name: d.removeMember }), t("Remove"), { text: t("Their token stops working at once.") }))
 		act(() => api("api/team/" + encodeURIComponent(d.removeMember), "DELETE"), t("Account removed."));
-	else if (d.deleteNote && confirm(t("Delete this note?")))
+	else if (d.deleteNote && await ask(t("Delete this note?"), t("Delete")))
 		act(() => api("api/memory/" + encodeURIComponent(d.deleteNote), "DELETE"), t("Note deleted."));
-	else if (d.deleteMessage && confirm(t("Delete this message?")))
+	else if (d.deleteMessage && await ask(t("Delete this message?"), t("Delete")))
 		act(() => api("api/chat/" + encodeURIComponent(d.deleteMessage), "DELETE"), t("Message deleted."));
 	else if (d.update) {
 		updateAction(d.update);
@@ -2080,7 +2099,7 @@ document.addEventListener("click", (event) => {
 	else if ("closeReview" in d) { status("", true); closeReview(); loadTab("skills"); }
 	else if ("accept" in d) agree(({ repo, name, hash, replaces }) => api(skillPath(repo, name), "POST", { hash, replace: replaces !== null }), t("Skill {name} installed. Your agent sees it at its next session.", { name: review.name }));
 	else if ("skip" in d) agree(({ name, hash }) => api("api/market/skip", "POST", { name, hash }), t("Version skipped: only a newer one will be shown."));
-	else if (d.restore && !(skillChanged() && !confirm(t("Leave without saving your changes?")))) {
+	else if (d.restore && await mayLeaveSkill()) {
 		const { name } = skill;
 		act(async () => { await api("api/market/versions/" + encodeURIComponent(name), "POST", { hash: d.restore }); hideSkill(); }, t("The skill {name} is back to its previous version.", { name }));
 	}
@@ -2092,10 +2111,13 @@ document.addEventListener("click", (event) => {
 	else if ("auto" in d) {
 		const auto = target.getAttribute("aria-checked") !== "true";
 		const known = repos.find((r) => r.repo === d.repo)?.verified;
-		if (!auto || known || confirm(t("{repo} is not verified. Let its skills update by themselves, 3 days after each new version?", { repo: d.repo })))
+		if (!auto || known || await ask(t("Let the skills of {repo} update by themselves?", { repo: d.repo }), t("Turn on"), {
+			text: t("This repository is not verified. Each new version will install 3 days after it comes out."),
+			look: "fill",
+		}))
 			changeRepo({ repo: d.repo, auto }, auto ? t("Automatic updates on.") : t("Automatic updates off."));
 	}
-	else if ("removeRepo" in d && confirm(t("Remove {repo}? Its skills stay installed, without updates.", { repo: d.repo })))
+	else if ("removeRepo" in d && await ask(t("Remove {name}?", { name: d.repo }), t("Remove"), { text: t("Its skills stay installed, without updates.") }))
 		act(() => api("api/market/repos/remove", "POST", { repo: d.repo }), t("Repository removed."));
 	else if (d.skillText) showSkillText(d.skillText).catch((error) => status(error.message, false));
 	else if (d.toggleSkill) {
@@ -2173,14 +2195,14 @@ newFile.addEventListener("keydown", (event) => {
 	else if (event.key === "Escape") { newFile.value = ""; newFile.hidden = true; }
 });
 newFile.onblur = () => { if (!newFile.hidden) addSkillFile(); };
-document.getElementById("delete-file").onclick = () => {
-	if (!confirm(t("Delete the file {name}? It is really deleted when you save the skill.", { name: skill.shown }))) return;
+document.getElementById("delete-file").onclick = async () => {
+	if (!(await ask(t("Delete the file {name}?", { name: skill.shown }), t("Delete"), { text: t("It is really deleted when you save the skill.") }))) return;
 	skill.texts.delete(skill.shown);
 	showSkillText(SKILL_FILE);
 };
-document.getElementById("delete-skill").onclick = () => {
+document.getElementById("delete-skill").onclick = async () => {
 	const { name } = skill;
-	if (confirm(t("Delete the skill {name}?", { name })))
+	if (await ask(t("Delete the skill {name}?", { name }), t("Delete")))
 		act(async () => { await api(skillUrl(name), "DELETE"); hideSkill(); }, t("Skill deleted."));
 };
 skillForm.addEventListener("submit", async (event) => {
