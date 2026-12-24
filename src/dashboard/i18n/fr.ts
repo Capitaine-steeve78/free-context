@@ -27,10 +27,12 @@ export const FR: Record<string, string> = {
 		"Le chat a besoin d'un serveur d'équipe : cette machine travaille seule.",
 	"The chat is on. Agents get its tools at their next session.":
 		"Le chat est activé. Les IA ont ses outils à leur prochaine session.",
-	"The chat is off on this server: ask an admin of the team to turn it on.":
-		"Le chat est désactivé sur ce serveur : demande à un admin de l'équipe de l'activer.",
-	"The chat is off on this server. Choose below, then turn it on.":
-		"Le chat est désactivé sur ce serveur. Fais ton choix ci-dessous, puis active-le.",
+	"The chat is off": "Le chat est désactivé",
+	"Ask an admin of the team to turn it on.":
+		"Demande à un admin de l'équipe de l'activer.",
+	"Choose when agents get their messages, then turn it on.":
+		"Choisis quand les IA reçoivent leurs messages, puis active-le.",
+	"Earlier messages": "Anciens messages",
 	"The chat is on.": "Le chat est activé.",
 	"The chat is off.": "Le chat est désactivé.",
 	Everyone: "Tout le monde",
@@ -95,6 +97,10 @@ export const FR: Record<string, string> = {
 	"Gateway accounts": "Comptes de la passerelle",
 	'Each developer sends their token in the <code>x-free-context-token</code> header. Accounts are only checked when <code>"auth": "required"</code> in the gateway settings.':
 		'Chaque développeur envoie son jeton dans l\'en-tête <code>x-free-context-token</code>. Les comptes ne sont vérifiés que si <code>"auth": "required"</code> dans les réglages de la passerelle.',
+	"Team accounts are off": "Les comptes d'équipe sont désactivés",
+	'The gateway accepts everyone without a token. To give each developer an account: set "Accounts" to "required" in the gateway settings, save, then restart the gateway. From then on, each request needs a token, yours too: create the accounts here.':
+		"La passerelle accepte tout le monde sans jeton. Pour donner un compte à chaque développeur : mets « Comptes » sur « required » dans les réglages de la passerelle, enregistre, puis redémarre la passerelle. Ensuite, chaque requête a besoin d'un jeton, les tiennes aussi : crée les comptes ici.",
+	"Open the gateway settings": "Ouvrir les réglages de la passerelle",
 	Name: "Nom",
 	Add: "Ajouter",
 	Role: "Rôle",
