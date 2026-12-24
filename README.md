@@ -84,7 +84,8 @@ large that compacting it would save a lot.
 Around this core: [project memory](docs/memory.md) kept between sessions, a [code
 graph](docs/tools.md) that tells who uses a function without reading the files, [semantic
 search](docs/semantic-search.md) with a built-in model, [Protect rules](docs/protect.md) that block
-risky commands, [skills](docs/skills.md) that stay up to date from the repositories you follow, a
+risky commands, [three ready-made skills](assets/skills) and [a marketplace](docs/skills.md) that
+keeps others up to date from the repositories you follow, a
 [self-hosted gateway](docs/gateway.md) that counts tokens and costs per developer,
 and an [Insight dashboard](docs/dashboard.md). A team can share one [server](docs/team-server.md),
 with light clients, [Claude.ai and mobile](docs/claude-ai-connector.md) access and, if an admin turns

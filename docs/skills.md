@@ -10,9 +10,9 @@ admin does it for the whole team.
 
 | Skill            | When the agent uses it                                                         |
 | ---------------- | ------------------------------------------------------------------------------ |
-| `review-changes` | Before committing or opening a pull request.                                   |
-| `find-the-cause` | When a test fails or something does not work, before changing the code.        |
-| `write-a-skill`  | When you want to turn a task you repeat into a skill.                          |
+| [`review-changes`](../assets/skills/review-changes/SKILL.md) | Before committing or opening a pull request.                                   |
+| [`find-the-cause`](../assets/skills/find-the-cause/SKILL.md) | When a test fails or something does not work, before changing the code.        |
+| [`write-a-skill`](../assets/skills/write-a-skill/SKILL.md) | When you want to turn a task you repeat into a skill.                          |
 
 Together they cost about 85 tokens at the start of a session. They are on in a new installation. If
 Free-Context was already installed, they come turned off: nothing changes for your agent until you

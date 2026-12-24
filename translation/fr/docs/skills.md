@@ -10,9 +10,9 @@ se passe dans l'onglet Skills du [dashboard](dashboard.md). Sur un
 
 | Skill            | Quand l'agent s'en sert                                                        |
 | ---------------- | ------------------------------------------------------------------------------ |
-| `review-changes` | Avant de commiter ou d'ouvrir une pull request.                                |
-| `find-the-cause` | Quand un test échoue ou que quelque chose ne marche pas, avant de changer le code. |
-| `write-a-skill`  | Quand tu veux transformer une tâche répétée en skill.                          |
+| [`review-changes`](../../../assets/skills/review-changes/SKILL.md) | Avant de commiter ou d'ouvrir une pull request.                                |
+| [`find-the-cause`](../../../assets/skills/find-the-cause/SKILL.md) | Quand un test échoue ou que quelque chose ne marche pas, avant de changer le code. |
+| [`write-a-skill`](../../../assets/skills/write-a-skill/SKILL.md) | Quand tu veux transformer une tâche répétée en skill.                          |
 
 Ensemble, ils coûtent environ 85 tokens au début d'une session. Ils sont activés sur une nouvelle
 installation. Si Free-Context était déjà installé, ils arrivent désactivés : rien ne change pour ton
