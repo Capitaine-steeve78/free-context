@@ -525,6 +525,8 @@ export const FR: Record<string, string> = {
 		"Aucune pour l'instant : la prochaine mise à jour gardera la version qu'elle remplace.",
 	"Go back to {version}": "Revenir à la {version}",
 	"Go back to Free-Context {version}?": "Revenir à Free-Context {version} ?",
+	"Your data is kept. Restart your agent afterwards to use this version.":
+		"Tes données sont gardées. Redémarre ensuite ton agent pour utiliser cette version.",
 	"replaced on {date}": "remplacée le {date}",
 	"Known critical security flaw": "Faille de sécurité critique connue",
 	"Free-Context went back from {version} to {latest}: restart your agent (and the dashboard) to use it.":

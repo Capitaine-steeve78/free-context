@@ -634,6 +634,14 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <section id="tab-settings" hidden>
 	<p class="hint" data-i18n>Each section is saved on its own, after a check: a wrong value is refused and nothing changes.</p>
 	<div id="configs"></div>
+	<dialog id="go-back" class="panel" aria-labelledby="go-back-title">
+		<h3 id="go-back-title"></h3>
+		<p id="go-back-flaw" class="error" data-i18n>Known critical security flaw</p>
+		<p data-i18n>Your data is kept. Restart your agent afterwards to use this version.</p>
+		<form method="dialog">
+			<div class="actions"><button class="go-back" value="yes" data-i18n>Go back to this version</button><button value="" autofocus data-i18n>Cancel</button></div>
+		</form>
+	</dialog>
 </section>
 </main>
 <script>
@@ -1446,6 +1454,7 @@ async function aboutPanel() {
 			el("div", { class: "field" }, el("span", { class: "field-label" }, label), el("span", {}, value)))));
 }
 
+const goBackDialog = document.getElementById("go-back");
 /** The versions replaced by the last updates, each with a button to go back to it. */
 async function keptVersions(info) {
 	const box = el("div", {}, el("h4", {}, t("Earlier versions")),
@@ -1457,13 +1466,18 @@ async function keptVersions(info) {
 	for (const { version, replacedAt, flaw } of kept) {
 		const restore = el("button", { type: "button", class: "go-back" }, t("Go back to {version}", { version }));
 		restore.onclick = () => {
-			const question = t("Go back to Free-Context {version}?", { version });
-			if (!confirm(flaw ? t("Known critical security flaw") + ". " + question : question)) return;
-			api("api/versions", "POST", { version, acceptFlaw: flaw }).then(({ message }) => {
-				status(serverText(message), true);
-				loadSettings();
-				if (who.place !== "client") api("api/update").then(showUpdate, () => {});
-			}).catch((error) => status(error.message, false));
+			document.getElementById("go-back-title").textContent = t("Go back to Free-Context {version}?", { version });
+			document.getElementById("go-back-flaw").hidden = !flaw;
+			goBackDialog.returnValue = ""; // Escape keeps the last answer
+			goBackDialog.onclose = () => {
+				if (goBackDialog.returnValue !== "yes") return;
+				api("api/versions", "POST", { version, acceptFlaw: flaw }).then(({ message }) => {
+					status(serverText(message), true);
+					loadSettings();
+					if (who.place !== "client") api("api/update").then(showUpdate, () => {});
+				}).catch((error) => status(error.message, false));
+			};
+			goBackDialog.showModal();
 		};
 		box.append(el("p", {}, restore, " " + t("replaced on {date}", { date: date(replacedAt) }),
 			...(flaw ? [" ", el("span", { class: "error" }, t("Known critical security flaw"))] : [])));
