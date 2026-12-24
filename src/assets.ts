@@ -2,6 +2,7 @@
 // In the standalone binary they are embedded and read with node:sea instead of the disk.
 import { readFileSync } from "node:fs";
 import sea from "node:sea";
+import { fileURLToPath } from "node:url";
 
 /** An asset of the assets/ folder, e.g. "grammars/tree-sitter-python.wasm". */
 export function readAsset(name: string): Buffer {
@@ -12,6 +13,12 @@ export function readAsset(name: string): Buffer {
 
 /** True inside the standalone binary. */
 export const isStandalone = () => sea.isSea();
+
+/** Where the program is: the standalone binary, or the folder it was built in. */
+export const programPath = () =>
+	sea.isSea()
+		? process.execPath
+		: fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * What the install scripts built the program from: a tag ("v0.7.0") or a commit of main

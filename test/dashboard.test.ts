@@ -13,6 +13,7 @@ import { readOverview } from "../src/dashboard/data.js";
 import { createDashboard, WRITE_KEY_HEADER } from "../src/dashboard/server.js";
 import { ActivityLog } from "../src/gateway/activity.js";
 import { UserStore } from "../src/gateway/team.js";
+import { VERSION } from "../src/version.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "free-context-dashboard-"));
 const stats = new Stats(join(dataDir, "stats.sqlite"));
@@ -42,6 +43,20 @@ describe("Insight dashboard", () => {
 		const from = page.indexOf("<script>") + "<script>".length;
 		const script = page.slice(from, page.lastIndexOf("</script>"));
 		expect(() => new Function(script)).not.toThrow();
+	});
+
+	it("says what is installed, for the About panel", async () => {
+		const about = await (await fetch(`${await start()}/api/version`)).json();
+		expect(about).toMatchObject({
+			version: VERSION,
+			standalone: false,
+			channel: "stable",
+			auto: true,
+			dataDir,
+			node: process.versions.node,
+		});
+		expect(existsSync(join(about.program, "package.json"))).toBe(true);
+		expect(about.system).toContain(process.arch);
 	});
 
 	it("returns the overview from the local databases", async () => {
