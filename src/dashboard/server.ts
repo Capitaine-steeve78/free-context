@@ -20,6 +20,7 @@ import { readSettings, writeJson } from "../core/config.js";
 import { DEV_FILE, devFileSchema } from "../core/debug.js";
 import { errorMessage } from "../core/errors.js";
 import { SANDBOX_FILE, sandboxFileSchema } from "../core/isolation.js";
+import { forgetImported, importJournal, readJournal } from "../core/journal.js";
 import { listPersonalNotes, Memory } from "../core/memory.js";
 import { DEFAULT_RULES, protectFileSchema } from "../core/protect.js";
 import {
@@ -838,6 +839,24 @@ async function api(
 	// --- What fills the context: this person's own sessions, so never on a team server ---
 	if (method === "GET" && path === "/api/context" && !team)
 		return send(res, 200, await readContextUse());
+
+	// --- What the Protect rules did here, and in the threads whose journal was imported ---
+	if (path === "/api/journal" && place === "local") {
+		if (method === "GET") return send(res, 200, readJournal(dataDir));
+		if (method === "POST") {
+			const { thread, text } = z
+				.object({ thread: z.string().min(1).max(200), text: z.string() })
+				.parse(await readBody(req));
+			const result = importJournal(dataDir, thread, text);
+			if (result.added + result.known === 0)
+				throw new HttpError(400, "This file is not a Free-Context journal.");
+			return send(res, 200, result);
+		}
+		if (method === "DELETE") {
+			forgetImported(dataDir);
+			return send(res, 200, {});
+		}
+	}
 
 	// --- Settings files ---
 	const config = /^\/api\/config\/(\w+)$/.exec(path)?.[1];

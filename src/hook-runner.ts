@@ -21,6 +21,7 @@ import { traced } from "./core/debug.js";
 import { errorMessage } from "./core/errors.js";
 import type { Event } from "./core/events.js";
 import { DEFAULT_HOOK_OPTIONS, handleEvent } from "./core/hooks.js";
+import { addToJournal } from "./core/journal.js";
 import { Memory } from "./core/memory.js";
 import { teamProtectFile } from "./core/project.js";
 import {
@@ -107,6 +108,7 @@ function answerHook(
 					...(sources.indexLater ? { indexLater: sources.indexLater } : {}),
 				}))
 			: undefined;
+	const personal = loadProtectFile(join(dataDir, "protect.json"));
 	try {
 		const decision = handleEvent(event, log, {
 			...DEFAULT_HOOK_OPTIONS,
@@ -119,17 +121,30 @@ function answerHook(
 			// Team rules: versioned in the project. Personal rules: in the data directory.
 			protect: buildProtectConfig(
 				teamProtect,
-				loadProtectFile(join(dataDir, "protect.json")),
+				personal,
 				// Sent by a member to the shared server: their patterns must not block it.
 				{ guardTeam: "teamProtect" in sources },
 			),
 			...(sources.fileSize ? { fileSize: sources.fileSize } : {}),
 			...(outputs ? { outputs } : {}),
-			onAudit: (entry) =>
-				appendFileSync(
-					join(dataDir, "protect-audit.jsonl"),
-					`${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`,
-				),
+			onRule: ({ action, ...entry }) => {
+				// A team server only notes what its audit mode lets through, not its members' refusals.
+				if (action.kind === "other" || (sources.owner && !entry.audit)) return;
+				// A journal that cannot be written must not lift the rule.
+				attempt("protect-audit.jsonl", () =>
+					addToJournal(
+						dataDir,
+						{
+							at: new Date().toISOString(),
+							...entry,
+							session: event.sessionId,
+							project: event.cwd,
+							action,
+						},
+						sources.owner ? undefined : personal?.journal,
+					),
+				);
+			},
 		});
 		const output = adapter.renderDecision(event, decision);
 		// Not to a subagent: the main agent would never see them. Taken last, and only when they can

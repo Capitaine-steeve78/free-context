@@ -303,6 +303,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<button data-tab="team" data-i18n>Team</button>
 	<button data-tab="memory" data-i18n>Memory</button>
 	<button data-tab="code" data-i18n>Code</button>
+	<button data-tab="journal" data-i18n>Journal</button>
 	<button data-tab="chat" data-i18n>Chat</button>
 	<button data-tab="skills" data-i18n>Skills</button>
 	<button data-tab="settings" data-i18n>Settings</button>
@@ -492,6 +493,48 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 			<button data-i18n>Search</button>
 		</form>
 		<div id="code-results"></div>
+	</div>
+</section>
+
+<section id="tab-journal" hidden>
+	<h2 data-i18n>What the Protect rules did</h2>
+	<p class="hint" data-i18n>Each action of your agent that a rule blocked, sent to you for confirmation or, in audit mode, only noted. To follow your agent, not as proof: an agent could change this journal.</p>
+	<p class="hint" data-i18n>A cloud thread set up to copy its journal leaves a <code>.jsonl</code> file in your project's files: download it, name it after the thread, then import it here.</p>
+	<div class="skill-buttons">
+		<button type="button" id="import-journal" data-i18n>Import a thread's journal</button>
+		<input type="file" id="journal-file" accept=".jsonl" multiple hidden aria-hidden="true">
+		<button type="button" id="forget-journal" class="danger" hidden data-i18n>Remove the imported journals</button>
+	</div>
+	<div id="journal-empty" class="blurred waiting" hidden>
+	<div class="example" aria-hidden="true" inert><table>
+		<thead><tr><th>Date</th><th>Thread or project</th><th>Rule</th><th>Target</th><th>Result</th></tr></thead>
+		<tbody>
+			<tr><td>01/01/2026 10:42:09</td><td>Fix the export</td><td>agent-settings (default)</td><td>/home/ann/.claude/settings.json</td><td>Noted</td></tr>
+			<tr><td>01/01/2026 10:31:55</td><td>Fix the export</td><td>shell-env-file (default)</td><td>cat .env.local</td><td>Confirmation asked</td></tr>
+			<tr><td>01/01/2026 10:12:20</td><td>shop</td><td>rm-rf-large (default)</td><td>rm -rf ~</td><td>Blocked</td></tr>
+			<tr><td>01/01/2026 09:58:03</td><td>Write the guide</td><td>write-outside-project (default)</td><td>/home/ann/notes.md</td><td>Noted</td></tr>
+			<tr><td>01/01/2026 09:41:37</td><td>website</td><td>git-force-push (default)</td><td>git push --force</td><td>Confirmation asked</td></tr>
+			<tr><td>01/01/2026 09:20:11</td><td>shop</td><td>read-env-file (default)</td><td>/home/ann/shop/.env</td><td>Confirmation asked</td></tr>
+			<tr><td>01/01/2026 09:02:48</td><td>Write the guide</td><td>migrations (team)</td><td>/home/ann/docs/migrations/12.sql</td><td>Noted</td></tr>
+			<tr><td>01/01/2026 08:47:30</td><td>website</td><td>no-prod (personal)</td><td>kubectl get pods --context=prod</td><td>Blocked</td></tr>
+		</tbody>
+	</table></div>
+	<div class="popup panel">
+	<h3 data-i18n>Nothing noted yet</h3>
+	<p data-i18n>Nothing to do here: this page fills in when your agent tries an action that a rule watches, such as reading a <code>.env</code> file.</p>
+	</div>
+	</div>
+	<div id="journal">
+	<form id="journal-filters">
+		<label><span data-i18n>Search</span> <input type="search" name="words"></label>
+		<label><span data-i18n>Result</span> <select name="result">
+			<option value="" data-i18n>All</option>
+			<option value="deny" data-i18n>Blocked</option>
+			<option value="ask" data-i18n>Confirmation asked</option>
+			<option value="audit" data-i18n>Only noted</option>
+		</select></label>
+	</form>
+	<div id="journal-rows"></div>
 	</div>
 </section>
 
@@ -739,6 +782,7 @@ const SERVER_TEXTS = {
 	versionGone: "This version is no longer kept.",
 	repoConfirm: "Type the repository's name to confirm.",
 	noAnswer: "The team server {server} does not answer: {error}",
+	notJournal: "This file is not a Free-Context journal.",
 	olderServer: "The team server {server} is older than this machine: update it to see its data here.",
 };
 /** Several refusals come one per line. */
@@ -824,6 +868,7 @@ async function start() {
 	document.querySelector('nav button[data-tab="team"]').hidden = isMember();
 	document.querySelector('nav button[data-tab="code"]').hidden = isMember() && who.place === "server";
 	document.querySelector('nav button[data-tab="context"]').hidden = who.place === "server";
+	document.querySelector('nav button[data-tab="journal"]').hidden = who.place !== "local"; // with a team server, the rules are applied there
 	loadTab(before?.tab in LOADERS ? before.tab : "activity");
 	setInterval(checkRestart, 3000);
 	// The update box: this machine's binary, or on the server the server's, for its admins.
@@ -1100,6 +1145,7 @@ const LABELS = {
 	"sandbox.images": "Docker images",
 	"protect.mode": "Mode",
 	"protect.rules": "Rules",
+	"protect.journal": "Copy the journal to this folder",
 	"protect.rules.id": "Rule name",
 	"protect.rules.kind": "Applies to",
 	"protect.rules.command": "Command matches",
@@ -1139,6 +1185,7 @@ const HELP = {
 	"sandbox.isolation": "auto: the best this system offers. off: a plain process, with your rights. docker: a throwaway container.",
 	"sandbox.images": "Only with docker: a language (python, shell…) and the image to run it in.",
 	"protect.mode": "enforce: rules apply. audit: nothing is blocked, what would have been is only recorded, to try rules out.",
+	"protect.journal": "For a machine that does not last, such as a cloud thread: one file per session, without the text of the commands. Empty: no copy.",
 	"protect.rules.id": "Shown when the rule blocks something.",
 	"protect.rules.kind": "shell: commands. read_file, write_file: files. Empty: all of them.",
 	"protect.rules.command": "A regular expression, e.g. git push .*--force",
@@ -1921,7 +1968,7 @@ async function importSkill(file) {
 
 // The numbers change while agents work: refresh them while their tab is shown. So do the tabs still empty.
 setInterval(() => {
-	const read = { activity: loadActivity, charts: loadCharts, chat: readChat }[currentTab] ??
+	const read = { activity: loadActivity, charts: loadCharts, chat: readChat, journal: loadJournal }[currentTab] ??
 		(document.querySelector("#tab-" + currentTab + " > .waiting:not([hidden])") && LOADERS[currentTab]);
 	if (read && !document.hidden) read().catch((error) => status(error.message, false));
 }, 15000);
@@ -2017,6 +2064,58 @@ async function loadContext() {
 	]);
 }
 
+// --- What the Protect rules did ---
+let journal = [];
+const journalFilters = document.getElementById("journal-filters");
+async function loadJournal() {
+	const { entries, imported } = await api("api/journal");
+	journal = entries;
+	showEmpty("journal", entries.length === 0);
+	document.getElementById("forget-journal").hidden = !imported;
+	showJournal();
+}
+function showJournal() {
+	const words = journalFilters.elements.words.value.toLowerCase().split(" ").filter(Boolean);
+	const wanted = journalFilters.elements.result.value;
+	const result = (r) => r.audit ? "audit" : r.decision;
+	const from = (r) => r.thread ?? r.project?.split(/[\\/]/).pop() ?? "";
+	const target = (r) => r.action.path ?? r.action.command ?? t("a command (its text stays in the thread)");
+	const shown = { deny: t("Blocked"), ask: t("Confirmation asked"), audit: t("Only noted") };
+	table("journal-rows", journal.filter((r) => (!wanted || wanted === result(r)) &&
+		words.every((word) => [from(r), r.project, r.rule, target(r)].join(" ").toLowerCase().includes(word))), [
+		{ title: t("Date"), value: (r) => date(Date.parse(r.at)) },
+		{ title: t("Thread or project"), value: from },
+		{ title: t("Rule"), value: (r) => r.rule + " (" + r.level + ")" },
+		{ title: t("Target"), value: target },
+		{ title: t("Result"), value: (r) => shown[result(r)] },
+	], t("No action matches."));
+}
+journalFilters.oninput = showJournal;
+journalFilters.onsubmit = (event) => event.preventDefault();
+
+const journalFile = document.getElementById("journal-file");
+document.getElementById("import-journal").onclick = () => journalFile.click();
+journalFile.onchange = async () => {
+	const files = [...journalFile.files];
+	journalFile.value = ""; // so that the same file can be chosen again
+	const total = { added: 0, known: 0, refused: 0 };
+	const errors = [];
+	for (const file of files) {
+		try {
+			if (file.size > 1e6) throw new Error(t("too big, 1 MB at most"));
+			const result = await api("api/journal", "POST", { thread: file.name.replace(/.jsonl$/i, "").slice(0, 200) || "?", text: await file.text() });
+			for (const key of Object.keys(total)) total[key] += result[key];
+		} catch (error) { errors.push(file.name + ": " + error.message); }
+	}
+	await loadJournal().catch((error) => errors.push(error.message));
+	const done = total.added + total.known > 0 ? [t("{added} actions imported, {known} already there, {refused} unreadable lines left out.", total)] : [];
+	status([...done, ...errors].join(" "), errors.length === 0);
+};
+document.getElementById("forget-journal").onclick = async () => {
+	if (await ask(t("Remove the imported journals?"), t("Remove"), { text: t("Their files in your project stay: you can import them again.") }))
+		act(() => api("api/journal", "DELETE"), t("Imported journals removed."));
+};
+
 // --- The update, shown at the bottom of every tab ---
 async function showUpdate(job) {
 	const box = document.getElementById("update-box");
@@ -2066,7 +2165,7 @@ function updateAction(kind) {
 		.then((job) => showUpdate({ ...job, shown: true }), (error) => showUpdate({ error: error.message }));
 }
 
-const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, chat: loadChat, skills: loadSkills, settings: loadSettings };
+const LOADERS = { activity: loadActivity, charts: loadCharts, context: loadContext, team: loadTeam, memory: loadMemory, code: loadCode, journal: loadJournal, chat: loadChat, skills: loadSkills, settings: loadSettings };
 let currentTab = "activity";
 
 async function loadTab(tab) {
