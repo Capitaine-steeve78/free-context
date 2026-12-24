@@ -114,6 +114,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.field > :last-child { justify-self: start; max-width: 100%; }
 	.field input[type="checkbox"] { margin-top: .55rem; width: 1rem; height: 1rem; }
 	.field .fields { border-left: 2px solid var(--line); padding-left: 1.2rem; }
+	.fields.about-rows { gap: .5rem; }
+	.about-rows .field { row-gap: 0; }
+	.about-rows .field > :last-child { padding-top: .3rem; overflow-wrap: anywhere; color: var(--bright); }
 	.list { display: grid; gap: .8rem; }
 	.list > button { justify-self: start; }
 	.item { display: flex; gap: 1rem; align-items: flex-start; border: 1px solid var(--line); padding: 1rem; }
@@ -1009,6 +1012,28 @@ function languagePanel() {
 		el("div", { class: "fields" }, el("div", { class: "field" }, el("span", { class: "field-label" }, t("Language")), select)));
 }
 
+/** What runs on this machine (on a team server's own dashboard: on the server), to know it and to report a problem. */
+async function aboutPanel() {
+	const info = await api("api/version");
+	const link = (path, text) => el("a", { href: "https://github.com/Capitaine-steeve78/free-context" + path, target: "_blank", rel: "noreferrer" }, text);
+	const rows = [
+		[t("Version"), info.version],
+		[t("Installation"), info.standalone ? t("Published binary") : info.builtFrom ? t("Built from {source}", { source: info.builtFrom }) : t("Run from the source code")],
+		[t("Mode"), who.place === "client" ? t("Light client of {server}", { server: who.server }) : who.place === "server" ? t("Team server") : t("This machine only")],
+		[t("Update channel"), info.channel],
+		// Only the published binary installs its updates by itself.
+		[t("Automatic updates"), info.standalone && info.auto && info.channel !== "main" ? t("Yes") : t("No")],
+		[t("System"), info.system],
+		["Node.js", info.node],
+		[t("Program"), info.program],
+		[t("Data"), info.dataDir],
+		[t("Links"), el("span", {}, link("", t("Source code")), " · ", link("/releases", t("Release notes")), " · ", link("/issues", t("Report a problem")))],
+	];
+	return panel(t("About"), who.place === "server" ? t("The Free-Context of this team server.") : t("The Free-Context of this machine."),
+		el("div", { class: "fields about-rows" }, ...rows.map(([label, value]) =>
+			el("div", { class: "field" }, el("span", { class: "field-label" }, label), el("span", {}, value)))));
+}
+
 /** The versions replaced by the last updates, each with a button to go back to it. */
 async function keptVersions(info) {
 	const box = el("div", {}, el("h4", {}, t("Earlier versions")),
@@ -1037,7 +1062,8 @@ async function keptVersions(info) {
 async function loadSettings() {
 	const target = document.getElementById("configs");
 	// A member changes nothing on the server: the language of this page only.
-	if (isMember()) { target.replaceChildren(languagePanel()); return; }
+	// On a light client, a member also sees what runs on their own machine.
+	if (isMember()) { target.replaceChildren(languagePanel(), ...(who.place === "client" ? [await aboutPanel()] : [])); return; }
 	// On a light client, the settings are the team server's, its version too.
 	const server = who.place === "client";
 	const info = await api(server ? "api/server/version" : "api/version");
@@ -1084,6 +1110,7 @@ async function loadSettings() {
 		if (name === "update") section.append(await keptVersions(info));
 		panels.push(section);
 	}
+	if (settingGroup === "General") panels.push(await aboutPanel());
 	target.replaceChildren(...panels);
 }
 

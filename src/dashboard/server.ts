@@ -9,9 +9,10 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Server as HttpsServer } from "node:https";
+import { arch, type as osType, version as osVersion, release } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { builtFrom, isStandalone, readAsset } from "../assets.js";
+import { builtFrom, isStandalone, programPath, readAsset } from "../assets.js";
 import type { RemoteConfig } from "../client/config.js";
 import { CodeGraph } from "../code/graph.js";
 import { CHAT_FILE, Chat, chatFileSchema } from "../core/chat.js";
@@ -659,6 +660,12 @@ async function api(
 		return send(res, 200, {
 			version: VERSION,
 			builtFrom: builtFrom(),
+			standalone: isStandalone(),
+			program: programPath(),
+			dataDir,
+			// Windows gives its name as the version ("Windows 11 Pro"), the others a build line.
+			system: `${process.platform === "win32" ? osVersion() : osType()} ${release()} (${arch()})`,
+			node: process.versions.node,
 			...readUpdateSettings(dataDir),
 		});
 	if (path === "/api/update") {
