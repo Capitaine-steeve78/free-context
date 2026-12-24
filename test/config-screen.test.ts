@@ -395,10 +395,12 @@ describe("free-context config on a light client", () => {
 			admin: users.add("root", "admin"),
 			member: users.add("alice", "member"),
 		};
+		const stats = new Stats(join(server, "stats.sqlite"));
+		const store = new Store(join(server, "index.sqlite"));
 		const http = createSharedServer(
 			{
-				stats: new Stats(join(server, "stats.sqlite")),
-				store: new Store(join(server, "index.sqlite")),
+				stats,
+				store,
 				dataDir: server,
 			},
 			users,
@@ -426,7 +428,8 @@ describe("free-context config on a light client", () => {
 			expect(member.text()).toContain("> About");
 		} finally {
 			http.close();
-			users.close();
+			// Windows does not delete a folder whose databases are open.
+			for (const database of [users, stats, store]) database.close();
 		}
 	});
 });
