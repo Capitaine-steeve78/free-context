@@ -125,7 +125,7 @@ même si le chat est désactivé. Réactivé, le chat donne encore les messages 
 24 heures.
 
 ## Dashboard
-Un onglet **Chat**, rafraîchi toutes les 15 s comme Activité : heure, expéditeur, destinataire, projet,
+Un onglet **Chat**, rafraîchi toutes les 15 s comme Home : heure, expéditeur, destinataire, projet,
 texte, avec un filtre par membre ; un admin y choisit aussi quand les messages arrivent. Désactivé : le message décidé plus haut, dans un popup devant de faux messages
 floutés (jamais des vrais : un flou ne cache pas le source de la page), avec les anciens messages en dessous pour un admin. Sur une machine sans
 serveur d'équipe : il dit que le chat en a besoin.

@@ -4,7 +4,7 @@ export const FR: Record<string, string> = {
 	// Header and tabs
 	"Local activity. Nothing leaves this machine.":
 		"Activité locale. Rien ne quitte cette machine.",
-	Activity: "Activité",
+	Home: "Home",
 	Team: "Équipe",
 	Memory: "Mémoire",
 	Code: "Code",
@@ -41,7 +41,13 @@ export const FR: Record<string, string> = {
 	From: "De",
 	To: "À",
 	Message: "Message",
-	"No message yet.": "Pas encore de message.",
+	"No message yet": "Pas encore de message",
+	"Ask your agent to write to the team, for example:":
+		"Demande à ton agent d'écrire à l'équipe, par exemple :",
+	"With Free-Context, send this message to the whole team: I renamed getUser to findUser.":
+		"Avec Free-Context, envoie ce message à toute l'équipe : j'ai renommé getUser en findUser.",
+	"If it says it cannot, restart it: an agent gets the chat at its next session.":
+		"S'il répond qu'il ne peut pas, redémarre-le : un agent reçoit le chat à sa prochaine session.",
 	"Delete this message?": "Supprimer ce message ?",
 	"Message deleted.": "Message supprimé.",
 	// Settings sub-tabs
@@ -54,7 +60,10 @@ export const FR: Record<string, string> = {
 	"No data yet.": "Pas encore de données.",
 	never: "jamais",
 
-	// Activity
+	// Home
+	"Welcome to Free-Context": "Bienvenue dans Free-Context",
+	"Nothing to do here: this page fills in by itself as your agent works with Free-Context.":
+		"Rien à faire ici : cette page se remplit toute seule quand ton agent travaille avec Free-Context.",
 	"Context saved per day": "Contexte économisé par jour",
 	"By tool": "Par outil",
 	"Gateway: requests per day and model":
@@ -115,6 +124,13 @@ export const FR: Record<string, string> = {
 
 	// Memory
 	"Personal notes": "Notes personnelles",
+	"No note yet": "Pas encore de note",
+	"Ask your agent to save one, for example:":
+		"Demande à ton agent d'en enregistrer une, par exemple :",
+	"Save a personal note with Free-Context: in this project, the tests run with npm test.":
+		"Enregistre une note personnelle avec Free-Context : dans ce projet, les tests se lancent avec npm test.",
+	"The note then shows up here, and your agent finds it again in its next sessions on this project.":
+		"La note apparaît ensuite ici, et ton agent la retrouve à ses prochaines sessions sur ce projet.",
 	"Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.":
 		"Notes enregistrées avec <code>memory_save</code> sur cette machine, tous projets confondus. Les notes d'équipe sont dans le <code>.free-context/memory.jsonl</code> de chaque projet, gérées avec git.",
 	Note: "Note",
@@ -171,8 +187,15 @@ export const FR: Record<string, string> = {
 	"Indexed projects": "Projets indexés",
 	"Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.":
 		"Les projets sont indexés quand l'agent utilise <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> ou <code>code_changes</code> : seuls les fichiers modifiés sont relus.",
-	"No project yet. Ask your agent a question about your code: the project will show up here, with a search for its symbols.":
-		"Aucun projet pour l'instant. Posez à votre agent une question sur votre code : le projet apparaîtra ici, avec une recherche de ses symboles.",
+	"No project yet": "Pas encore de projet",
+	"Open your agent in a project in TypeScript, JavaScript or Python, then ask it for example:":
+		"Ouvre ton agent dans un projet en TypeScript, JavaScript ou Python, puis demande-lui par exemple :",
+	"With Free-Context's code_search, find the main functions of this project.":
+		"Avec le code_search de Free-Context, trouve les fonctions principales de ce projet.",
+	"The project then shows up here, with a search for its symbols.":
+		"Le projet apparaît ensuite ici, avec une recherche de ses symboles.",
+	"The code is indexed on each developer's machine, never on the team server: open the dashboard of your own machine to see it.":
+		"Le code est indexé sur la machine de chaque développeur, jamais sur le serveur d'équipe : ouvre le dashboard de ta propre machine pour le voir.",
 	"Find a symbol": "Trouver un symbole",
 	Project: "Projet",
 	Words: "Mots",
@@ -284,6 +307,9 @@ export const FR: Record<string, string> = {
 	"Skill deleted.": "Skill supprimé.",
 	"Skill {name} saved.": "Skill {name} enregistré.",
 	Charts: "Graphiques",
+	"Nothing to show yet": "Rien à afficher pour l'instant",
+	"You only have to wait: the charts fill in by themselves as your agent works with Free-Context.":
+		"Il suffit d'attendre : les graphiques se remplissent tout seuls quand ton agent travaille avec Free-Context.",
 	"Tokens saved per day": "Tokens économisés par jour",
 	"Saved per tool": "Économies par outil",
 	"Gateway cost per model": "Coût de la passerelle par modèle",

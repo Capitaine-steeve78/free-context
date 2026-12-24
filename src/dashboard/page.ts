@@ -48,6 +48,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	nav button.active { color: var(--bright); border-left-color: var(--accent); background: #0c0c0c; }
 
 	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 2rem 0 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+	.cards[hidden] { display: none; }
 	.card { padding: 1rem 1.2rem 1rem 0; }
 	.card + .card { border-left: 1px solid var(--line); padding-left: 1.2rem; }
 	.card .value { font-size: 1.8rem; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
@@ -93,7 +94,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	/* Settings: one panel per file, a label column with its help, then the input. */
 	input[type="radio"] { accent-color: var(--accent); }
 	#chat-messages td:not(:nth-child(4), :nth-child(5)) { white-space: nowrap; }
-	/* A tab that is not turned on: made-up data, blurred, behind a popup. Only this area: the menu stays usable. */
+	/* A tab that is not turned on, or still empty (.waiting): made-up data, blurred, behind a popup. Only this area: the menu stays usable. */
 	.blurred:not([hidden]) { position: relative; display: grid; place-items: center; min-height: 28rem; box-sizing: border-box; padding: 2rem 1rem; overflow: hidden; border: 1px solid var(--line); }
 	:not(.blurred) > .example, :not(.blurred) > .popup > h3 { display: none; }
 	.example { position: absolute; inset: 0; padding: 1rem; filter: blur(5px); }
@@ -101,6 +102,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.blurred > .popup { position: relative; box-sizing: border-box; width: 100%; max-width: 44rem; margin: 0; background: var(--bg); border-color: var(--accent); }
 	.popup form { margin-bottom: 0; }
 	.popup h2 { margin-top: 1rem; }
+	#chat-empty { margin-top: 1.5rem; }
 	.subtabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 0; }
 	.subtabs button[aria-selected="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
 	/* Charts: bars drawn with CSS, nothing loaded. */
@@ -202,7 +204,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.status.ok { color: var(--accent); }
 	.status.error { color: var(--error); }
 	.status:not(:empty)::before { content: "> "; }
-	code.secret { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
+	code.secret, code.say { user-select: all; color: var(--accent); border: 1px dashed var(--accent); padding: .1rem .4rem; }
+	/* A sentence to give to the agent. */
+	code.say { display: block; padding: .6rem .8rem; }
 	#menu { display: none; }
 	/* Phone: the band goes on top; the tabs open from a menu button that shows the current one. */
 	@media (max-width: 760px) {
@@ -255,7 +259,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <button type="button" id="sign-out" hidden data-i18n>Sign out</button>
 <button type="button" id="menu" aria-expanded="false" aria-controls="tabs"></button>
 <nav id="tabs">
-	<button data-tab="activity" class="active" data-i18n>Activity</button>
+	<button data-tab="activity" class="active" data-i18n>Home</button>
 	<button data-tab="charts" data-i18n>Charts</button>
 	<button data-tab="context" data-i18n>Context</button>
 	<button data-tab="team" data-i18n>Team</button>
@@ -280,6 +284,26 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </section>
 
 <section id="tab-activity">
+	<div id="welcome" class="blurred" hidden>
+	<div class="example" aria-hidden="true" inert><div class="cards"><div class="card"><div class="value">1,284.6 KB</div><div class="label">kept out of context</div></div><div class="card"><div class="value">87 %</div><div class="label">saved</div></div><div class="card"><div class="value">321,150</div><div class="label">tokens saved (estimate)</div></div><div class="card"><div class="value">$1.61</div><div class="label">saved at the input price</div></div></div>
+	<h2>Context saved per day</h2><table>
+		<thead><tr><th>Day</th><th class="num">Calls</th><th class="num">Saved</th><th></th></tr></thead>
+		<tbody>
+			<tr><td>2026-01-09</td><td class="num">64</td><td class="num">212.4 KB</td><td><div class="bar" style="width:100%"></div></td></tr>
+			<tr><td>2026-01-08</td><td class="num">51</td><td class="num">168.9 KB</td><td><div class="bar" style="width:80%"></div></td></tr>
+			<tr><td>2026-01-07</td><td class="num">58</td><td class="num">187.2 KB</td><td><div class="bar" style="width:88%"></div></td></tr>
+			<tr><td>2026-01-06</td><td class="num">22</td><td class="num">61.5 KB</td><td><div class="bar" style="width:29%"></div></td></tr>
+			<tr><td>2026-01-05</td><td class="num">47</td><td class="num">140.3 KB</td><td><div class="bar" style="width:66%"></div></td></tr>
+			<tr><td>2026-01-04</td><td class="num">12</td><td class="num">33.8 KB</td><td><div class="bar" style="width:16%"></div></td></tr>
+			<tr><td>2026-01-03</td><td class="num">39</td><td class="num">118.0 KB</td><td><div class="bar" style="width:56%"></div></td></tr>
+			<tr><td>2026-01-02</td><td class="num">55</td><td class="num">176.1 KB</td><td><div class="bar" style="width:83%"></div></td></tr>
+		</tbody>
+	</table></div>
+	<div class="popup panel">
+	<h3 data-i18n>Welcome to Free-Context</h3>
+	<p data-i18n>Nothing to do here: this page fills in by itself as your agent works with Free-Context.</p>
+	</div>
+	</div>
 	<div class="cards" id="cards"></div>
 	<h2 data-i18n>Context saved per day</h2><div id="days"></div>
 	<h2 data-i18n>By tool</h2><div id="tools"></div>
@@ -289,10 +313,28 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 </section>
 
 <section id="tab-charts" hidden>
+	<div id="charts-empty" class="blurred waiting" hidden>
+	<div class="example" aria-hidden="true" inert><h2>Tokens saved per day</h2><div class="columns"><div style="height:35%"></div><div style="height:50%"></div><div style="height:42%"></div><div style="height:70%"></div><div style="height:64%"></div><div style="height:20%"></div><div style="height:12%"></div><div style="height:58%"></div><div style="height:80%"></div><div style="height:74%"></div><div style="height:66%"></div><div style="height:90%"></div><div style="height:30%"></div><div style="height:18%"></div><div style="height:62%"></div><div style="height:77%"></div><div style="height:84%"></div><div style="height:71%"></div><div style="height:95%"></div><div style="height:40%"></div><div style="height:25%"></div><div style="height:68%"></div><div style="height:88%"></div><div style="height:79%"></div><div style="height:100%"></div><div style="height:92%"></div><div style="height:45%"></div><div style="height:33%"></div><div style="height:76%"></div><div style="height:85%"></div></div>
+	<h2>Saved per tool</h2><div class="rows">
+		<div class="row"><span>ctx_execute</span><span class="num">41200</span><div class="bar" style="width:100%"></div></div>
+		<div class="row"><span>code_context</span><span class="num">29664</span><div class="bar" style="width:72%"></div></div>
+		<div class="row"><span>ctx_batch_execute</span><span class="num">23896</span><div class="bar" style="width:58%"></div></div>
+		<div class="row"><span>ctx_search</span><span class="num">16892</span><div class="bar" style="width:41%"></div></div>
+		<div class="row"><span>ctx_fetch_and_index</span><span class="num">11124</span><div class="bar" style="width:27%"></div></div>
+		<div class="row"><span>code_search</span><span class="num">6180</span><div class="bar" style="width:15%"></div></div>
+		<div class="row"><span>ctx_index</span><span class="num">3708</span><div class="bar" style="width:9%"></div></div>
+	</div></div>
+	<div class="popup panel">
+	<h3 data-i18n>Nothing to show yet</h3>
+	<p data-i18n>You only have to wait: the charts fill in by themselves as your agent works with Free-Context.</p>
+	</div>
+	</div>
+	<div id="charts">
 	<h2 data-i18n>Tokens saved per day</h2><div id="chart-days"></div>
 	<h2 data-i18n>Saved per tool</h2><div id="chart-tools"></div>
 	<h2 data-i18n>Gateway cost per model</h2><div id="chart-models"></div>
 	<h2 data-i18n>Gateway cost per team member</h2><div id="chart-members"></div>
+	</div>
 </section>
 
 <section id="tab-context" hidden>
@@ -347,12 +389,57 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<h2 data-i18n>Personal notes</h2>
 	<p class="hint local-only" data-i18n>Notes saved with <code>memory_save</code> on this machine, all projects. Team notes are in each project's <code>.free-context/memory.jsonl</code>, managed with git.</p>
 	<p class="hint team-only" data-i18n>Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.</p>
+	<div id="notes-empty" class="blurred waiting" hidden>
+	<div class="example" aria-hidden="true" inert><table>
+		<thead><tr><th>Note</th><th>Project</th><th>Saved</th></tr></thead>
+		<tbody>
+			<tr><td>The tests run with npm test, never with npx.</td><td>/home/ann/shop</td><td>01/01/2026 10:42:09</td></tr>
+			<tr><td>Dates are stored in UTC and shown in the local time.</td><td>/home/ann/shop</td><td>01/01/2026 09:12:44</td></tr>
+			<tr><td>The staging server is rebuilt every night at two.</td><td>/home/ann/website</td><td>30/12/2025 17:03:21</td></tr>
+			<tr><td>No new dependency without asking first.</td><td>/home/ann/website</td><td>29/12/2025 11:38:50</td></tr>
+			<tr><td>The API answers in cents, the page shows euros.</td><td>/home/ann/shop</td><td>28/12/2025 16:20:05</td></tr>
+			<tr><td>Migrations are written by hand.</td><td>/home/ann/shop</td><td>27/12/2025 14:55:37</td></tr>
+			<tr><td>Colors come from theme.css only.</td><td>/home/ann/website</td><td>26/12/2025 10:09:18</td></tr>
+			<tr><td>The search index is built by the release script.</td><td>/home/ann/docs</td><td>22/12/2025 09:31:02</td></tr>
+		</tbody>
+	</table></div>
+	<div class="popup panel">
+	<h3 data-i18n>No note yet</h3>
+	<p data-i18n>Ask your agent to save one, for example:</p>
+	<p><code class="say" data-i18n>Save a personal note with Free-Context: in this project, the tests run with npm test.</code></p>
+	<p data-i18n>The note then shows up here, and your agent finds it again in its next sessions on this project.</p>
+	</div>
+	</div>
 	<div id="notes"></div>
 </section>
 
 <section id="tab-code" hidden>
 	<h2 data-i18n>Indexed projects</h2>
 	<p class="hint" data-i18n>Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.</p>
+	<div id="code-projects-empty" class="blurred waiting" hidden>
+	<div class="example" aria-hidden="true" inert><table>
+		<thead><tr><th>Project</th><th>Files</th><th>Symbols</th><th>Up to date at</th></tr></thead>
+		<tbody>
+			<tr><td>/home/ann/shop</td><td>412</td><td>3 861</td><td>01/01/2026 10:42:09</td></tr>
+			<tr><td>/home/ann/website</td><td>96</td><td>744</td><td>01/01/2026 09:12:44</td></tr>
+			<tr><td>/home/ann/docs</td><td>31</td><td>120</td><td>30/12/2025 17:03:21</td></tr>
+			<tr><td>/home/ann/tools/release</td><td>18</td><td>97</td><td>29/12/2025 11:38:50</td></tr>
+			<tr><td>/home/ann/tools/import</td><td>44</td><td>385</td><td>28/12/2025 16:20:05</td></tr>
+			<tr><td>/home/ann/games/chess</td><td>73</td><td>612</td><td>27/12/2025 14:55:37</td></tr>
+			<tr><td>/home/ann/api-client</td><td>58</td><td>430</td><td>26/12/2025 10:09:18</td></tr>
+			<tr><td>/home/ann/notebook</td><td>12</td><td>66</td><td>22/12/2025 09:31:02</td></tr>
+		</tbody>
+	</table></div>
+	<div class="popup panel">
+	<h3 data-i18n>No project yet</h3>
+	<div id="code-ask">
+	<p data-i18n>Open your agent in a project in TypeScript, JavaScript or Python, then ask it for example:</p>
+	<p><code class="say" data-i18n>With Free-Context's code_search, find the main functions of this project.</code></p>
+	<p data-i18n>The project then shows up here, with a search for its symbols.</p>
+	</div>
+	<p id="code-elsewhere" data-i18n>The code is indexed on each developer's machine, never on the team server: open the dashboard of your own machine to see it.</p>
+	</div>
+	</div>
 	<div id="code-projects"></div>
 	<div id="code-find" hidden>
 		<h2 data-i18n>Find a symbol</h2>
@@ -400,6 +487,14 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	</div>
 	<h2 id="chat-history" hidden data-i18n>Earlier messages</h2>
 	<p id="chat-filter"><label><span data-i18n>Member</span> <select></select></label></p>
+	<div id="chat-empty" class="blurred waiting" hidden>
+	<div class="popup panel">
+	<h3 data-i18n>No message yet</h3>
+	<p data-i18n>Ask your agent to write to the team, for example:</p>
+	<p><code class="say" data-i18n>With Free-Context, send this message to the whole team: I renamed getUser to findUser.</code></p>
+	<p data-i18n>If it says it cannot, restart it: an agent gets the chat at its next session.</p>
+	</div>
+	</div>
 	<div id="chat-messages"></div>
 </section>
 
@@ -730,6 +825,15 @@ async function loadActivity() {
 		{ title: t("Events"), num: true, value: (r) => r.events },
 		{ title: t("Last activity"), value: (r) => date(r.lastAt) },
 	]);
+	// An empty part is not shown, unless something could not be read: it may not be empty then.
+	const readable = data.errors.length === 0;
+	const parts = { days: data.savingsByDay, tools: data.savingsByTool, gateway: data.gatewayByDay, sources: data.indexedSources, sessions: data.recentSessions };
+	for (const [id, items] of Object.entries(parts)) {
+		const part = document.getElementById(id);
+		part.hidden = part.previousElementSibling.hidden = readable && items.length === 0;
+	}
+	document.getElementById("cards").hidden = readable && parts.tools.length + parts.gateway.length === 0;
+	document.getElementById("welcome").hidden = !readable || Object.values(parts).some((items) => items.length > 0);
 }
 
 async function loadTeam() {
@@ -752,8 +856,16 @@ async function accountsRequired() {
 }
 document.getElementById("team-settings").onclick = () => { settingGroup = "Gateway"; loadTab("settings"); };
 
+/** An empty tab: its popup, "<id>-empty", takes the place of its content. */
+function showEmpty(id, empty) {
+	document.getElementById(id + "-empty").hidden = !empty;
+	document.getElementById(id).hidden = empty;
+}
+
 async function loadMemory() {
-	table("notes", await api("api/memory"), [
+	const notes = await api("api/memory");
+	showEmpty("notes", notes.length === 0);
+	table("notes", notes, [
 		{ title: t("Note"), value: (r) => r.text },
 		{ title: t("Project"), value: (r) => r.project },
 		{ title: t("Saved"), value: (r) => date(Date.parse(r.createdAt)) },
@@ -761,6 +873,8 @@ async function loadMemory() {
 	]);
 }
 
+// The made-up messages are the same whether the chat is off or empty.
+document.getElementById("chat-empty").prepend(document.querySelector("#chat-box .example").cloneNode(true));
 let chatMessages = [];
 const chatSettings = document.getElementById("chat-settings");
 const chatMember = document.querySelector("#chat-filter select");
@@ -788,7 +902,8 @@ async function readChat() {
 	chatMessages = data.messages;
 	// While the chat is off, an admin still reads and deletes what was said before.
 	document.getElementById("chat-history").hidden = !off || chatMessages.length === 0;
-	document.getElementById("chat-messages").hidden = off && chatMessages.length === 0;
+	document.getElementById("chat-messages").hidden = chatMessages.length === 0;
+	document.getElementById("chat-empty").hidden = off || chatMessages.length > 0;
 	const chosen = chatMember.value;
 	const names = [...new Set(chatMessages.flatMap((m) => [m.sender, m.recipient]))].sort();
 	chatMember.innerHTML = '<option value="">' + escape(t("Everyone")) + "</option>" + names.map((n) => '<option value="' + escape(n) + '">' + escape(n) + "</option>").join("");
@@ -807,7 +922,7 @@ function showChat() {
 		{ title: t("Project"), value: (r) => r.project },
 		{ title: t("Message"), html: (r) => '<span style="white-space: pre-wrap; overflow-wrap: anywhere">' + escape(r.text) + "</span>" },
 		...(isMember() ? [] : [{ title: "", html: (r) => button(t("Delete"), 'class="danger" data-delete-message="' + escape(r.id) + '"') }]),
-	], t("No message yet."));
+	]);
 }
 chatMember.addEventListener("change", showChat);
 const saveChat = (enabled, done) =>
@@ -1321,12 +1436,16 @@ function saveConfig(name, content) {
 
 async function loadCode() {
 	const projects = await api("api/code");
+	showEmpty("code-projects", projects.length === 0);
+	// The team server has no code tools: they need the project's files.
+	document.getElementById("code-ask").hidden = who.place === "server";
+	document.getElementById("code-elsewhere").hidden = who.place !== "server";
 	table("code-projects", projects, [
 		{ title: t("Project"), value: (r) => r.root },
 		{ title: t("Files"), num: true, value: (r) => r.files },
 		{ title: t("Symbols"), num: true, value: (r) => r.symbols.toLocaleString(language) },
 		{ title: t("Up to date at"), value: (r) => date(r.indexedAt) },
-	], t("No project yet. Ask your agent a question about your code: the project will show up here, with a search for its symbols."));
+	]);
 	document.getElementById("code-find").hidden = projects.length === 0;
 	const select = document.querySelector("#code-search select");
 	const chosen = select.value;
@@ -1508,9 +1627,10 @@ async function importSkill(file) {
 			(found.hidden ? " " + t("Hidden files left out: {n}.", { n: found.hidden }) : "") });
 }
 
-// The numbers change while agents work: refresh them while their tab is shown.
+// The numbers change while agents work: refresh them while their tab is shown. So do the tabs still empty.
 setInterval(() => {
-	const read = { activity: loadActivity, charts: loadCharts, chat: readChat }[currentTab];
+	const read = { activity: loadActivity, charts: loadCharts, chat: readChat }[currentTab] ??
+		(document.querySelector("#tab-" + currentTab + " > .waiting:not([hidden])") && LOADERS[currentTab]);
 	if (read && !document.hidden) read().catch((error) => status(error.message, false));
 }, 15000);
 
@@ -1527,7 +1647,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 // --- Charts ---
-const tokens = (bytes) => Math.round(bytes / 4); // the estimate of the Activity cards
+const tokens = (bytes) => Math.round(bytes / 4); // the estimate of the Home cards
 const money = (usd) => "$" + usd.toFixed(usd < 10 ? 2 : 0);
 
 /** Vertical bars, oldest on the left; the highest value and the first and last labels around. */
@@ -1552,6 +1672,7 @@ function rows(id, items, format) {
 
 async function loadCharts() {
 	const data = await api("api/overview");
+	showEmpty("charts", data.errors.length === 0 && data.savingsByDay.length + data.costByModel.length === 0);
 	const price = data.priceReference?.inputPerMillion;
 	const saved = (bytes) => tokens(bytes).toLocaleString(language) + " tokens" + (price ? " · " + money(tokens(bytes) * price / 1e6) : "");
 	columns("chart-days", [...data.savingsByDay].reverse().map((d) => ({ label: d.day, value: d.rawBytes - d.returnedBytes })), saved);
