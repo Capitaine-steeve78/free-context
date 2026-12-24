@@ -25,7 +25,7 @@ Le journal est dans `gateway.sqlite`. Les coûts utilisent les prix fournis avec
 (Réglages, Passerelle) ou dans `prices.json` du dossier de données : ce fichier ne garde que vos
 changements, donc une nouvelle version apporte quand même ses nouveaux prix, et les vôtres gagnent.
 `free-context doctor` affiche combien de modèles ont un prix. La carte « $ économisés » du dashboard
-prend le prix d'entrée du premier modèle (les vôtres d'abord). [Les prix
+prend le prix d'entrée du premier modèle (celui choisi dans Réglages, sinon les vôtres d'abord). [Les prix
 fournis](../../../assets/prices.json)
 sont les prix de l'API Claude du 22/12/2026, pris sur
 <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite = écriture dans le cache de
