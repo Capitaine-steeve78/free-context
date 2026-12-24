@@ -14,6 +14,7 @@ Say what changes for the user, not how the code changed. Remove the sections lef
 
 - **A cursor in the popups.** The titles of the dashboard's popups end with a blinking `_`, like a terminal. It stays still if your system asks for less motion.
 - **A more formal French.** The French texts of the dashboard and the French documentation now say "vous" everywhere. The English texts do not change.
+- **The bar of the menu slides.** On a computer, the bar beside the current tab slides to the one you choose, unless your system asks for less motion.
 
 ## Fixes
 
