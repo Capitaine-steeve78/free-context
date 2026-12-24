@@ -187,23 +187,67 @@ export const FR: Record<string, string> = {
 		"Les 50 premiers résultats : ajoute un mot pour affiner.",
 
 	// Skills
-	"Import a skill folder": "Importer un dossier de skill",
-	"A folder with SKILL.md and its files, subfolders included. You see everything here before it is saved.":
-		"Un dossier avec SKILL.md et ses fichiers, sous-dossiers compris. Tu vois tout ici avant l'enregistrement.",
-	"Nothing is saved yet: these files are saved together with the skill, by its Save button.":
-		"Rien n'est encore enregistré : ces fichiers le seront en même temps que le skill, avec son bouton Enregistrer.",
+	"A skill is a set of instructions for your agent. It first reads “When to use it”, then opens the rest only if the task matches.":
+		"Un skill est un mode d'emploi pour ton agent. Il lit d'abord « Quand l'utiliser », puis ouvre le reste seulement si la tâche correspond.",
+	"No skill yet": "Aucun skill pour l'instant",
+	"For example “deploy-checklist”: the steps to follow before each release.":
+		"Exemple : « deploy-checklist », les étapes à suivre avant chaque mise en production.",
+	"1. Name it": "1. Nomme-le",
+	"A short name, such as deploy-checklist.":
+		"Un nom court, comme deploy-checklist.",
+	"2. Say when to use it": "2. Dis quand l'utiliser",
+	"One sentence, which the agent always sees.":
+		"Une phrase que l'agent voit à chaque fois.",
+	"3. Write the steps": "3. Écris les étapes",
+	"The agent follows them when the task matches.":
+		"L'agent les suit quand la tâche correspond.",
+	"Import a .zip": "Importer un .zip",
+	"← All skills": "← Tous les skills",
+	"Short, in lowercase, with hyphens.":
+		"Court, en minuscules, avec des tirets.",
+	"When to use it": "Quand l'utiliser",
+	"One sentence. It is what makes the agent open this skill.":
+		"Une phrase. C'est elle qui décide l'agent à ouvrir ce skill.",
+	Content: "Contenu",
+	"The instructions, and the text files the agent opens when needed (50 at most, 100 KB each, 1 MB in all).":
+		"Les instructions, et les fichiers texte que l'agent ouvre au besoin (50 au plus, 100 Ko chacun, 1 Mo en tout).",
+	"+ Add a file": "+ Ajouter un fichier",
+	"Delete this file": "Supprimer ce fichier",
+	Cancel: "Annuler",
+	"Delete the skill": "Supprimer le skill",
+	"+ New skill": "+ Nouveau skill",
+	"Create my first skill": "Créer mon premier skill",
+	Open: "Ouvrir",
+	"Open {name}": "Ouvrir {name}",
+	"Before putting a version into production.":
+		"Avant de mettre une version en production.",
+	"Imported skill": "Skill importé",
+	"Create the skill": "Créer le skill",
+	"1. Run the tests.\n2. Change the version number.\n3. Publish, then check.":
+		"1. Lancer les tests.\n2. Mettre à jour le numéro de version.\n3. Publier, puis vérifier.",
+	"Instructions (SKILL.md)": "Instructions (SKILL.md)",
+	"Nothing is saved before this button.":
+		"Rien n'est enregistré avant ce bouton.",
+	"Changes not saved yet.": "Modifications pas encore enregistrées.",
+	"Leave without saving your changes?":
+		"Quitter sans enregistrer tes modifications ?",
+	"This .zip is too big: 2 MB at most.":
+		"Ce .zip est trop gros : 2 Mo au plus.",
+	"From {file}: the instructions and {n} files. Check them, then create the skill.":
+		"Depuis {file} : les instructions et {n} fichiers. Vérifie, puis crée le skill.",
+	"Delete the file {name}? It is really deleted when you save the skill.":
+		"Supprimer le fichier {name} ? Il le sera vraiment quand tu enregistreras le skill.",
+	"This .zip file cannot be read: it is damaged, or of a kind not supported.":
+		"Ce fichier .zip est illisible : il est abîmé, ou d'un type non pris en charge.",
+	"This .zip has no SKILL.md.": "Ce .zip n'a pas de SKILL.md.",
+	"This .zip holds several skills: import them one by one.":
+		"Ce .zip contient plusieurs skills : importe-les un par un.",
+	"{path}: leads out of the .zip.": "{path} : mène en dehors du .zip.",
+	"{path}: a link, not a file.": "{path} : un lien, pas un fichier.",
+	"This .zip is protected by a password.":
+		"Ce .zip est protégé par un mot de passe.",
 	"No skill yet: an admin of the team can add some.":
 		"Aucun skill pour l'instant : un admin de l'équipe peut en ajouter.",
-	"No skill yet: write the first one below, or import a folder.":
-		"Aucun skill pour l'instant : écris le premier ci-dessous, ou importe un dossier.",
-	"No file: a skill can be SKILL.md alone.":
-		"Aucun fichier : un skill peut se limiter à SKILL.md.",
-	"This folder has no SKILL.md.": "Ce dossier n'a pas de SKILL.md.",
-	"This folder holds several skills: choose the folder of one.":
-		"Ce dossier contient plusieurs skills : choisis le dossier d'un seul.",
-	"Imported skill, not saved yet": "Skill importé, pas encore enregistré",
-	"From {folder}: SKILL.md and {n} files.":
-		"Depuis {folder} : SKILL.md et {n} fichiers.",
 	"Hidden files left out: {n}.": "Fichiers cachés laissés de côté : {n}.",
 	"The skill {name} already exists. Replace it, with all its files?":
 		"Le skill {name} existe déjà. Le remplacer, avec tous ses fichiers ?",
@@ -231,28 +275,14 @@ export const FR: Record<string, string> = {
 	"The skill seems to contain a secret ({secret}).":
 		"Le skill semble contenir un secret ({secret}).",
 	"The skill {name} already exists.": "Le skill {name} existe déjà.",
-	"Team skills": "Skills d'équipe",
-	"Instructions for recurring tasks. Agents see the name and description of each enabled skill, and read the rest only when the task matches (<code>skill_list</code>, <code>skill_read</code>).":
-		"Des instructions pour les tâches qui reviennent. Les agents voient le nom et la description de chaque skill activé, et ne lisent le reste que si la tâche correspond (<code>skill_list</code>, <code>skill_read</code>).",
 	"New skill": "Nouveau skill",
 	Save: "Enregistrer",
-	Skill: "Skill",
-	Description: "Description",
 	Enabled: "Activé",
 	Disabled: "Désactivé",
-	Edit: "Modifier",
-	"Edit {name}": "Modifier {name}",
 	"Skill updated.": "Skill mis à jour.",
 	"Delete the skill {name}?": "Supprimer le skill {name} ?",
 	"Skill deleted.": "Skill supprimé.",
 	"Skill {name} saved.": "Skill {name} enregistré.",
-	"Files of this skill": "Fichiers de ce skill",
-	"Text files beside SKILL.md: references, scripts, examples. The agent sees their list and reads one only when the instructions call for it. At most 50 files, 100 KB each and 1 MB in all.":
-		"Des fichiers texte à côté de SKILL.md : références, scripts, exemples. L'agent voit leur liste et n'en lit un que lorsque les instructions le demandent. Au plus 50 fichiers, 100 Ko chacun et 1 Mo en tout.",
-	File: "Fichier",
-	Size: "Taille",
-	"Delete the file {name}?": "Supprimer le fichier {name} ?",
-	"File deleted.": "Fichier supprimé.",
 	Charts: "Graphiques",
 	"Tokens saved per day": "Tokens économisés par jour",
 	"Saved per tool": "Économies par outil",
@@ -275,7 +305,6 @@ export const FR: Record<string, string> = {
 		"Serveur d'équipe, connecté en tant que {name} ({role}).",
 	admin: "admin",
 	member: "membre",
-	Read: "Lire",
 	"Your notes saved with <code>memory_save</code> on the team server, all projects. Team notes are shared by everyone.":
 		"Tes notes enregistrées avec <code>memory_save</code> sur le serveur d'équipe, tous projets confondus. Les notes d'équipe sont partagées par tous.",
 	"Sign in with your token.": "Connecte-toi avec ton jeton.",
@@ -310,8 +339,6 @@ export const FR: Record<string, string> = {
 		"Le dashboard utilise maintenant la version {version}. Redémarrez votre agent pour qu'il l'utilise aussi.",
 	"Version {latest} is available.": "La version {latest} est disponible.",
 	"Highest day: {value}": "Jour le plus haut : {value}",
-	"{n} bytes": "{n} octets",
-	"File {name} saved.": "Fichier {name} enregistré.",
 
 	// Settings: common
 	"Each section is saved on its own, after a check: a wrong value is refused and nothing changes.":

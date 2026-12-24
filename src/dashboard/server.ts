@@ -28,6 +28,7 @@ import {
 	resourcesFileSchema,
 } from "../core/resources.js";
 import { SESSION_FILE, sessionFileSchema } from "../core/session-settings.js";
+import { readSkillZip } from "../core/skill-zip.js";
 import { Skills } from "../core/skills.js";
 import { Store } from "../core/store.js";
 import { embeddingsFileSchema } from "../embeddings/ollama.js";
@@ -114,8 +115,8 @@ const MEMBER_ROUTES: [string, RegExp][] = [
 	["GET", /^\/api\/chat$/],
 ];
 
-/** On a light client, what stays this machine's own: its version and update, code index and sessions. */
-const CLIENT_LOCAL = /^\/api\/(update|version|code|context)(\/|$)/;
+/** On a light client, what stays this machine's own: its version and update, code index and sessions. A .zip is read here too. */
+const CLIENT_LOCAL = /^\/api\/(update|version|code|context|skill-zip)(\/|$)/;
 
 const SESSION_COOKIE = "fc_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -865,6 +866,15 @@ async function api(
 	// --- Team skills ---
 	if (path === "/api/skills" && method === "GET")
 		return send(res, 200, new Skills(dataDir).list());
+	// A skill in a .zip, read to be shown: nothing is saved.
+	if (path === "/api/skill-zip" && method === "POST") {
+		const { zip } = z.object({ zip: z.base64() }).parse(await readBody(req));
+		try {
+			return send(res, 200, readSkillZip(Buffer.from(zip, "base64")));
+		} catch (error) {
+			throw new HttpError(400, errorMessage(error));
+		}
+	}
 	// A file beside a skill's SKILL.md: /api/skills/<name>/files/<path>.
 	const skillFile = /^\/api\/skills\/([^/]+)\/files\/(.+)$/.exec(path);
 	if (skillFile) {
