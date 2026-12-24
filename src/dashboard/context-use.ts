@@ -12,6 +12,7 @@ import {
 	promptTokens,
 	type TranscriptLine,
 } from "../adapters/claude-code-transcript.js";
+import { countedRaw } from "../core/stats.js";
 
 /** Where the tokens come from. `start`: what a session begins with, or begins again with once compacted. */
 export type Part =
@@ -36,6 +37,11 @@ export interface SessionUse {
 	peak: number;
 	/** Tokens read by the model over all calls, by part: a text counts again at each call. */
 	read: Sizes;
+	/**
+	 * Estimate of the tokens more that would have been read over all calls without Free-Context:
+	 * the outputs it shortened, less its searches and the definitions of its tools. May be negative.
+	 */
+	avoided: number;
 	/** What the last start was made of, by plugin or MCP server ("" for Claude Code itself). */
 	start: Sizes;
 }
@@ -110,13 +116,16 @@ async function readSession(path: string, at: number): Promise<SessionUse> {
 		now: 0,
 		peak: 0,
 		read: {},
+		avoided: 0,
 		start: {},
 	};
 	/** Which tool each call was for, to file its result. */
-	const tools = new Map<string, Part>();
+	const tools = new Map<string, string>();
 	/** What the context holds, and what was added since the last call. */
 	let held: Sizes = {};
 	let added: Sizes = {};
+	/** What Free-Context kept out since the last start: it would be read again at each call too. */
+	let keptOut = 0;
 	let call: { id: string | undefined; output: number } | undefined;
 
 	/** The model was called: `total` tokens, shared out. */
@@ -137,6 +146,7 @@ async function readSession(path: string, at: number): Promise<SessionUse> {
 		// The first messages were only estimated, and Claude Code also drops old texts by itself.
 		scale(held, total / sum(held));
 		for (const [part, n] of Object.entries(held)) add(use.read, part, n);
+		use.avoided += keptOut - (use.start[OWN_NAME] ?? 0);
 		use.calls++;
 		use.now = total;
 		use.peak = Math.max(use.peak, total);
@@ -155,6 +165,7 @@ async function readSession(path: string, at: number): Promise<SessionUse> {
 			use.compactions++;
 			held = {};
 			added = {};
+			keptOut = 0;
 			call = undefined;
 			use.start = {};
 		} else if (line.type === "attachment" && line.attachment) {
@@ -174,15 +185,14 @@ async function readSession(path: string, at: number): Promise<SessionUse> {
 			call.output = line.message?.usage?.output_tokens ?? 0;
 			for (const block of blocks(line.message?.content))
 				if (block.type === "tool_use")
-					tools.set(String(block.id), partOf(String(block.name)));
+					tools.set(String(block.id), String(block.name));
 		} else if (line.type === "user") {
 			for (const block of blocks(line.message?.content))
-				if (block.type === "tool_result")
-					add(
-						added,
-						tools.get(String(block.tool_use_id)) ?? "otherTools",
-						estimateContent(block.content),
-					);
+				if (block.type === "tool_result") {
+					const tool = tools.get(String(block.tool_use_id)) ?? "";
+					add(added, partOf(tool), estimateContent(block.content));
+					keptOut += keptOutBy(tool, block.content);
+				}
 				// Before the first call, after a compaction: the summary is part of the start.
 				else if (use.compactions === 0 || sum(held) > 0)
 					add(added, "messages", estimateContent([block]));
@@ -211,6 +221,33 @@ const estimateContent = (content: unknown): number =>
 			total + (block.type === "image" ? 1500 : estimate(block.text ?? block)),
 		0,
 	);
+
+/** Free-Context's key in `start`, as an MCP server or as a plugin. */
+const OWN_NAME = "free-context";
+
+/** Where the answers of Free-Context say how long the output they replace was. */
+const REPLACED =
+	/Free-Context: this output is (\d+) bytes|^Output of (\d+) bytes indexed|^- .*, (\d+) bytes, \d+ chunks/gm;
+
+/** Estimate of the tokens a result kept out of the context; negative for a search, which adds some. */
+function keptOutBy(tool: string, content: unknown): number {
+	const part = partOf(tool);
+	if (part !== "shell" && part !== "freeContext") return 0;
+	const text = blocks(content)
+		.map((block) => String(block.text ?? ""))
+		.join("\n");
+	const returned = Buffer.byteLength(text);
+	if (tool.endsWith("ctx_search")) return -returned / 4;
+	// Other tools may quote such a sentence (a log, a source file).
+	if (part === "freeContext" && !/ctx_(batch_)?execute$/.test(tool)) return 0;
+	let raw = 0;
+	for (const [, hook, execute, batch] of text.matchAll(REPLACED)) {
+		if (!batch)
+			return countedRaw(Number(hook ?? execute), returned) / 4 - returned / 4;
+		raw += countedRaw(Number(batch), 0);
+	}
+	return raw > 0 ? (raw - returned) / 4 : 0;
+}
 
 function partOf(tool: string): Part {
 	if (/^mcp__.*free-context/.test(tool)) return "freeContext";

@@ -23,7 +23,7 @@ import {
 	type SessionLog,
 	sessionAlert,
 } from "./session.js";
-import type { Stats } from "./stats.js";
+import { SHORTENED_ANYWAY_BYTES, type Stats } from "./stats.js";
 import type { Store } from "./store.js";
 
 export interface HookOptions {
@@ -137,6 +137,8 @@ export function handleEvent(
 
 /** Characters kept from the start and from the end of a long output. */
 const KEPT_CHARS = 1500;
+/** Claude Code shows only the first 2 KB of the answer when the output was very long. */
+const KEPT_CHARS_SHORTENED = 400;
 /**
  * Above this, indexing takes seconds (about half a second per megabyte), and the agent waits
  * for the hook at most 10: the agent gets its answer at once, and the output is indexed after.
@@ -173,11 +175,13 @@ function keepShellOutput(
 	else store.indexOutput(source, full, owner);
 	onKept(source, action.command);
 	const problems = problemLines(output);
+	const kept =
+		bytes >= SHORTENED_ANYWAY_BYTES ? KEPT_CHARS_SHORTENED : KEPT_CHARS;
 	const text = [
-		output.slice(0, KEPT_CHARS),
+		output.slice(0, kept),
 		`\n[… Free-Context: this output is ${bytes} bytes. All of it is ${later ? "being indexed (a few seconds)" : "indexed"} as '${source}' for 24 hours: ` +
 			`search it with ctx_search (source: '${source}'). Its start and end are shown here …]\n`,
-		output.slice(-KEPT_CHARS),
+		output.slice(-kept),
 		problems.length
 			? `\n\nLines that look like problems:\n${problems.join("\n")}`
 			: "",

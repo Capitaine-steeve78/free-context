@@ -227,6 +227,9 @@ version, only large gaps mean something.
 
 ## Limits of this benchmark
 
+- "Without (raw)" is the whole output. From 30,000 characters, Claude Code itself saves a command
+  output to a file and shows its first 2 KB. Against that, Free-Context saves nothing on the first
+  answer to the large log or the grep: what it adds is the line looked for, without reading the file.
 - The data is generated, not taken from real projects; real logs are less repetitive.
 - An agent often runs a few more searches after the first one. Each one costs about as much
   as the "With" column of the doc scenario.

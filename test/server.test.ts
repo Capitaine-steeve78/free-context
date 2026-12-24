@@ -23,6 +23,24 @@ describe("MCP server", () => {
 });
 
 describe("ctx_index and ctx_search", () => {
+	it("counts neither a text the agent already had, nor an output Claude Code shortens itself", async () => {
+		const stats = new Stats(":memory:");
+		const client = await connect(
+			createServer({ stats, store: new Store(":memory:"), dataDir: tmpdir() }),
+		);
+		await call(client, "ctx_index", {
+			source: "s",
+			content: "word ".repeat(99),
+		});
+		await call(client, "ctx_search", { query: "word" });
+		const { tools } = stats.summary();
+		expect(tools.ctx_index?.rawBytes).toBe(0);
+		expect(tools.ctx_search?.rawBytes).toBe(0);
+		expect(tools.ctx_search?.returnedBytes).toBeGreaterThan(100);
+		stats.record("ctx_execute", 3_000_000, 1000);
+		expect(stats.summary().tools.ctx_execute?.rawBytes).toBe(1000);
+	});
+
 	it("indexes then finds a passage", async () => {
 		const client = await connect();
 		const indexed = await call(client, "ctx_index", {

@@ -18,6 +18,7 @@ import { VERSION } from "../src/version.js";
 const dataDir = mkdtempSync(join(tmpdir(), "free-context-dashboard-"));
 const stats = new Stats(join(dataDir, "stats.sqlite"));
 stats.record("ctx_execute", 10_000, 500);
+stats.record("ctx_crawl", 5_000_000, 700); // Claude Code shortens it itself: nothing saved
 new Store(join(dataDir, "index.sqlite")).index(
 	"build.log",
 	"# Build\\nall good",
@@ -63,6 +64,11 @@ describe("Insight dashboard", () => {
 		const overview = await (
 			await fetch(`${await start()}/api/overview`)
 		).json();
+		expect(overview.savingsByTool[1]).toMatchObject({
+			tool: "ctx_crawl",
+			rawBytes: 700,
+			returnedBytes: 700,
+		});
 		expect(overview.savingsByTool[0]).toMatchObject({
 			tool: "ctx_execute",
 			rawBytes: 10_000,

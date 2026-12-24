@@ -1,9 +1,22 @@
 import type { DatabaseSync } from "node:sqlite";
 import { columnsOf, openDatabase } from "./database.js";
 
+/**
+ * From this size, Claude Code shortens an output by itself: it saves it to a file and shows its
+ * first 2 KB. Free-Context then keeps nothing more out of the context, whatever the output's size.
+ */
+export const SHORTENED_ANYWAY_BYTES = 30_000;
+
+/** The bytes a call counts as having produced: above, what it returned, so nothing saved. */
+export const countedRaw = (raw: number, returned: number) =>
+	raw >= SHORTENED_ANYWAY_BYTES ? returned : raw;
+
+/** The same in SQL: the file keeps the real sizes, so calls made before this rule follow it too. */
+export const COUNTED_RAW_SQL = `CASE WHEN raw_bytes >= ${SHORTENED_ANYWAY_BYTES} THEN returned_bytes ELSE raw_bytes END`;
+
 export interface ToolStats {
 	calls: number;
-	/** Bytes produced by the tool (raw output). */
+	/** Bytes produced by the tool, as counted by countedRaw. */
 	rawBytes: number;
 	/** Bytes actually returned into the agent's context. */
 	returnedBytes: number;
@@ -67,7 +80,7 @@ export class Stats {
 			returnedBytes: 0,
 		};
 		s.calls++;
-		s.rawBytes += rawBytes;
+		s.rawBytes += countedRaw(rawBytes, returnedBytes);
 		s.returnedBytes += returnedBytes;
 		this.#byTool.set(tool, s);
 	}
@@ -88,6 +101,9 @@ export class Stats {
 			raw === 0 ? 0 : Math.round((1 - returned / raw) * 1000) / 10;
 		// shortcut: 4 characters ≈ 1 token, replace with a real tokenizer if precision matters (idea 10).
 		return {
+			note:
+				"savedPercent is a share of the outputs handled by these tools, not of the whole context: " +
+				"the share of a whole session is much smaller. An estimate of it is in the Context tab of the dashboard.",
 			rawBytes: raw,
 			returnedBytes: returned,
 			savedPercent,

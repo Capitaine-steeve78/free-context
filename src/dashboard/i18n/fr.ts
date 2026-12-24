@@ -64,14 +64,19 @@ export const FR: Record<string, string> = {
 	"Welcome to Free-Context": "Bienvenue dans Free-Context",
 	"Nothing to do here: this page fills in by itself as your agent works with Free-Context.":
 		"Rien à faire ici : cette page se remplit toute seule quand ton agent travaille avec Free-Context.",
-	"Context saved per day": "Contexte économisé par jour",
+	"Kept out of context per day": "Gardé hors du contexte par jour",
 	"By tool": "Par outil",
 	"Gateway: requests per day and model":
 		"Passerelle : requêtes par jour et par modèle",
 	"Indexed sources": "Sources indexées",
 	"Recent sessions": "Sessions récentes",
 	"kept out of context": "gardés hors du contexte",
-	saved: "économisé",
+	"less text in the outputs handled by Free-Context":
+		"de texte en moins dans les sorties passées par Free-Context",
+	"These figures are only about the outputs that went through Free-Context, not the whole context of your agent. An output of 30,000 characters or more counts for nothing: Claude Code shortens it by itself.":
+		"Ces chiffres portent seulement sur les sorties passées par Free-Context, pas sur tout le contexte de ton agent. Une sortie de 30 000 caractères ou plus ne compte pas : Claude Code la raccourcit déjà lui-même.",
+	"The estimate for whole sessions is in the Context tab.":
+		"L'estimation pour des sessions entières est dans l'onglet Contexte.",
 	"tokens saved (estimate)": "tokens économisés (estimation)",
 	"saved at {model}'s input price (estimate)":
 		"économisés au prix d'entrée de {model} (estimation)",
@@ -572,6 +577,10 @@ export const FR: Record<string, string> = {
 	"Other tools": "Autres outils",
 	"tokens read per step, on average": "tokens lus par étape, en moyenne",
 	"tokens in the fullest session": "tokens dans la session la plus remplie",
+	"of the whole context spared by Free-Context (estimate)":
+		"de tout le contexte évité par Free-Context (estimation)",
+	"Spared: what the shortened outputs would have added at each step, less Free-Context's own tools and searches. A session where it shortens little can cost more than it spares: the figure is then negative. The code graph and web pages are not counted.":
+		"Évité : ce que les sorties raccourcies auraient ajouté à chaque étape, moins les outils et les recherches de Free-Context lui-même. Une session où il raccourcit peu peut coûter plus qu'il n'évite : le chiffre est alors négatif. Le graphe de code et les pages web ne sont pas comptés.",
 	"tokens read in all, most of them from the cache":
 		"tokens lus en tout, la plupart depuis le cache",
 	"Claude Code, your instructions and the first messages":

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { withWholeOutput } from "../src/adapters/claude-code-output.js";
 import type { Event, ToolAction } from "../src/core/events.js";
 import { handleEvent } from "../src/core/hooks.js";
 import { Store } from "../src/core/store.js";
@@ -147,6 +148,31 @@ describe("long shell outputs", () => {
 		expect(run(30_000) === undefined).toBe(whole);
 		// Past the size a file may be read at, it goes to the index like any output.
 		expect(run(60_000)).toBeDefined();
+	});
+
+	it("are indexed whole when Claude Code cut them, and shown in its 2 KB preview", () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "free-context-out-"));
+		const file = join(dataDir, "whole.txt");
+		const lines = Array.from({ length: 9000 }, (_, i) => `ok test ${i}`);
+		lines[8000] = "FAIL needle-past-the-cut";
+		writeFileSync(file, lines.join("\n"));
+		const input = bash(lines.join("\n").slice(0, 30_000));
+		Object.assign(input.tool_response, { persistedOutputPath: file });
+
+		const raw = processHook("claude-code", withWholeOutput(input), { dataDir });
+		const shown: string = JSON.parse(raw ?? "{}").hookSpecificOutput
+			.updatedToolOutput.stdout;
+		const preview = shown.slice(0, 2000);
+		expect(preview).toContain("FAIL needle-past-the-cut");
+		expect(preview).toContain("ok test 8999");
+
+		// Gone, or too big: what Claude Code gave.
+		const cut = /ok test 0[\s\S]*cut here by Claude Code/;
+		const stdout = (max?: number) =>
+			(withWholeOutput(input, max) as typeof input).tool_response.stdout;
+		expect(stdout(10)).toMatch(cut);
+		Object.assign(input.tool_response, { persistedOutputPath: `${file}.no` });
+		expect(stdout()).toMatch(cut);
 	});
 
 	it("leave a short output alone", () => {

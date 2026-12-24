@@ -4,12 +4,15 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { text } from "node:stream/consumers";
+import { withWholeOutput } from "../adapters/claude-code-output.js";
 import { contextTokens } from "../adapters/claude-code-transcript.js";
 import { loadConfig } from "../core/config.js";
 import { type RemoteConfig, readTeamProtect } from "./config.js";
 
 /** A hook must not slow the agent down for long when the server is unreachable. */
 const HOOK_TIMEOUT_MS = 5_000;
+/** Longest shell output sent whole: the server indexes it before it answers. */
+const MAX_SENT_BYTES = 2_000_000;
 
 export async function runHook(
 	argv: string[],
@@ -46,7 +49,7 @@ export async function hookOutput(
 	try {
 		return await forward(remote, {
 			agent,
-			input,
+			input: withWholeOutput(input, MAX_SENT_BYTES),
 			teamProtect: readTeamProtect(cwd),
 			fileSizes: fileSizes(input, cwd),
 			...(tokens === undefined ? {} : { contextTokens: tokens }),
@@ -61,7 +64,7 @@ export async function hookOutput(
 				remote.server,
 			);
 		return (
-			processHook(agent, input, {
+			processHook(agent, withWholeOutput(input, MAX_SENT_BYTES), {
 				dataDir: loadConfig().dataDir,
 				contextTokens: tokens,
 			}) ?? null

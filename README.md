@@ -74,7 +74,8 @@ An agent that reads a 3 MB log or a long web page fills its context with text it
 then forgets the start of the conversation. Free-Context is an MCP server with hooks that stops
 this: scripts run in a separate process ([MCP tools](docs/tools.md)), large outputs are indexed in a
 local SQLite database, and the agent searches them for the lines it needs. On generated data, a 3 MB
-log reaches the context as less than 5 KB. Over a whole session the saving is much smaller, since
+log reaches the context as less than 5 KB (without it, Claude Code shows the first 2 KB of an
+output that long, and the agent then reads the file in parts). Over a whole session the saving is much smaller, since
 command outputs are only a part of what the model reads ([benchmarks and their
 limits](BENCHMARKS.md)). Hooks block full reads of files over 50 KB, and a short session summary is
 given back to the agent after it compacts its context. You are told when a session has grown so

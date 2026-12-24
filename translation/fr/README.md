@@ -78,7 +78,9 @@ Un agent qui lit un log de 3 Mo ou une longue page web remplit son contexte de t
 n'utilisera jamais, puis oublie le début de la conversation. Free-Context est un serveur MCP avec
 des hooks qui l'évite : les scripts tournent dans un processus à part ([outils MCP](docs/tools.md)),
 les grosses sorties sont indexées dans une base SQLite locale, et l'agent y cherche les lignes dont
-il a besoin. Sur des données générées, un log de 3 Mo arrive dans le contexte en moins de 5 Ko. Sur
+il a besoin. Sur des données générées, un log de 3 Mo arrive dans le contexte en moins de 5 Ko
+(sans lui, Claude Code montre les 2 premiers Ko d'une sortie aussi longue, puis l'agent lit le fichier
+par morceaux). Sur
 une session entière, l'économie est bien plus petite : les sorties de commandes ne sont qu'une
 partie de ce que lit le modèle ([banc d'essai et ses limites](BENCHMARKS.md)). Les hooks bloquent la
 lecture complète des fichiers de plus de 50 Ko, et un court résumé de la session est rendu à l'agent
