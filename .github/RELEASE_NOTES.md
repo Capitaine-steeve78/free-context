@@ -8,16 +8,9 @@ notes left from another version are never used.
 Say what changes for the user, not how the code changed. Remove the sections left empty.
 -->
 
-# v0.9.1 - An About panel, and nicer menus
-
-## What's new
-
-- **About.** At the bottom of Settings > General: the version, how it was installed, the update channel, the system, the folders, and links to the source code, the release notes and the page to report a problem. On a team server, only admins see the server's.
+# v0.9.2 - Clearer Chat and Team tabs
 
 ## Changed
 
-- The dashboard's dropdown menus now have its style. A browser that cannot draw them keeps its own.
-
-## Fixes
-
-- Code tab: with no indexed project, an empty menu and a search that could find nothing were shown. One sentence now says how to get a first project.
+- **Chat and Team tabs.** When the chat or the team accounts are off, a popup over a blurred example now says so and how to turn them on. The names and messages behind it are made up. An admin still finds the chat's earlier messages under the popup.
+- **Going back to an earlier version.** The button in Settings > General > Updates is now red. It still asks you to confirm.
