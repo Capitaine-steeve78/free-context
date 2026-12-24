@@ -69,8 +69,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	button.danger { color: var(--error); border-color: transparent; padding: .2rem .4rem; }
 	button.danger:hover { border-color: var(--error); }
 	/* Going back to an earlier version. */
-	button.go-back { border-color: var(--error); }
-	button.go-back:hover { color: #000; background: var(--error); border-color: var(--error); }
+	button.go-back { color: #ff2d2d; border-color: #ff2d2d; }
+	button.go-back:hover { color: #000; background: #ff2d2d; border-color: #ff2d2d; }
 	:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 	input, textarea, select { font: inherit; color: var(--bright); background: #0a0a0a; border: 1px solid #333; padding: .3rem .5rem; }
 	input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
