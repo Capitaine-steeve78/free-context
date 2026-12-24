@@ -311,6 +311,125 @@ export const FR: Record<string, string> = {
 	"Delete the skill {name}?": "Supprimer le skill {name} ?",
 	"Skill deleted.": "Skill supprimé.",
 	"Skill {name} saved.": "Skill {name} enregistré.",
+
+	// Marketplace
+	"Go back to this version": "Revenir à cette version",
+	"My skills": "Mes skills",
+	Marketplace: "Marketplace",
+	"The marketplace is not loaded yet": "Le marketplace n'est pas encore chargé",
+	"Free-Context could not read the repositories on GitHub. The skills already installed keep working.":
+		"Free-Context n'a pas pu lire les dépôts sur GitHub. Les skills déjà installés marchent toujours.",
+	"Try again": "Réessayer",
+	"Add a repository": "Ajouter un dépôt",
+	"Look for updates": "Chercher les mises à jour",
+	"Its new versions will install <b>by themselves</b>, 3 days after Free-Context sees them.":
+		"Ses nouvelles versions s'installeront <b>toutes seules</b>, 3 jours après que Free-Context les a vues.",
+	"A skill gives orders to your agent. Do this only if you know the author.":
+		"Un skill donne des ordres à ton agent. Fais-le seulement si tu connais l'auteur.",
+	"A new or changed script, a new site or hidden characters are always shown to you first. You can take this back at any time.":
+		"Un script nouveau ou modifié, un nouveau site ou des caractères cachés te sont toujours montrés avant. Tu peux revenir en arrière quand tu veux.",
+	"Type the repository's name to confirm":
+		"Écris le nom du dépôt pour confirmer",
+	"Mark as verified": "Marquer comme vérifié",
+	"Write the repository as github:owner/repo, e.g. github:Capitaine-steeve78/free-context.":
+		"Écris le dépôt sous la forme github:pseudo/depot, ex. github:Capitaine-steeve78/free-context.",
+	"{repo} is already in the list.": "{repo} est déjà dans la liste.",
+	"GitHub has no public repository of that name.":
+		"GitHub n'a aucun dépôt public de ce nom.",
+	"{repo} is empty.": "{repo} est vide.",
+	"Another repository has taken this name: nothing more is read from it. Remove it, then add it again if you trust the new one.":
+		"Un autre dépôt a pris ce nom : plus rien n'y est lu. Retire-le, puis ajoute-le de nouveau si tu fais confiance au nouveau.",
+	"{repo} has not been read yet: try again later.":
+		"{repo} n'a pas encore été lu : réessaie plus tard.",
+	"This repository holds more than 300 skills.":
+		"Ce dépôt contient plus de 300 skills.",
+	"The skills of this repository are too big: over 30 MB.":
+		"Les skills de ce dépôt sont trop gros : plus de 30 Mo.",
+	"Too big: over {size} MB.": "Trop gros : plus de {size} Mo.",
+	'Another skill of this repository is named "{name}".':
+		"Un autre skill de ce dépôt s'appelle « {name} ».",
+	"GitHub limits the number of requests: try again later.":
+		"GitHub limite le nombre de demandes : réessaie plus tard.",
+	"GitHub cannot be reached.": "GitHub est injoignable.",
+	"GitHub answered {status}.": "GitHub a répondu {status}.",
+	"This skill has just changed: read it again.":
+		"Ce skill vient de changer : relis-le.",
+	"The skill {name} is blocked: {reason}":
+		"Le skill {name} est bloqué : {reason}",
+	"This version is no longer kept.": "Cette version n'est plus gardée.",
+	"Type the repository's name to confirm.":
+		"Écris le nom du dépôt pour confirmer.",
+	"1 update waits for your agreement.": "1 mise à jour attend ton accord.",
+	"{n} updates wait for your agreement.":
+		"{n} mises à jour attendent ton accord.",
+	"See what changes": "Voir ce qui change",
+	"See the update": "Voir la mise à jour",
+	"Given with Free-Context": "Fourni avec Free-Context",
+	"version of {date}": "version du {date}",
+	"Blocked: {reason}": "Bloqué : {reason}",
+	"changed here, no longer updates by itself":
+		"modifié ici, ne se met plus à jour tout seul",
+	"update ready": "mise à jour prête",
+	"updates by itself on {date}": "se mettra à jour tout seul le {date}",
+	"✓ Verified by Free-Context": "✓ Vérifié par Free-Context",
+	"✓ Verified by you": "✓ Vérifié par toi",
+	"✓ Verified by an admin": "✓ Vérifié par un admin",
+	"Not verified": "Non vérifié",
+	"Search a skill": "Chercher un skill",
+	"No skill with these words.": "Aucun skill avec ces mots.",
+	"See less": "Voir moins",
+	"See more ({n})": "Voir plus ({n})",
+	"Remove my verification": "Retirer ma vérification",
+	"Remove the repository": "Retirer le dépôt",
+	"Other skills are in: {repos}. Add these repositories to get them.":
+		"D'autres skills sont dans : {repos}. Ajoute ces dépôts pour les avoir.",
+	"Skills refused: {n}": "Skills refusés : {n}",
+	"{n} tokens / session": "{n} tokens / session",
+	Install: "Installer",
+	"Mark {repo} as verified?": "Marquer {repo} comme vérifié ?",
+	"Repository verified.": "Dépôt vérifié.",
+	"The repositories are up to date.": "Les dépôts ont été relus.",
+	"new file": "nouveau",
+	"deleted file": "supprimé",
+	"scripts: {files}": "des scripts : {files}",
+	"sites it names: {sites}": "des sites cités : {sites}",
+	"hidden characters, written as ⟨U+…⟩, in: {files}":
+		"des caractères cachés, écrits ⟨U+…⟩, dans : {files}",
+	"installed version {from} ({date}) · new version {to}":
+		"version installée {from} ({date}) · nouvelle version {to}",
+	"version {to}": "version {to}",
+	"Here is what changes.": "Voici ce qui change.",
+	"Your agent will follow what this skill says: read it before installing it.":
+		"Ton agent suivra ce que dit ce skill : lis-le avant de l'installer.",
+	"Look closely at:": "À regarder de près :",
+	"You changed this skill: installing this version replaces your text, which stays in the previous versions.":
+		"Tu as modifié ce skill : installer cette version remplace ton texte, qui reste dans les versions précédentes.",
+	"You already have another skill of this name: this one takes its place, and the other stays in the previous versions.":
+		"Tu as déjà un autre skill de ce nom : celui-ci prend sa place, et l'autre reste dans les versions précédentes.",
+	Replace: "Remplacer",
+	"Install this version": "Installer cette version",
+	"Skip this version": "Ignorer cette version",
+	"Previous versions ({n})": "Versions précédentes ({n})",
+	"Written here": "Écrit ici",
+	"What has changed since:": "Ce qui a changé depuis :",
+	"Skill {name} installed. Your agent sees it at its next session.":
+		"Skill {name} installé. Ton agent le verra à sa prochaine session.",
+	"Version skipped: only a newer one will be shown.":
+		"Version ignorée : seule une plus récente sera proposée.",
+	"The skill {name} is back to its previous version.":
+		"Le skill {name} est revenu à sa version précédente.",
+	"Verification removed: its updates now wait for your agreement.":
+		"Vérification retirée : ses mises à jour attendent maintenant ton accord.",
+	"{repo} is not verified. Let its skills update by themselves, 3 days after each new version?":
+		"{repo} n'est pas vérifié. Laisser ses skills se mettre à jour tout seuls, 3 jours après chaque nouvelle version ?",
+	"Automatic updates on.": "Mises à jour auto activées.",
+	"Automatic updates off.": "Mises à jour auto désactivées.",
+	"Remove {repo}? Its skills stay installed, without updates.":
+		"Retirer {repo} ? Ses skills restent installés, sans mises à jour.",
+	"Repository removed.": "Dépôt retiré.",
+	"Repository added: choose its skills below.":
+		"Dépôt ajouté : choisis ses skills ci-dessous.",
+
 	Charts: "Graphiques",
 	"Nothing to show yet": "Rien à afficher pour l'instant",
 	"You only have to wait: the charts fill in by themselves as your agent works with Free-Context.":

@@ -106,6 +106,22 @@ export const DEFAULT_RULES: ProtectRule[] = [
 		action: "ask",
 		message: "This lets the agent use more tools without asking you.",
 	},
+	{
+		id: "skill-sources",
+		kind: "write_file",
+		path: "**/{skill-repos.txt,skill-market.json}",
+		action: "ask",
+		message:
+			"This file decides which repositories may change your agent's skills on their own.",
+	},
+	{
+		id: "shell-skill-sources",
+		kind: "shell",
+		command: String.raw`\bskill-(repos\.txt|market\.json)|/api/market\b`,
+		action: "ask",
+		message:
+			"This command touches the list of repositories that may change your agent's skills on their own.",
+	},
 ];
 
 /** Reads a rules file. Missing: undefined. Invalid: clear error (we do not guess security rules). */

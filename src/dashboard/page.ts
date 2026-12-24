@@ -195,6 +195,36 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.skill-text textarea { flex: 1; min-height: 22rem; border-color: transparent; margin: 0; padding: .8rem 1rem; }
 	.skill-text button { align-self: end; margin: .4rem; }
 	#delete-skill { margin-left: auto; }
+	/* The marketplace: one box per repository, and the changes of a skill before they are accepted. */
+	#skill-tabs { margin-bottom: 1.4rem; }
+	.skill .from { font-size: .88rem; margin-top: .45rem; }
+	.new { color: var(--accent); }
+	.tag { font-size: .82rem; font-weight: 400; border: 1px solid #3a3a3a; color: var(--dim); padding: .05rem .5rem; }
+	.tag.user { color: var(--accent); border-color: var(--accent); }
+	.tag.official { color: #000; background: var(--accent); border-color: var(--accent); }
+	.updates:not([hidden]) { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; justify-content: space-between; border: 1px solid var(--accent); padding: .8rem 1.2rem; margin-bottom: 1.4rem; }
+	.market-tools { gap: .8rem; margin: 0 0 1.4rem; }
+	.market-tools input { flex: 1 1 16rem; min-width: 0; }
+	.repo { border: 1px solid var(--line); margin-bottom: 1.4rem; }
+	.repo > header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .9rem 1.2rem; background: #0a0a0a; }
+	.repo > header b { color: var(--bright); overflow-wrap: anywhere; }
+	.repo > header .switch { margin-left: auto; }
+	.repo .skill { border-width: 1px 0 0; margin: 0; }
+	.repo .foot { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; border-top: 1px solid var(--line); padding: .6rem 1.2rem; }
+	.repo .foot details { margin: 0; flex-basis: 100%; overflow-wrap: anywhere; }
+	.repo .foot .error { margin: 0; flex-basis: 100%; color: var(--error); }
+	.note { border-left: 2px solid var(--accent); padding: .2rem 1rem; margin: 1.2rem 0; max-width: 80ch; overflow-wrap: anywhere; }
+	.diff { background: #0a0a0a; border: 1px solid var(--line); margin: .6rem 0 1.4rem; font-size: .92rem; }
+	.diff > header { padding: .5rem 1rem; border-bottom: 1px solid var(--line); color: var(--bright); overflow-wrap: anywhere; }
+	.diff div { position: relative; min-height: 1.6em; padding: 0 1rem 0 2.2rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dim); }
+	.diff div::before { content: attr(data-kind); position: absolute; left: 1rem; }
+	.diff [data-kind="+"] { color: var(--accent); background: var(--accent-soft); }
+	.diff [data-kind="-"] { color: var(--error); background: rgba(240, 112, 106, .09); }
+	dialog { box-sizing: border-box; width: calc(100% - 2rem); max-width: 44rem; background: var(--bg); color: var(--text); border-color: var(--accent); }
+	dialog::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(5px); }
+	dialog label { display: block; }
+	dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .4rem; }
+	dialog form { display: block; }
 	details { margin: 1rem 0 0; color: var(--dim); }
 	summary { cursor: pointer; }
 	pre { font: inherit; font-size: .9rem; color: var(--text); border-left: 2px solid var(--line); padding-left: 1rem; overflow-x: auto; }
@@ -247,6 +277,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		.skill-files { border-right: 0; border-bottom: 1px solid var(--line); }
 		.skill-files button { min-height: 2.8rem; }
 		#delete-skill { margin-left: 0; }
+		.repo > header .switch { margin-left: 0; width: 100%; }
 		table { display: block; overflow-x: auto; }
 	}
 </style>
@@ -507,6 +538,11 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<div id="skill-list">
 		<h2 data-i18n>Skills</h2>
 		<p class="skill-intro" data-i18n>A skill is a set of instructions for your agent. It first reads “When to use it”, then opens the rest only if the task matches.</p>
+		<div class="subtabs admin-only" id="skill-tabs" role="tablist">
+			<button type="button" role="tab" data-skill-tab="mine" aria-selected="true" data-i18n>My skills</button>
+			<button type="button" role="tab" data-skill-tab="market" aria-selected="false" data-i18n>Marketplace</button>
+		</div>
+		<div id="my-skills">
 		<div id="skills-empty" class="panel" hidden>
 			<h3 data-i18n>No skill yet</h3>
 			<p class="hint" data-i18n>For example “deploy-checklist”: the steps to follow before each release.</p>
@@ -521,12 +557,52 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 			<button type="button" id="import-skill" data-i18n>Import a .zip</button>
 			<input type="file" id="skill-zip" accept=".zip" hidden aria-hidden="true">
 		</div>
+		<div id="skill-updates" class="updates admin-only" hidden></div>
 		<div id="skills"></div>
+		</div>
+		<div id="market" hidden>
+			<div id="market-empty" class="blurred" hidden>
+				<div class="example" aria-hidden="true" inert>
+					<div class="repo"><header><b>example/writing-tools</b><span class="tag">✓</span></header>
+						<div class="skill"><div><h3>release-notes</h3><p>To write the notes of a new version.</p></div><span class="hint">41 tokens</span></div>
+						<div class="skill"><div><h3>changelog</h3><p>To keep the list of changes up to date.</p></div><span class="hint">38 tokens</span></div></div>
+					<div class="repo"><header><b>example/python-skills</b><span class="tag">✓</span></header>
+						<div class="skill"><div><h3>python-tests</h3><p>To write or fix Python tests.</p></div><span class="hint">36 tokens</span></div>
+						<div class="skill"><div><h3>python-packaging</h3><p>To publish a Python package.</p></div><span class="hint">33 tokens</span></div></div>
+				</div>
+				<div class="popup panel">
+					<h3 data-i18n>The marketplace is not loaded yet</h3>
+					<p data-i18n>Free-Context could not read the repositories on GitHub. The skills already installed keep working.</p>
+					<div class="actions"><button type="button" class="fill" data-market-look data-i18n>Try again</button></div>
+				</div>
+			</div>
+			<div id="market-list" hidden>
+				<form class="market-tools" id="add-repo">
+					<input name="repo" required placeholder="github:owner/repo" aria-label="github:owner/repo">
+					<button class="primary" data-i18n>Add a repository</button>
+					<input type="search" id="market-search">
+					<button type="button" data-market-look data-i18n>Look for updates</button>
+				</form>
+				<div id="repos"></div>
+			</div>
+		</div>
 	</div>
+	<div id="skill-review" hidden></div>
+	<dialog id="verify-repo" class="panel" aria-labelledby="verify-title">
+		<h3 id="verify-title"></h3>
+		<p data-i18n>Its new versions will install <b>by themselves</b>, 3 days after Free-Context sees them.</p>
+		<p data-i18n>A skill gives orders to your agent. Do this only if you know the author.</p>
+		<p class="hint" data-i18n>A new or changed script, a new site or hidden characters are always shown to you first. You can take this back at any time.</p>
+		<form method="dialog">
+			<label><span data-i18n>Type the repository's name to confirm</span> <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+			<div class="actions"><button class="fill" value="yes" data-i18n>Mark as verified</button><button type="button" data-close-verify data-i18n>Cancel</button></div>
+		</form>
+	</dialog>
 	<div id="skill-open" hidden>
 		<button type="button" data-close-skill data-i18n>← All skills</button>
 		<div class="skill-head"><h3 id="skill-title"></h3><span id="skill-state"></span></div>
 		<p class="hint" id="skill-origin"></p>
+		<div id="skill-history"></div>
 		<form id="skill-form">
 			<label id="skill-name"><span data-i18n>Name</span> <small data-i18n>Short, in lowercase, with hyphens.</small>
 				<input name="name" pattern="[a-z0-9](?:[a-z0-9\\-]{0,62}[a-z0-9])?" placeholder="deploy-checklist"></label>
@@ -630,6 +706,23 @@ const SERVER_TEXTS = {
 	zipOutside: "{path}: leads out of the .zip.",
 	zipLink: "{path}: a link, not a file.",
 	zipPassword: "This .zip is protected by a password.",
+	repoFormat: "Write the repository as github:owner/repo, e.g. github:Capitaine-steeve78/free-context.",
+	repoKnown: "{repo} is already in the list.",
+	repoUnknown: "GitHub has no public repository of that name.",
+	repoEmpty: "{repo} is empty.",
+	repoTaken: "Another repository has taken this name: nothing more is read from it. Remove it, then add it again if you trust the new one.",
+	repoUnread: "{repo} has not been read yet: try again later.",
+	repoMany: "This repository holds more than 300 skills.",
+	repoBig: "The skills of this repository are too big: over 30 MB.",
+	repoHuge: "Too big: over {size} MB.",
+	repoTwice: 'Another skill of this repository is named "{name}".',
+	githubLimit: "GitHub limits the number of requests: try again later.",
+	githubOffline: "GitHub cannot be reached.",
+	githubStatus: "GitHub answered {status}.",
+	skillMoved: "This skill has just changed: read it again.",
+	skillBlocked: "The skill {name} is blocked: {reason}",
+	versionGone: "This version is no longer kept.",
+	repoConfirm: "Type the repository's name to confirm.",
 	noAnswer: "The team server {server} does not answer: {error}",
 	olderServer: "The team server {server} is older than this machine: update it to see its data here.",
 };
@@ -1459,18 +1552,170 @@ async function loadCode() {
 	if (chosen) select.value = chosen;
 }
 
-/** The list of skills; the one open, if any, stays as it is. */
+let skillTab = "mine";
+/** The list of skills, or the marketplace; the one open, if any, stays as it is. */
 async function loadSkills() {
+	for (const b of document.querySelectorAll("[data-skill-tab]")) b.setAttribute("aria-selected", String(b.dataset.skillTab === skillTab));
+	document.getElementById("my-skills").hidden = skillTab !== "mine";
+	document.getElementById("market").hidden = skillTab !== "market";
+	if (skillTab === "market") return loadMarket();
 	const skills = await api("api/skills");
 	document.getElementById("skills-empty").hidden = skills.length > 0 || isMember();
 	const create = document.getElementById("new-skill");
 	create.textContent = skills.length ? t("+ New skill") : t("Create my first skill");
 	create.className = skills.length ? "primary" : "fill";
+	const updates = skills.filter((s) => s.origin?.update?.due === null);
+	const box = document.getElementById("skill-updates");
+	box.hidden = updates.length === 0;
+	if (updates.length) box.innerHTML = '<span class="new">' + escape(updates.length === 1 ? t("1 update waits for your agreement.") : t("{n} updates wait for your agreement.", { n: updates.length })) + "</span>" +
+		reviewButton(t("See what changes"), updates[0].origin.repo, updates[0].name, "fill");
 	document.getElementById("skills").innerHTML = skills.map((s) =>
-		'<div class="skill"><div><h3>' + escape(s.name) + "</h3><p>" + escape(s.description) + "</p></div>" + skillSwitch(s) +
-		button(t("Open"), 'data-open-skill="' + escape(s.name) + '" aria-label="' + escape(t("Open {name}", { name: s.name })) + '"') + "</div>").join("") ||
+		'<div class="skill"><div><h3>' + escape(s.name) + "</h3><p>" + escape(s.description) + "</p>" +
+		(s.origin ? '<p class="from">' + originText(s.origin) + "</p>" : "") + "</div>" + skillSwitch(s) +
+		(s.origin?.update?.due === null && !isMember()
+			? reviewButton(t("See the update"), s.origin.repo, s.name, "primary")
+			: button(t("Open"), 'data-open-skill="' + escape(s.name) + '" aria-label="' + escape(t("Open {name}", { name: s.name })) + '"')) + "</div>").join("") ||
 		(isMember() ? '<p class="empty">' + escape(t("No skill yet: an admin of the team can add some.")) + "</p>" : "");
 }
+
+const day = (ms) => new Date(ms).toLocaleDateString(language, { day: "numeric", month: "short", year: "numeric" });
+
+/** Where a skill comes from and what happens to it, as HTML. */
+function originText({ repo, given, modified, blocked, update, at }) {
+	const parts = [escape(given ? t("Given with Free-Context") : repo), escape(t("version of {date}", { date: day(at) }))];
+	if (blocked !== undefined) parts.push('<span class="error">' + escape(t("Blocked: {reason}", { reason: blocked })) + "</span>");
+	if (modified) parts.push(escape(t("changed here, no longer updates by itself")));
+	if (update) parts.push('<span class="new">' + escape(update.due === null ? t("update ready") : t("updates by itself on {date}", { date: day(update.due) })) + "</span>");
+	return parts.join(" · ");
+}
+
+// --- The marketplace: the repositories followed, and their skills ---
+const REPO_SKILLS = 3;
+let repos = [];
+/** The repositories whose skills are all shown. */
+const unfolded = new Set();
+const skillPath = (repo, name) => "api/market/skills/" + repo + "/" + encodeURIComponent(name);
+const reviewButton = (label, repo, name, style = "") =>
+	button(label, 'class="' + style + '" data-review="' + escape(name) + '" data-repo="' + escape(repo) + '" aria-label="' + escape(label + " " + name) + '"');
+const VERIFIED = { official: () => t("✓ Verified by Free-Context"), user: () => who.place === "local" ? t("✓ Verified by you") : t("✓ Verified by an admin") };
+const verifiedTag = (verified) => '<span class="tag ' + (verified ?? "") + '">' + escape(VERIFIED[verified]?.() ?? t("Not verified")) + "</span>";
+
+async function loadMarket() {
+	repos = await api("api/market");
+	const loaded = repos.some((r) => r.read);
+	document.getElementById("market-empty").hidden = loaded;
+	document.getElementById("market-list").hidden = !loaded;
+	showRepos();
+}
+
+function showRepos() {
+	marketSearch.placeholder = t("Search a skill");
+	marketSearch.setAttribute("aria-label", marketSearch.placeholder);
+	const words = document.getElementById("market-search").value.toLowerCase().split(/s+/).filter(Boolean);
+	const matches = (r, s) => words.every((w) => (s.name + " " + s.description + " " + r.repo).toLowerCase().includes(w));
+	document.getElementById("repos").innerHTML = repos.map((r) => {
+		const skills = r.skills.filter((s) => matches(r, s));
+		return words.length && !skills.length ? "" : repoBox(r, skills);
+	}).join("") || '<p class="empty">' + escape(t("No skill with these words.")) + "</p>";
+}
+
+function repoBox(r, skills) {
+	const name = 'data-repo="' + escape(r.repo) + '"';
+	const all = unfolded.has(r.repo);
+	const foot = [
+		r.error ? '<p class="error">' + escape(serverText(r.error)) + "</p>" : "",
+		skills.length > REPO_SKILLS ? button(all ? t("See less") : t("See more ({n})", { n: skills.length - REPO_SKILLS }), name + ' data-unfold aria-expanded="' + all + '"') : "",
+		r.own && r.verified !== "official" ? button(r.verified ? t("Remove my verification") : t("Mark as verified"), name + ' data-verify="' + !r.verified + '"') : "",
+		r.own ? button(t("Remove the repository"), name + ' class="danger" data-remove-repo') : "",
+		r.elsewhere.length ? '<span class="hint">' + escape(t("Other skills are in: {repos}. Add these repositories to get them.", { repos: r.elsewhere.join(", ") })) + "</span>" : "",
+		r.refused.length ? "<details><summary>" + escape(t("Skills refused: {n}", { n: r.refused.length })) + "</summary>" +
+			r.refused.map(({ path, reason }) => "<p>" + escape(path + " : " + serverText(reason)) + "</p>").join("") + "</details>" : "",
+	].join("");
+	return '<div class="repo"><header><b>' + escape(r.repo) + "</b>" + verifiedTag(r.verified) +
+		button(t("Automatic updates"), name + ' class="switch" role="switch" aria-checked="' + r.auto + '" data-auto') + "</header>" +
+		skills.slice(0, all ? undefined : REPO_SKILLS).map((s) =>
+			'<div class="skill"><div><h3>' + escape(s.name) + "</h3><p>" + escape(s.description) + "</p>" +
+			(s.blocked !== undefined ? '<p class="from error">' + escape(t("Blocked: {reason}", { reason: s.blocked })) + "</p>" : "") + "</div>" +
+			'<span class="hint">' + escape(t("{n} tokens / session", { n: s.tokens })) + "</span>" +
+			(s.installed ? button(t("Open"), 'data-open-skill="' + escape(s.name) + '" aria-label="' + escape(t("Open {name}", { name: s.name })) + '"')
+				: reviewButton(t("Install"), r.repo, s.name, "primary")) + "</div>").join("") +
+		(foot ? '<div class="foot">' + foot + "</div>" : "") + "</div>";
+}
+
+/** Changes a repository of the list, then shows it again. */
+const changeRepo = (body, message) => act(() => api("api/market/repos", "PUT", body), message);
+
+const verifyDialog = document.getElementById("verify-repo");
+function askVerify(repo) {
+	document.getElementById("verify-title").textContent = t("Mark {repo} as verified?", { repo });
+	verifyDialog.dataset.repo = repo;
+	verifyDialog.querySelector("form").reset();
+	verifyDialog.showModal();
+}
+verifyDialog.querySelector("form").addEventListener("submit", (event) =>
+	changeRepo({ repo: verifyDialog.dataset.repo, verified: true, confirm: event.target.elements.confirm.value.trim() }, t("Repository verified.")));
+
+async function lookNow() {
+	status(t("Checking…"), true);
+	await act(() => api("api/market/look", "POST", {}), t("The repositories are up to date."));
+}
+
+/** One place for the files changed between two versions. */
+const diffHtml = (files) => files.map((f) =>
+	'<div class="diff"><header>' + escape(f.path) + (f.state === "changed" ? "" : ' <span class="tag user">' + escape(f.state === "new" ? t("new file") : t("deleted file")) + "</span>") + "</header>" +
+	f.lines.map(([kind, text]) => '<div data-kind="' + kind + '">' + escape(text) + "</div>").join("") + "</div>").join("");
+
+/** A version of a skill, shown whole or as what it changes, before it is installed. */
+let review = null;
+async function showReview(repo, name) {
+	review = await api(skillPath(repo, name));
+	const { risks } = review;
+	const look = [
+		risks.scripts.length && t("scripts: {files}", { files: risks.scripts.join(", ") }),
+		risks.sites.length && t("sites it names: {sites}", { sites: risks.sites.join(", ") }),
+		risks.hidden.length && t("hidden characters, written as ⟨U+…⟩, in: {files}", { files: risks.hidden.join(", ") }),
+	].filter(Boolean);
+	const box = document.getElementById("skill-review");
+	box.innerHTML = button(t("← All skills"), "data-close-review") +
+		'<div class="skill-head"><h3>' + escape(name) + "</h3>" + verifiedTag(review.verified) + "</div>" +
+		'<p class="hint">' + escape(review.repo + " · " + (review.from && review.installed
+			? t("installed version {from} ({date}) · new version {to}", { from: review.from.commit.slice(0, 7), date: day(review.from.at), to: review.commit.slice(0, 7) })
+			: t("version {to}", { to: review.commit.slice(0, 7) }))) + "</p>" +
+		'<p class="note">' + escape(review.installed ? t("Here is what changes.") : t("Your agent will follow what this skill says: read it before installing it.")) +
+			(look.length ? "<br>" + escape(t("Look closely at:")) + "<br>" + look.map((l) => "– " + escape(l)).join("<br>") : "") + "</p>" +
+		(review.replaces ? '<p class="note">' + escape(review.replaces === "modified"
+			? t("You changed this skill: installing this version replaces your text, which stays in the previous versions.")
+			: t("You already have another skill of this name: this one takes its place, and the other stays in the previous versions.")) + "</p>" : "") +
+		(review.blocked !== undefined ? '<p class="error">' + escape(t("Blocked: {reason}", { reason: review.blocked })) + "</p>" : "") +
+		diffHtml(review.files) +
+		'<div class="actions">' + (review.blocked === undefined ? button(review.replaces ? t("Replace") : review.installed ? t("Install this version") : t("Install"), 'class="fill" data-accept') : "") +
+			(review.installed ? button(t("Skip this version"), "data-skip") : "") + "</div>";
+	document.getElementById("skill-list").hidden = document.getElementById("skill-open").hidden = true;
+	box.hidden = false;
+	scrollTo(0, 0);
+	document.querySelector("[data-close-review]").focus();
+}
+function closeReview() {
+	review = null;
+	document.getElementById("skill-review").hidden = true;
+	document.getElementById("skill-list").hidden = false;
+}
+/** The agreement given on the review, then back to the list. */
+const agree = (work, message) => act(async () => { await work(review); closeReview(); }, message);
+
+/** Under an open skill: the versions it replaced, each with what has changed since. */
+async function showHistory(name, count) {
+	const box = document.getElementById("skill-history");
+	box.innerHTML = "";
+	if (!count || isMember()) return;
+	const versions = await api("api/market/versions/" + encodeURIComponent(name));
+	if (skill?.name !== name) return; // closed meanwhile
+	box.innerHTML = "<details><summary>" + escape(t("Previous versions ({n})", { n: versions.length })) + "</summary>" + versions.map((v) =>
+		'<div class="skill-head"><span>' + escape([v.from || t("Written here"), t("replaced on {date}", { date: day(v.at) })].join(" · ")) + "</span>" +
+		button(t("Go back to this version"), 'type="button" class="go-back" data-restore="' + escape(v.hash) + '"') + "</div>" +
+		'<p class="hint">' + escape(t("What has changed since:")) + "</p>" + diffHtml(v.files)).join("") + "</details>";
+}
+
 
 /** Its state, which an admin changes with a click. */
 function skillSwitch({ name, enabled }) {
@@ -1521,6 +1766,7 @@ function showSkill({ name = null, enabled = true, when = "", content = "", files
 	document.getElementById("skill-title").textContent = name ?? (origin ? t("Imported skill") : t("New skill"));
 	document.getElementById("skill-state").innerHTML = name === null ? "" : skillSwitch(skill);
 	document.getElementById("skill-origin").textContent = origin;
+	document.getElementById("skill-history").innerHTML = "";
 	document.getElementById("save-skill").textContent = name === null ? t("Create the skill") : t("Save");
 	document.getElementById("delete-skill").hidden = name === null;
 	document.getElementById("skill-list").hidden = true;
@@ -1532,8 +1778,11 @@ function showSkill({ name = null, enabled = true, when = "", content = "", files
 
 async function openSkill(name) {
 	const [{ content, files }, list] = await Promise.all([api(skillUrl(name)), api("api/skills")]);
+	const { origin } = list.find((s) => s.name === name) ?? {};
 	const { description, enabled } = list.find((s) => s.name === name);
 	showSkill({ name, enabled, when: description, content, files });
+	if (origin) document.getElementById("skill-origin").innerHTML = originText(origin);
+	await showHistory(name, origin?.versions);
 }
 
 /** Shows one text of the skill in the editor, read from the server the first time. */
@@ -1812,6 +2061,28 @@ document.addEventListener("click", (event) => {
 	else if ("reload" in d) reloadPage();
 	else if (d.openSkill) { status("", true); openSkill(d.openSkill).catch((error) => status(error.message, false)); }
 	else if ("closeSkill" in d) { status("", true); closeSkill(); }
+	else if (d.skillTab) { status("", true); skillTab = d.skillTab; loadTab("skills"); }
+	else if (d.review) { status("", true); showReview(d.repo, d.review).catch((error) => status(error.message, false)); }
+	else if ("closeReview" in d) { status("", true); closeReview(); loadTab("skills"); }
+	else if ("accept" in d) agree(({ repo, name, hash, replaces }) => api(skillPath(repo, name), "POST", { hash, replace: replaces !== null }), t("Skill {name} installed. Your agent sees it at its next session.", { name: review.name }));
+	else if ("skip" in d) agree(({ name, hash }) => api("api/market/skip", "POST", { name, hash }), t("Version skipped: only a newer one will be shown."));
+	else if (d.restore && !(skillChanged() && !confirm(t("Leave without saving your changes?")))) {
+		const { name } = skill;
+		act(async () => { await api("api/market/versions/" + encodeURIComponent(name), "POST", { hash: d.restore }); hideSkill(); }, t("The skill {name} is back to its previous version.", { name }));
+	}
+	else if ("unfold" in d) { if (!unfolded.delete(d.repo)) unfolded.add(d.repo); showRepos(); }
+	else if ("marketLook" in d) lookNow();
+	else if (d.verify === "true") askVerify(d.repo);
+	else if (d.verify === "false") changeRepo({ repo: d.repo, verified: false }, t("Verification removed: its updates now wait for your agreement."));
+	else if ("closeVerify" in d) verifyDialog.close();
+	else if ("auto" in d) {
+		const auto = target.getAttribute("aria-checked") !== "true";
+		const known = repos.find((r) => r.repo === d.repo)?.verified;
+		if (!auto || known || confirm(t("{repo} is not verified. Let its skills update by themselves, 3 days after each new version?", { repo: d.repo })))
+			changeRepo({ repo: d.repo, auto }, auto ? t("Automatic updates on.") : t("Automatic updates off."));
+	}
+	else if ("removeRepo" in d && confirm(t("Remove {repo}? Its skills stay installed, without updates.", { repo: d.repo })))
+		act(() => api("api/market/repos/remove", "POST", { repo: d.repo }), t("Repository removed."));
 	else if (d.skillText) showSkillText(d.skillText).catch((error) => status(error.message, false));
 	else if (d.toggleSkill) {
 		const enabled = target.getAttribute("aria-checked") !== "true";
@@ -1852,6 +2123,14 @@ document.getElementById("code-search").addEventListener("submit", async (event) 
 	} catch (error) { status(error.message, false); }
 });
 
+const marketSearch = document.getElementById("market-search");
+marketSearch.oninput = showRepos;
+document.getElementById("add-repo").addEventListener("submit", (event) => {
+	event.preventDefault();
+	const { repo } = event.target.elements;
+	status(t("Checking…"), true);
+	act(async () => { await api("api/market/repos", "POST", { repo: repo.value }); repo.value = ""; }, t("Repository added: choose its skills below."));
+});
 document.getElementById("new-skill").onclick = () => { status("", true); showSkill({}); };
 const skillZip = document.getElementById("skill-zip");
 document.getElementById("import-skill").onclick = () => skillZip.click();

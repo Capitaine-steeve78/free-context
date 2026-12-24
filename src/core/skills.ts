@@ -36,6 +36,18 @@ export interface SkillFile {
 	bytes: number;
 }
 
+/** A file beside SKILL.md, with its text. */
+export interface SkillText {
+	path: string;
+	content: string;
+}
+
+/** A skill with all its texts. */
+export interface WholeSkill {
+	content: string;
+	files: SkillText[];
+}
+
 export interface SkillSummary {
 	name: string;
 	description: string;
@@ -96,28 +108,10 @@ export class Skills {
 	saveWhole(
 		name: string,
 		content: string,
-		files: { path: string; content: string }[],
+		files: SkillText[],
 		enabled = true,
 	): void {
-		checkSkill(name, content);
-		const seen = new Set<string>();
-		const problems = files.flatMap((file) => {
-			// Windows and macOS see one file in "A.md" and "a.md".
-			const key = file.path.toLowerCase();
-			const twice = seen.has(key);
-			seen.add(key);
-			return twice
-				? `${file.path}: given twice.`
-				: (fileProblem(file.path, file.content) ?? []);
-		});
-		if (problems.length > 0) throw new Error(problems.join("\n"));
-		checkTotal(
-			content,
-			files.map((f) => ({
-				path: f.path,
-				bytes: Buffer.byteLength(f.content),
-			})),
-		);
+		checkWhole(name, content, files);
 
 		// Written aside, then put in place. The dots keep these folders out of list().
 		const target = join(this.#dir, name);
@@ -163,6 +157,19 @@ export class Skills {
 		};
 		walk(root);
 		return found.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	/** The skill with all its files, or undefined when there is no such skill. */
+	whole(name: string): WholeSkill | undefined {
+		const content = this.read(name);
+		if (content === undefined) return undefined;
+		return {
+			content,
+			files: this.files(name).map(({ path }) => ({
+				path,
+				content: this.readFile(name, path) ?? "",
+			})),
+		};
 	}
 
 	/** One file beside SKILL.md, or undefined when there is none. */
@@ -247,6 +254,30 @@ function checkTotal(content: string, files: SkillFile[]): void {
 		MAX_TOTAL_BYTES
 	)
 		throw new Error("A skill and its files must stay under 1 MB in all.");
+}
+
+/** The checks a skill and all its files must pass. Throws with every refused file, one per line. */
+export function checkWhole(
+	name: string,
+	content: string,
+	files: SkillText[],
+): void {
+	checkSkill(name, content);
+	const seen = new Set<string>();
+	const problems = files.flatMap((file) => {
+		// Windows and macOS see one file in "A.md" and "a.md".
+		const key = file.path.toLowerCase();
+		const twice = seen.has(key);
+		seen.add(key);
+		return twice
+			? `${file.path}: given twice.`
+			: (fileProblem(file.path, file.content) ?? []);
+	});
+	if (problems.length > 0) throw new Error(problems.join("\n"));
+	checkTotal(
+		content,
+		files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content) })),
+	);
 }
 
 /** The checks a skill must pass before it is saved. */

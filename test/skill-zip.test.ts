@@ -1,63 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { crc32, deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { readSkillZip } from "../src/core/skill-zip.js";
 import { frontMatter, Skills } from "../src/core/skills.js";
 import { DASHBOARD_HTML } from "../src/dashboard/page.js";
-
-interface File {
-	path: string;
-	data: string | Buffer;
-	/** What the .zip announces, when it lies. */
-	bytes?: number;
-	mode?: number;
-	flags?: number;
-	stored?: boolean;
-}
-
-/** A .zip with these files, written by hand so that it can also be a wrong one. */
-function zip(...files: File[]): Buffer {
-	const parts: Buffer[] = [];
-	const list: Buffer[] = [];
-	let offset = 0;
-	for (const {
-		path,
-		data,
-		bytes,
-		mode = 0o100644,
-		flags = 0,
-		stored,
-	} of files) {
-		const raw = Buffer.from(data);
-		const packed = stored ? raw : deflateRawSync(raw);
-		const name = Buffer.from(path);
-		const local = Buffer.alloc(30);
-		local.writeUInt32LE(0x04034b50, 0);
-		local.writeUInt16LE(name.length, 26);
-		const entry = Buffer.alloc(46);
-		entry.writeUInt32LE(0x02014b50, 0);
-		entry.writeUInt16LE(flags, 8);
-		entry.writeUInt16LE(stored ? 0 : 8, 10);
-		entry.writeUInt32LE(crc32(raw), 16);
-		entry.writeUInt32LE(packed.length, 20);
-		entry.writeUInt32LE(bytes ?? raw.length, 24);
-		entry.writeUInt16LE(name.length, 28);
-		entry.writeUInt32LE((mode << 16) >>> 0, 38);
-		entry.writeUInt32LE(offset, 42);
-		parts.push(local, name, packed);
-		list.push(entry, name);
-		offset += 30 + name.length + packed.length;
-	}
-	const directory = Buffer.concat(list);
-	const end = Buffer.alloc(22);
-	end.writeUInt32LE(0x06054b50, 0);
-	end.writeUInt16LE(files.length, 10);
-	end.writeUInt32LE(directory.length, 12);
-	end.writeUInt32LE(offset, 16);
-	return Buffer.concat([...parts, directory, end]);
-}
+import { type File, zip } from "./zip.js";
 
 const text = "---\nname: report\ndescription: Monthly report.\n---\n\n1. Go.\n";
 const main = { path: "report/SKILL.md", data: text };
