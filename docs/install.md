@@ -9,7 +9,8 @@ For Claude Code, `install` declares the MCP server (via `claude mcp add`) and ad
 `cat`, `type`, `Get-Content`) and suggests the agent use `ctx_index` then `ctx_search` instead. When
 a Bash or PowerShell command prints more than 10 KB, the whole output goes to the index for 24 hours and the agent
 only sees its start, its end, the lines that look like problems, and the name to search it with
-(`ctx_search` with `source`). The bytes kept out are counted in the stats as "Bash (hook)". Past 2
+(`ctx_search` with `source`, or `free-context search` in the shell when the session has the hooks but
+not the MCP tools, as in the cloud threads of a Claude project). The bytes kept out are counted in the stats as "Bash (hook)". Past 2
 MB, the agent gets its answer at once and the output can be searched a few seconds later. A command
 that only shows source files (`cat`, `sed -n`, `Get-Content`…, not a `.log` or `.csv`) keeps its output up to 50 KB,
 like a file read: cut, the agent would read the same files again.

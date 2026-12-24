@@ -21,6 +21,10 @@
 | `skill_list`, `skill_read` | Les skills de l'équipe : la liste (nom et quand s'en servir), puis les instructions d'un skill à la demande, avec la liste de ses fichiers ; `skill_read` avec `file` en lit un, seulement si besoin. |
 | `code_changes`        | Ce que touchent les modifications non commitées (`git diff`, ou par rapport à une branche), puis ce qui l'utilise. |
 
+Sans les outils MCP, `free-context search <mots> [--source <nom>] [--limit 5]` cherche dans le même
+index depuis le terminal, par les mots seulement. Sur un [client léger](team-server.md), l'index est
+sur le serveur : utiliser `ctx_search`.
+
 Mesuré sur des données générées (`npm run bench`, voir [BENCHMARKS.md](../BENCHMARKS.md)) : un
 log de 3 Mo, un grep de 230 Ko et une page de documentation de 500 Ko arrivent chacun dans le
 contexte en moins de 5 Ko, et la ligne que cherchait l'agent est toujours dans la réponse.
