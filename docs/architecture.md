@@ -15,6 +15,7 @@ The core knows no agent and no model provider.
 | `src/embeddings`| Search by meaning: the built-in model, or Ollama.           |
 | `src/shared`    | The shared team server (MCP over HTTP).                     |
 | `src/client`    | The light client of a shared server.                        |
+| `src/market`    | The skills that come from GitHub repositories, and their updates. |
 | `src/code`      | The code graph (tree-sitter, in WebAssembly).               |
 
 `src/core` never imports `adapters` or `providers`, and only the folders above that need

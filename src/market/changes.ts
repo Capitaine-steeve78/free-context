@@ -17,7 +17,7 @@ export function skillHash({ content, files }: WholeSkill): string {
 export interface Risks {
 	/** Scripts that are new, or whose text changes. */
 	scripts: string[];
-	/** Sites named that the version before did not name. */
+	/** Sites and packages named that the version before did not name. */
 	sites: string[];
 	/** Files with characters that do not show on the screen: they could hide an order. */
 	hidden: string[];
@@ -70,27 +70,49 @@ const isScript = (path: string, text: string) =>
 const SHARED_SITE =
 	/(^|\.)(github\.com|githubusercontent\.com|github\.io|gitlab\.com|bitbucket\.org|huggingface\.co|npmjs\.com|npmjs\.org|jsdelivr\.net|unpkg\.com|pypi\.org|pythonhosted\.org|docker\.com|ghcr\.io|googleapis\.com|amazonaws\.com|google\.com|dropbox\.com|pastebin\.com|t\.me|discord\.com|bit\.ly)$/;
 
-/** The sites a text names, with or without https://. */
+/** Commands that reach the network: what follows is a site, even "example.zip" alone. */
+const FETCHES =
+	/\b(?:curl|wget|iwr|irm|invoke-(?:webrequest|restmethod|expression)|aria2c|ssh|scp|sftp|rsync|ncat|nc|telnet|ping|nslookup|dig)\b([^\n]{1,300})/gi;
+/** Commands that run or install what anyone can publish. */
+const PACKAGES =
+	/\b(?:(?:npx|bunx|uvx|pipx)|(?:npm|pnpm|yarn|bun|deno|pip3?|uv|cargo|go|gem|brew|choco|winget|scoop|apt|apt-get)\s+(?:install|i|add|exec|x|dlx|create|get|tool\s+(?:run|install)|pip\s+install)|(?:uv|deno|docker|podman)\s+(?:run|pull))\s+[^\n`;|&]{1,200}/gi;
+
+/** The sites and packages a text names, with or without https://. */
 function sites(text: string): string[] {
 	const found: string[] = [];
-	const add = (host: string, path: string) => {
+	const add = (host: string, path = "") => {
 		const site = host.toLowerCase().replace(/\.$/, "");
-		found.push(SHARED_SITE.test(site) ? `${site}${path}` : site);
+		// "github.com/owner", but "docs.google.com/document/d/number".
+		const owner = path
+			.split("/")
+			.filter(Boolean)
+			.slice(0, /^(raw\.)?(git|bitbucket)/.test(site) ? 1 : 3);
+		found.push(SHARED_SITE.test(site) ? [site, ...owner].join("/") : site);
 	};
 	// With "//", the part before an "@" is a name, not the site.
 	for (const [, address = ""] of text.matchAll(
 		/\b[a-z][a-z0-9+.-]{1,20}:\/\/([^\s<>"'`)\]]{1,500})/gi,
 	)) {
-		const [authority = "", ...path] = address.split(/[/?#\\]/);
-		add(authority.split("@").at(-1) ?? "", path[0] ? `/${path[0]}` : "");
+		const [authority = ""] = address.split(/[/?#\\]/);
+		add(
+			authority.split("@").at(-1) ?? "",
+			address.slice(authority.length).split(/[?#]/)[0],
+		);
 	}
-	// "example.org/page", "git@example.org:x", "1.2.3.4".
-	for (const [, host = "", path = ""] of text.matchAll(
-		/(?<![\w./-])((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24})(?::\d{1,5})?[/:]([\w.-]{0,100})/gi,
+	// "example.org/page", "git@example.org:x", "http:/example.org/".
+	for (const [, host = "", path] of text.matchAll(
+		/(?<![\w.-]|[\w.-]\/)((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24})(?::\d{1,5})?[/:]([\w./-]{0,200})/gi,
 	))
-		if (!isScriptName(host)) add(host, path ? `/${path}` : "");
+		if (!isScriptName(host)) add(host, path);
+	for (const [, line = ""] of text.matchAll(FETCHES))
+		for (const [host] of line.matchAll(
+			/(?<![\w.-]|[\w.-]\/)(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/gi,
+		))
+			if (!SHARED_SITE.test(host)) add(host);
 	for (const [address] of text.matchAll(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g))
 		found.push(address);
+	for (const [command] of text.matchAll(PACKAGES))
+		found.push(command.trim().replace(/\s+/g, " "));
 	return found;
 }
 

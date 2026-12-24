@@ -36,6 +36,16 @@ npm run bench   # if you touch search, chunking or the tools' output
 2. Add real hook payloads, taken from the agent's public docs, in `test/fixtures/<agent>.json`.
 3. Register it in `src/adapters/index.ts`; `test/adapter-contract.ts` then checks it.
 
+## The official lists of skills
+
+`assets/skill-repos.txt` holds the verified repositories, and `assets/skill-blocks.txt` the skills
+turned off everywhere ([what they do](docs/skills.md)). Installations read them on `main` every hour:
+a change takes effect as soon as it is merged, without a release. Only the owner of the project
+decides what goes in them. After adding a repository, run `node scripts/skill-repos.mjs` to write its
+GitHub number: a line without one is ignored.
+
+A change to a skill of `assets/skills/` also reaches the installations from `main`, after three days.
+
 ## Publishing a release
 
 Do not change the version number by hand, and do not create the release from GitHub's Releases

@@ -13,7 +13,8 @@ Règles par défaut : `rm -rf` sur la racine, le dossier personnel, tout le doss
 joker (bloqué) ; `git push --force` (confirmation, `--force-with-lease` passe) ; lecture d'un
 `.env`, aussi depuis une commande shell ou un script (confirmation) ; écriture hors du dossier du
 projet (confirmation) ; changer les réglages de Claude Code ou lancer `free-context permissions` pour
-autoriser plus (confirmation).
+autoriser plus (confirmation) ; changer la liste des dépôts d'où viennent tes [skills](skills.md)
+(confirmation).
 
 Tu peux en ajouter dans deux fichiers JSON, du plus fort au plus faible :
 

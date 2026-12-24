@@ -11,7 +11,8 @@ the files given to `ctx_index` or shown by `code_context`.
 Default rules: `rm -rf` on the root, the home folder, the whole current folder, or a wildcard
 (blocked); `git push --force` (confirmation, `--force-with-lease` passes); reading a `.env`, also
 from a shell command or a script (confirmation); writing outside the project folder (confirmation);
-changing Claude Code's settings or running `free-context permissions` to allow more (confirmation).
+changing Claude Code's settings or running `free-context permissions` to allow more (confirmation);
+changing the list of repositories your [skills](skills.md) come from (confirmation).
 
 You can add more in two JSON files, from strongest to weakest:
 

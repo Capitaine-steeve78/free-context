@@ -220,7 +220,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	.diff div::before { content: attr(data-kind); position: absolute; left: 1rem; }
 	.diff [data-kind="+"] { color: var(--accent); background: var(--accent-soft); }
 	.diff [data-kind="-"] { color: var(--error); background: rgba(240, 112, 106, .09); }
-	dialog { box-sizing: border-box; width: calc(100% - 2rem); max-width: 44rem; background: var(--bg); color: var(--text); border-color: var(--accent); }
+	dialog.panel { box-sizing: border-box; margin: auto; width: calc(100% - 2rem); max-width: 44rem; background: var(--bg); color: var(--text); border-color: var(--accent); }
 	dialog::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(5px); }
 	dialog label { display: block; }
 	dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .4rem; }
@@ -592,7 +592,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		<h3 id="verify-title"></h3>
 		<p data-i18n>Its new versions will install <b>by themselves</b>, 3 days after Free-Context sees them.</p>
 		<p data-i18n>A skill gives orders to your agent. Do this only if you know the author.</p>
-		<p class="hint" data-i18n>A new or changed script, a new site or hidden characters are always shown to you first. You can take this back at any time.</p>
+		<p class="hint" data-i18n>A new or changed script, a new site or package, or hidden characters are always shown to you first. You can take this back at any time.</p>
 		<form method="dialog">
 			<label><span data-i18n>Type the repository's name to confirm</span> <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 			<div class="actions"><button class="fill" value="yes" data-i18n>Mark as verified</button><button type="button" data-close-verify data-i18n>Cancel</button></div>
@@ -1611,7 +1611,7 @@ async function loadMarket() {
 function showRepos() {
 	marketSearch.placeholder = t("Search a skill");
 	marketSearch.setAttribute("aria-label", marketSearch.placeholder);
-	const words = document.getElementById("market-search").value.toLowerCase().split(/s+/).filter(Boolean);
+	const words = document.getElementById("market-search").value.toLowerCase().split(" ").filter(Boolean);
 	const matches = (r, s) => words.every((w) => (s.name + " " + s.description + " " + r.repo).toLowerCase().includes(w));
 	document.getElementById("repos").innerHTML = repos.map((r) => {
 		const skills = r.skills.filter((s) => matches(r, s));
@@ -1636,7 +1636,7 @@ function repoBox(r, skills) {
 		skills.slice(0, all ? undefined : REPO_SKILLS).map((s) =>
 			'<div class="skill"><div><h3>' + escape(s.name) + "</h3><p>" + escape(s.description) + "</p>" +
 			(s.blocked !== undefined ? '<p class="from error">' + escape(t("Blocked: {reason}", { reason: s.blocked })) + "</p>" : "") + "</div>" +
-			'<span class="hint">' + escape(t("{n} tokens / session", { n: s.tokens })) + "</span>" +
+			'<span class="hint" style="white-space: nowrap">' + escape(t("{n} tokens / session", { n: s.tokens })) + "</span>" +
 			(s.installed ? button(t("Open"), 'data-open-skill="' + escape(s.name) + '" aria-label="' + escape(t("Open {name}", { name: s.name })) + '"')
 				: reviewButton(t("Install"), r.repo, s.name, "primary")) + "</div>").join("") +
 		(foot ? '<div class="foot">' + foot + "</div>" : "") + "</div>";
@@ -1672,7 +1672,7 @@ async function showReview(repo, name) {
 	const { risks } = review;
 	const look = [
 		risks.scripts.length && t("scripts: {files}", { files: risks.scripts.join(", ") }),
-		risks.sites.length && t("sites it names: {sites}", { sites: risks.sites.join(", ") }),
+		risks.sites.length && t("sites or packages it names: {sites}", { sites: risks.sites.join(", ") }),
 		risks.hidden.length && t("hidden characters, written as ⟨U+…⟩, in: {files}", { files: risks.hidden.join(", ") }),
 	].filter(Boolean);
 	const box = document.getElementById("skill-review");

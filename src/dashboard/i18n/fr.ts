@@ -326,8 +326,8 @@ export const FR: Record<string, string> = {
 		"Ses nouvelles versions s'installeront <b>toutes seules</b>, 3 jours après que Free-Context les a vues.",
 	"A skill gives orders to your agent. Do this only if you know the author.":
 		"Un skill donne des ordres à ton agent. Fais-le seulement si tu connais l'auteur.",
-	"A new or changed script, a new site or hidden characters are always shown to you first. You can take this back at any time.":
-		"Un script nouveau ou modifié, un nouveau site ou des caractères cachés te sont toujours montrés avant. Tu peux revenir en arrière quand tu veux.",
+	"A new or changed script, a new site or package, or hidden characters are always shown to you first. You can take this back at any time.":
+		"Un script nouveau ou modifié, un nouveau site, un nouveau paquet ou des caractères cachés te sont toujours montrés avant. Tu peux revenir en arrière quand tu veux.",
 	"Type the repository's name to confirm":
 		"Écris le nom du dépôt pour confirmer",
 	"Mark as verified": "Marquer comme vérifié",
@@ -392,7 +392,7 @@ export const FR: Record<string, string> = {
 	"new file": "nouveau",
 	"deleted file": "supprimé",
 	"scripts: {files}": "des scripts : {files}",
-	"sites it names: {sites}": "des sites cités : {sites}",
+	"sites or packages it names: {sites}": "des sites ou paquets cités : {sites}",
 	"hidden characters, written as ⟨U+…⟩, in: {files}":
 		"des caractères cachés, écrits ⟨U+…⟩, dans : {files}",
 	"installed version {from} ({date}) · new version {to}":

@@ -6,7 +6,7 @@
 //   skill-versions/        the versions replaced, to go back to.
 // Rules an update follows: a skill is what one commit held, nothing moves on its own; an automatic
 // update waits three days, never touches a skill the person changed, and stops for their agreement
-// when it brings a script, a new site or hidden characters (changes.ts).
+// when it brings a script, a new site or package, or hidden characters (changes.ts).
 import {
 	existsSync,
 	mkdirSync,
@@ -158,6 +158,8 @@ export class Market {
 	readonly #skills: Skills;
 	readonly #fetch: typeof fetch;
 	readonly #now: () => number;
+	/** Read once: a repository's file can hold 30 MB. */
+	readonly #caches = new Map<string, Cache>();
 
 	constructor(
 		dataDir: string,
@@ -316,7 +318,7 @@ export class Market {
 			delete state.errors[repoKey(repo)];
 		});
 		if (!this.#followed(this.#lists()).some((l) => isSame(l.repo, repo)))
-			rmSync(this.#cacheFile(repo), { force: true });
+			this.#dropCache(repo);
 	}
 
 	verify(repo: string, verified: boolean): void {
@@ -375,8 +377,13 @@ export class Market {
 	restore(name: string, hash: string): void {
 		const version = this.#versions(name).find((v) => v.hash === hash);
 		if (!version) throw new Error("This version is no longer kept.");
-		const left = this.#read().installed[name]?.hash;
+		const state = this.#read();
+		const left = state.installed[name]?.hash;
 		const { origin } = version;
+		const blocked =
+			origin && this.#lists(state).blocks.get(blockKey(origin.repo, name));
+		if (blocked !== undefined)
+			throw new Error(`The skill ${name} is blocked: ${blocked}`);
 		this.#put(
 			name,
 			version,
@@ -481,7 +488,7 @@ export class Market {
 						}),
 					);
 				else if (id !== line.id) {
-					rmSync(this.#cacheFile(line.repo), { force: true });
+					this.#dropCache(line.repo);
 					throw new Error(
 						"Another repository has taken this name: nothing more is read from it. Remove it, then add it again if you trust the new one.",
 					);
@@ -500,6 +507,7 @@ export class Market {
 	async #fetchInto(line: RepoLine, commit: string): Promise<void> {
 		const found = await fetchSkills(line.repo, commit, this.#fetch);
 		const cache = { ...found, id: line.id, at: this.#now() };
+		this.#caches.delete(this.#cacheFile(line.repo));
 		writeWhole(this.#cacheFile(line.repo), JSON.stringify(cache));
 	}
 
@@ -643,14 +651,20 @@ export class Market {
 
 	/** What was read from this very repository, not from one that had its name. */
 	#cache(line: RepoLine): Cache | undefined {
+		const file = this.#cacheFile(line.repo);
 		try {
-			const cache = JSON.parse(
-				readFileSync(this.#cacheFile(line.repo), "utf8"),
-			) as Cache;
+			const cache: Cache =
+				this.#caches.get(file) ?? JSON.parse(readFileSync(file, "utf8"));
+			this.#caches.set(file, cache);
 			return line.id === undefined || cache.id === line.id ? cache : undefined;
 		} catch {
 			return undefined; // not read yet
 		}
+	}
+
+	#dropCache(repo: string): void {
+		this.#caches.delete(this.#cacheFile(repo));
+		rmSync(this.#cacheFile(repo), { force: true });
 	}
 
 	#versions(name: string): Version[] {

@@ -275,11 +275,11 @@ async function marketApi(
 ): Promise<unknown> {
 	const market = new Market(dataDir);
 	const route = `${method} ${path}`;
-	const [owner = "", repo = "", name = ""] = path
-		.replace(/^\/api\/market\/(skills|versions)\//, "")
-		.split("/")
-		.map(decodeURIComponent);
 	try {
+		const [owner = "", repo = "", name = ""] = path
+			.replace(/^\/api\/market\/(skills|versions)\//, "")
+			.split("/")
+			.map(decodeURIComponent);
 		if (route === "GET /api/market") return market.repos();
 		if (route === "POST /api/market/look") {
 			await market.look(true);

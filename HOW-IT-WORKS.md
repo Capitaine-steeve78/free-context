@@ -64,6 +64,7 @@ The network is only used by:
 - `ctx_fetch_and_index` and `ctx_crawl`, to the site the agent asked for;
 - semantic search, to download its model once (or to your Ollama, if you chose it);
 - updates, to read the newest version on GitHub and download it;
+- the skills you follow and the official lists, read on GitHub ([skills](docs/skills.md));
 - a light client, to your own [team server](docs/team-server.md).
 
 A test fails if any other source file can open a network connection.

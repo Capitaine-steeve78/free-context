@@ -81,10 +81,15 @@ script, whatever its language, not what it does.
   keeps its token in `client.json` (readable by its user only on Linux and macOS).
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the folders that need it (gateway, dashboard, web
-  fetching, semantic search, team server, light client) and the updater can open a network
+  fetching, semantic search, team server, light client, skill repositories) and the updater can open a network
   connection. Semantic search downloads its model once. The updater reads GitHub: every five minutes
   a public file that says which version is the newest ([docs/install.md](docs/install.md#updates)),
   and the releases. It sends nothing about you.
+- A skill from a repository is an order given to the agent. It is installed only once you have seen its
+  text; an update installs by itself only from a repository verified by the project or by you (or if
+  you ask for it), three days after it was seen, and never when it brings a script, a site, a package
+  or hidden characters. These checks read the text and cannot judge an instruction: see
+  [docs/skills.md](docs/skills.md#updates).
 - Dev mode ([docs/development.md](docs/development.md#finding-a-bug-dev-mode)), off by default, writes
   a detailed log on this machine only, for its user alone, with the secrets of known shapes masked.
 
