@@ -24,7 +24,7 @@ The log is in `gateway.sqlite`. Costs use the prices shipped with the version (d
 tokens). To change or add one, edit it in the dashboard (Settings, Gateway) or in `prices.json` in
 the data folder: that file holds only your changes, so a new version still brings its new prices,
 and yours win. `free-context doctor` shows how many models have a price. The dashboard's "$ saved"
-card uses the input price of the first model (yours first). [The shipped
+card uses the input price of the first model (the one chosen in Settings, else yours first). [The shipped
 prices](../assets/prices.json)
 are the Claude API prices of
 2026-12-22, taken from <https://platform.claude.com/docs/en/about-claude/pricing> (cacheWrite is the

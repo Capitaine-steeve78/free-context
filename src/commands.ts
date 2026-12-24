@@ -13,6 +13,7 @@ import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { forgetOffline } from "./client/offline.js";
 import { CodeGraph } from "./code/graph.js";
+import { runConfigScreen } from "./config-screen/terminal.js";
 import { loadConfig } from "./core/config.js";
 import { openRepairable } from "./core/database.js";
 import { errorMessage } from "./core/errors.js";
@@ -67,6 +68,8 @@ const USAGE = `Usage :
   free-context search <words> [--source <name>] [--limit 5]
                                        finds passages in the index, by their words (what the
                                        ctx_search tool does, for an agent that does not have it)
+  free-context config                  shows and changes the settings in the terminal, like the
+                                       dashboard's Settings tab
   free-context doctor                  checks the installation
   free-context version | --version     shows the installed version
   free-context install [--agent <id>] [--scope user|project] [--connect <url> --token <fc_...>]
@@ -164,6 +167,15 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			watchSkills(deps.dataDir);
 			break;
 		}
+		case "config":
+			if (!process.stdin.isTTY || !process.stdout.isTTY) {
+				console.error(
+					"free-context config needs a terminal. Without one, edit the settings in the dashboard: free-context dashboard",
+				);
+				process.exit(2);
+			}
+			await runConfigScreen(loadConfig().dataDir, readClientConfig());
+			break;
 		case "doctor": {
 			const checks = await runDoctor(loadConfig().dataDir);
 			console.log(`Free-Context ${VERSION}\n${formatChecks(checks)}`);
