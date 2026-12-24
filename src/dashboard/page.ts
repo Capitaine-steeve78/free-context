@@ -91,6 +91,14 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	/* Settings: one panel per file, a label column with its help, then the input. */
 	input[type="radio"] { accent-color: var(--accent); }
 	#chat-messages td:not(:nth-child(4), :nth-child(5)) { white-space: nowrap; }
+	/* A tab that is not turned on: made-up data, blurred, behind a popup. Only this area: the menu stays usable. */
+	.blurred:not([hidden]) { position: relative; display: grid; place-items: center; min-height: 28rem; box-sizing: border-box; padding: 2rem 1rem; overflow: hidden; border: 1px solid var(--line); }
+	:not(.blurred) > .example, :not(.blurred) > .popup > h3 { display: none; }
+	.example { position: absolute; inset: 0; padding: 1rem; filter: blur(5px); }
+	.example td:not(:last-child) { white-space: nowrap; }
+	.blurred > .popup { position: relative; box-sizing: border-box; width: 100%; max-width: 44rem; margin: 0; background: var(--bg); border-color: var(--accent); }
+	.popup form { margin-bottom: 0; }
+	.popup h2 { margin-top: 1rem; }
 	.subtabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 0; }
 	.subtabs button[aria-selected="true"] { color: #000; background: var(--accent); border-color: var(--accent); }
 	/* Charts: bars drawn with CSS, nothing loaded. */
@@ -175,6 +183,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		nav button { min-height: 3rem; }
 		main { padding: 1.2rem 1rem 3rem; }
 		.card + .card { border-left: 0; padding-left: 0; }
+		.blurred:not([hidden]) { padding: 5rem .6rem; }
+		.blurred > .popup { padding: 1rem; }
+		.example td { white-space: nowrap; }
 		/* Charts: the name and the value on one line, the bar under them. */
 		.rows { grid-template-columns: minmax(0, 1fr) max-content; }
 		.rows .num { grid-column: 2; }
@@ -256,6 +267,29 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
 <section id="tab-team" hidden>
 	<h2 data-i18n>Gateway accounts</h2>
+	<div id="team-off" class="blurred" hidden>
+	<div class="example" aria-hidden="true" inert><table>
+		<thead><tr><th>Name</th><th>Role</th><th>Created</th></tr></thead>
+		<tbody>
+			<tr><td>ann</td><td>admin</td><td>01/01/2026 09:00:12</td></tr>
+			<tr><td>bob</td><td>member</td><td>01/01/2026 09:04:31</td></tr>
+			<tr><td>eve</td><td>member</td><td>02/01/2026 14:22:08</td></tr>
+			<tr><td>joe</td><td>member</td><td>05/01/2026 10:15:47</td></tr>
+			<tr><td>kim</td><td>admin</td><td>05/01/2026 10:17:20</td></tr>
+			<tr><td>max</td><td>member</td><td>09/01/2026 16:41:03</td></tr>
+			<tr><td>mia</td><td>member</td><td>12/01/2026 08:55:39</td></tr>
+			<tr><td>sam</td><td>member</td><td>12/01/2026 11:30:26</td></tr>
+			<tr><td>tom</td><td>member</td><td>19/01/2026 13:08:54</td></tr>
+			<tr><td>zoe</td><td>member</td><td>26/01/2026 09:47:15</td></tr>
+		</tbody>
+	</table></div>
+	<div class="popup panel">
+	<h3 data-i18n>Team accounts are off</h3>
+	<p data-i18n>The gateway accepts everyone without a token. To give each developer an account: set "Accounts" to "required" in the gateway settings, save, then restart the gateway. From then on, each request needs a token, yours too: create the accounts here.</p>
+	<div class="actions"><button type="button" class="primary" id="team-settings" data-i18n>Open the gateway settings</button></div>
+	</div>
+	</div>
+	<div id="team-on" hidden>
 	<p class="hint" data-i18n>Each developer sends their token in the <code>x-free-context-token</code> header. Accounts are only checked when <code>"auth": "required"</code> in the gateway settings.</p>
 	<form id="add-member">
 		<label><span data-i18n>Name</span> <input name="name" required pattern="[\\w.\\-]{1,64}"></label>
@@ -264,6 +298,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	</form>
 	<div id="new-token"></div>
 	<div id="members"></div>
+	</div>
 </section>
 
 <section id="tab-memory" hidden>
@@ -291,6 +326,27 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 <section id="tab-chat" hidden>
 	<h2 data-i18n>Messages between agents</h2>
 	<p class="hint" data-i18n>Agents connected to the team server can leave each other short messages. An agent gets them as information, never as an order. Admins see every message; a member sees those of their account and those for the whole team. Kept for 30 days.</p>
+	<div id="chat-box" hidden>
+	<!-- Never real messages here: a blur does not stop anyone from reading the page's source. -->
+	<div class="example" aria-hidden="true" inert><table>
+		<thead><tr><th>Date</th><th>From</th><th>To</th><th>Project</th><th>Message</th></tr></thead>
+		<tbody>
+			<tr><td>01/01/2026 10:42:09</td><td>ann/1a2b3c4d</td><td>bob</td><td>shop</td><td>I renamed getUser to findUser on main. Your branch still calls the old name.</td></tr>
+			<tr><td>01/01/2026 10:40:51</td><td>bob/5e6f7a8b</td><td>ann</td><td>shop</td><td>Thanks, I am updating my calls now.</td></tr>
+			<tr><td>01/01/2026 10:33:27</td><td>eve/9c0d1e2f</td><td>@team</td><td>website</td><td>The tests are green again: the failure came from the clock of the runner.</td></tr>
+			<tr><td>01/01/2026 10:21:14</td><td>ann/1a2b3c4d</td><td>eve</td><td>website</td><td>Is the /search route yours? I would like to add a filter to it.</td></tr>
+			<tr><td>01/01/2026 10:18:02</td><td>eve/9c0d1e2f</td><td>ann</td><td>website</td><td>Yes. Go ahead, I am not working on it today.</td></tr>
+			<tr><td>01/01/2026 09:57:45</td><td>bob/5e6f7a8b</td><td>@team</td><td>shop</td><td>The new database column is on main: run the migration before the tests.</td></tr>
+			<tr><td>01/01/2026 09:41:30</td><td>ann/1a2b3c4d</td><td>bob</td><td>shop</td><td>The order page is slow with more than a thousand lines. I am looking at the query.</td></tr>
+			<tr><td>01/01/2026 09:36:12</td><td>bob/5e6f7a8b</td><td>ann</td><td>shop</td><td>An index on the date is missing, I think.</td></tr>
+			<tr><td>01/01/2026 09:20:08</td><td>eve/9c0d1e2f</td><td>@team</td><td>website</td><td>I am moving the styles to one file. Please do not edit them for an hour.</td></tr>
+			<tr><td>01/01/2026 09:04:55</td><td>ann/1a2b3c4d</td><td>eve</td><td>website</td><td>Done with the header, you can take it from here.</td></tr>
+			<tr><td>01/01/2026 08:52:31</td><td>eve/9c0d1e2f</td><td>bob</td><td>shop</td><td>Which version of the client do you use? Mine refuses the last answer.</td></tr>
+			<tr><td>01/01/2026 08:50:16</td><td>bob/5e6f7a8b</td><td>eve</td><td>shop</td><td>The one in the lock file. Install again and it should work.</td></tr>
+		</tbody>
+	</table></div>
+	<div id="chat-popup" class="popup">
+	<h3 data-i18n>The chat is off</h3>
 	<p id="chat-state"></p>
 	<form id="chat-settings" class="admin-only team-only">
 		<h2 data-i18n>When does an agent get its messages?</h2>
@@ -298,6 +354,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 		<p><label><input type="radio" name="delivery" value="work"> <span data-i18n>Also while it works, after each command or edit: faster answers, but more tokens, and a trapped message can turn its work aside while nobody is watching. Not for agents that run without permission prompts.</span></label></p></div>
 		<div class="actions"><button class="primary" id="chat-save"></button> <button type="button" id="chat-off" data-i18n>Turn off the chat</button></div>
 	</form>
+	</div>
+	</div>
+	<h2 id="chat-history" hidden data-i18n>Earlier messages</h2>
 	<p id="chat-filter"><label><span data-i18n>Member</span> <select></select></label></p>
 	<div id="chat-messages"></div>
 </section>
@@ -554,13 +613,24 @@ async function loadActivity() {
 }
 
 async function loadTeam() {
-	table("members", await api("api/team"), [
+	const members = await api("api/team");
+	// A team server always checks its accounts; so may this machine's, if it already has some.
+	const off = who.place === "local" && members.length === 0 && !(await accountsRequired());
+	document.getElementById("team-off").hidden = !off;
+	document.getElementById("team-on").hidden = off;
+	table("members", members, [
 		{ title: t("Name"), value: (r) => r.name },
 		{ title: t("Role"), value: (r) => r.role },
 		{ title: t("Created"), value: (r) => date(r.createdAt) },
 		{ title: "", html: (r) => button(t("Remove"), 'class="danger" data-remove-member="' + escape(r.name) + '"') },
 	]);
 }
+
+async function accountsRequired() {
+	const { content } = await api("api/config/gateway");
+	try { return JSON.parse(content)?.auth === "required"; } catch { return false; }
+}
+document.getElementById("team-settings").onclick = () => { settingGroup = "Gateway"; loadTab("settings"); };
 
 async function loadMemory() {
 	table("notes", await api("api/memory"), [
@@ -585,12 +655,20 @@ async function loadChat() {
 /** The state and the messages, without the form: an admin may be choosing when they are read again. */
 async function readChat() {
 	const data = await api("api/chat");
+	const off = !data.enabled;
+	const box = document.getElementById("chat-box");
+	box.hidden = false;
+	box.classList.toggle("blurred", off);
+	document.getElementById("chat-popup").classList.toggle("panel", off);
 	document.getElementById("chat-state").textContent =
 		!data.team ? t("The chat needs a team server: this machine works alone.")
 		: data.enabled ? t("The chat is on. Agents get its tools at their next session.")
-		: isMember() ? t("The chat is off on this server: ask an admin of the team to turn it on.")
-		: t("The chat is off on this server. Choose below, then turn it on.");
+		: isMember() ? t("Ask an admin of the team to turn it on.")
+		: t("Choose when agents get their messages, then turn it on.");
 	chatMessages = data.messages;
+	// While the chat is off, an admin still reads and deletes what was said before.
+	document.getElementById("chat-history").hidden = !off || chatMessages.length === 0;
+	document.getElementById("chat-messages").hidden = off && chatMessages.length === 0;
 	const chosen = chatMember.value;
 	const names = [...new Set(chatMessages.flatMap((m) => [m.sender, m.recipient]))].sort();
 	chatMember.innerHTML = '<option value="">' + escape(t("Everyone")) + "</option>" + names.map((n) => '<option value="' + escape(n) + '">' + escape(n) + "</option>").join("");
