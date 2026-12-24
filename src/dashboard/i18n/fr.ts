@@ -141,6 +141,8 @@ export const FR: Record<string, string> = {
 	"Indexed projects": "Projets indexés",
 	"Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.":
 		"Les projets sont indexés quand l'agent utilise <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> ou <code>code_changes</code> : seuls les fichiers modifiés sont relus.",
+	"No project yet. Ask your agent a question about your code: the project will show up here, with a search for its symbols.":
+		"Aucun projet pour l'instant. Posez à votre agent une question sur votre code : le projet apparaîtra ici, avec une recherche de ses symboles.",
 	"Find a symbol": "Trouver un symbole",
 	Project: "Projet",
 	Words: "Mots",
