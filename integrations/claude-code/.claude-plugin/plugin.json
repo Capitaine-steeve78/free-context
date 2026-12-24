@@ -1,6 +1,6 @@
 {
 	"name": "free-context",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"description": "Keeps large tool outputs out of coding agents' context. Free, self-hostable MCP server.",
 	"author": {
 		"name": "Capitaine-steeve78"
