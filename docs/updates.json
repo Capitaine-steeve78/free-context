@@ -1,22 +1,22 @@
 {
 	"stable": {
-		"version": "0.9.3",
-		"publishedAt": "2026-12-24T16:44:09Z",
+		"version": "0.9.4",
+		"publishedAt": "2026-12-24T17:31:56Z",
 		"files": {
-			"free-context-linux-arm64": "6f51ca83868360ac51408e384fe1c7d5c85e9aad50a3cb1954d4fa97d27ad43b",
-			"free-context-linux-x64": "9f8ad4466786d6b9606759a8449fab8eaf0fb8404e375a7af23c94132fd9030c",
-			"free-context-macos-arm64": "936215217b204f92d59c81eb1548b02cc3458ec1d7376cd6f6174810999a7a62",
-			"free-context-windows-x64.exe": "1cd929db6e184ea1879494790e05886320f085427e1d4b1eef3ffaddbf5a171f"
+			"free-context-linux-arm64": "92605b98f46ac4765d9e3f32d412aeb6ae68a40479b941266322b13186eb1d2e",
+			"free-context-linux-x64": "2044e39ed3b9edb8ddc0f5d7ad38eef88d44a9e9b44f8fa0cb37078105204ce4",
+			"free-context-macos-arm64": "acb4cbd8183a215f16c7f92156c2ad5da173c1fa2e60ba4d41ae5cbcd59aa0bc",
+			"free-context-windows-x64.exe": "38e6f976a67f72babbcef9fd83843c6257104a27f24172ef5c1074c6787fe4fa"
 		}
 	},
 	"prerelease": {
-		"version": "0.9.3",
-		"publishedAt": "2026-12-24T16:44:09Z",
+		"version": "0.9.4",
+		"publishedAt": "2026-12-24T17:31:56Z",
 		"files": {
-			"free-context-linux-arm64": "6f51ca83868360ac51408e384fe1c7d5c85e9aad50a3cb1954d4fa97d27ad43b",
-			"free-context-linux-x64": "9f8ad4466786d6b9606759a8449fab8eaf0fb8404e375a7af23c94132fd9030c",
-			"free-context-macos-arm64": "936215217b204f92d59c81eb1548b02cc3458ec1d7376cd6f6174810999a7a62",
-			"free-context-windows-x64.exe": "1cd929db6e184ea1879494790e05886320f085427e1d4b1eef3ffaddbf5a171f"
+			"free-context-linux-arm64": "92605b98f46ac4765d9e3f32d412aeb6ae68a40479b941266322b13186eb1d2e",
+			"free-context-linux-x64": "2044e39ed3b9edb8ddc0f5d7ad38eef88d44a9e9b44f8fa0cb37078105204ce4",
+			"free-context-macos-arm64": "acb4cbd8183a215f16c7f92156c2ad5da173c1fa2e60ba4d41ae5cbcd59aa0bc",
+			"free-context-windows-x64.exe": "38e6f976a67f72babbcef9fd83843c6257104a27f24172ef5c1074c6787fe4fa"
 		}
 	},
 	"security": "0.0.0"
