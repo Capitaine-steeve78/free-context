@@ -1,10 +1,18 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { FR } from "../src/dashboard/i18n/fr.js";
 import { DASHBOARD_HTML } from "../src/dashboard/page.js";
-import { CONFIG_FILES } from "../src/dashboard/server.js";
+import { CONFIG_FILES } from "../src/dashboard/settings.js";
 
-/** Every English text of the page that is shown translated. */
+const screenDir = join(import.meta.dirname, "..", "src", "config-screen");
+/** The code of `free-context config`, which shows the same texts and a few of its own. */
+const SCREEN_CODE = readdirSync(screenDir)
+	.map((file) => readFileSync(join(screenDir, file), "utf8"))
+	.join("\n");
+
+/** Every English text of the page and of the terminal screen that is shown translated. */
 function englishTexts(): Set<string> {
 	const texts = new Set<string>();
 	// Fixed texts marked data-i18n.
@@ -16,7 +24,7 @@ function englishTexts(): Set<string> {
 	const literal = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g;
 	const read = (m: RegExpMatchArray) =>
 		m[1] !== undefined ? (JSON.parse(`"${m[1]}"`) as string) : (m[2] as string);
-	for (const m of DASHBOARD_HTML.matchAll(
+	for (const m of (DASHBOARD_HTML + SCREEN_CODE).matchAll(
 		/\bt\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g,
 	))
 		texts.add(

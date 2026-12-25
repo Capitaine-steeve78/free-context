@@ -46,6 +46,31 @@ restent ceux de votre machine : voir [le dashboard d'équipe](team-server.md). C
 demande en plus une clé d'écriture que seule la page servie par le dashboard connaît : un autre site
 ouvert dans votre navigateur ne peut rien changer.
 
+## Les réglages dans un terminal
+
+```sh
+free-context config
+```
+
+L'onglet Réglages sans navigateur, par exemple pour un serveur joint en SSH : les mêmes groupes,
+panneaux, aides et vérifications, en français ou en anglais (la langue du système par défaut, ou celle
+choisie dans l'écran). Les flèches déplacent, Entrée change une valeur, `s` enregistre le panneau où
+vous êtes, `q` quitte et demande d'abord si quelque chose n'est pas enregistré. Suppr remet une valeur
+par défaut. Un `●` marque ce qui n'est pas encore enregistré. Installer une mise à jour, revenir à une
+version précédente et modifier un fichier comme du texte restent dans le dashboard ;
+`free-context update` installe aussi une mise à jour.
+
+Sur un client léger, la commande change les réglages du serveur d'équipe, pour un admin seulement.
+Pour le service créé par le script d'installation, lancez-la avec l'utilisateur du service, sinon elle
+montre vos propres réglages :
+
+```sh
+sudo -u free-context -H /var/lib/free-context/bin/free-context config
+```
+
+L'adresse et le certificat de ce service ne sont pas dans ces réglages : voir [le serveur
+d'équipe](team-server.md).
+
 ## Où sont les données
 
 - Windows : `%USERPROFILE%\.free-context` (avant la 0.3.0 : `%LOCALAPPDATA%\free-context`, recopié

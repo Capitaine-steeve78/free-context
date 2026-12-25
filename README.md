@@ -61,6 +61,7 @@ the install changes](docs/install.md).
 | `free-context team add <name>`    | Creates a team account and shows its token.                         |
 | `free-context install --connect <url> --token <fc_...>` | Makes this machine a light client of a team server. |
 | `free-context remote on\|off`     | Lets Claude.ai and the mobile apps reach the team server, or not.   |
+| `free-context config`             | Shows and changes the settings in the terminal, like the dashboard's Settings tab. |
 | `free-context permissions`       | Chooses which tools Claude Code may use without asking.              |
 | `free-context embeddings`         | Chooses the semantic search model (multilingual, all-languages, light or off). |
 | `free-context update`             | Installs the newest version now (`--check` to only look).           |

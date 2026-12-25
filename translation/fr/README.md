@@ -64,6 +64,7 @@ change](docs/install.md).
 | `free-context team add <nom>`     | Crée un compte d'équipe et affiche son jeton.                       |
 | `free-context install --connect <url> --token <fc_...>` | Fait de cette machine un client léger d'un serveur d'équipe. |
 | `free-context remote on\|off`     | Ouvre ou ferme le serveur d'équipe à Claude.ai et aux applis mobiles. |
+| `free-context config`             | Affiche et change les réglages dans le terminal, comme l'onglet Réglages du dashboard. |
 | `free-context permissions`       | Choisit les outils que Claude Code peut utiliser sans demander.       |
 | `free-context embeddings`         | Choisit le modèle de la recherche sémantique (multilingue, toutes langues, léger ou aucun). |
 | `free-context update`             | Installe tout de suite la dernière version (`--check` pour seulement regarder). |

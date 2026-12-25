@@ -11,11 +11,8 @@ import { Memory } from "../src/core/memory.js";
 import { Skills } from "../src/core/skills.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
-import {
-	CONFIG_FILES,
-	createDashboard,
-	WRITE_KEY_HEADER,
-} from "../src/dashboard/server.js";
+import { createDashboard, WRITE_KEY_HEADER } from "../src/dashboard/server.js";
+import { CONFIG_FILES } from "../src/dashboard/settings.js";
 import { ActivityLog } from "../src/gateway/activity.js";
 import { UserStore } from "../src/gateway/team.js";
 import { createSharedServer } from "../src/shared/http.js";
