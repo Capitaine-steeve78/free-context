@@ -103,7 +103,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx vitest run test/escape.test.ts test/isolation.test.ts test/sandbox.test.ts
-      - run: npm run build:binary -- --out build/fc && node scripts/test-hooks.mjs build/fc
 
   # The standalone binary, built from the node it runs on, so one runner per system. macOS and
   # Linux arm64 only for a release; Windows each time, as its build is the one most likely to break.
