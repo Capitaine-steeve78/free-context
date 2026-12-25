@@ -229,8 +229,8 @@ export const FR: Record<string, string> = {
 	"Projects are indexed when the agent uses <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> or <code>code_changes</code>: only changed files are read again.":
 		"Les projets sont indexés quand l'agent utilise <code>code_context</code>, <code>code_impact</code>, <code>code_search</code> ou <code>code_changes</code> : seuls les fichiers modifiés sont relus.",
 	"No project yet": "Pas encore de projet",
-	"Open your agent in a project in TypeScript, JavaScript or Python, then ask it for example:":
-		"Ouvrez votre agent dans un projet en TypeScript, JavaScript ou Python, puis demandez-lui par exemple :",
+	"Open your agent in a project in TypeScript, JavaScript, Python, Go, Rust or Java, then ask it for example:":
+		"Ouvrez votre agent dans un projet en TypeScript, JavaScript, Python, Go, Rust ou Java, puis demandez-lui par exemple :",
 	"With Free-Context's code_search, find the main functions of this project.":
 		"Avec le code_search de Free-Context, trouve les fonctions principales de ce projet.",
 	"The project then shows up here, with a search for its symbols.":

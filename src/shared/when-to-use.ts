@@ -11,7 +11,7 @@ export function whenToUse(tools: {
 		"Free-Context answers from large files and outputs without filling your context. Choose it over your usual tools for:",
 		...(tools.code
 			? [
-					"- understanding TypeScript, JavaScript or Python code: code_context gives the code of functions, their users and what they use, several in one call, or the outline of a file: instead of grep and reading whole files; code_impact before you change one;",
+					"- understanding TypeScript, JavaScript, Python, Go, Rust or Java code: code_context gives the code of functions, their users and what they use, several in one call, or the outline of a file: instead of grep and reading whole files; code_impact before you change one;",
 				]
 			: []),
 		...(tools.runs
