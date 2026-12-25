@@ -117,6 +117,32 @@ Each member's command outputs and the texts they index with `ctx_index` are thei
 others' searches do not find them. Web pages (`ctx_fetch_and_index`, `ctx_crawl`) are shared by
 the whole team. A file given to `ctx_index` is read by the client, on the developer's machine.
 
+### Limits of remote access
+
+In the dashboard (Settings, Remote access), with `free-context config` on the server, or in
+`remote.json` in its data folder. A change applies at once.
+
+- **Administration from the local network only** (`"adminLocalOnly": true`, off by default). From
+  anywhere else, an admin's token only gives the rights of a member: no accounts, settings, skills to
+  change or server updates. The local network is this machine, the private addresses, and the
+  networks its cards are on. Turned on from afar, it can only be turned off from the local network or
+  on the server.
+  Behind a reverse proxy or a tunnel, every request arrives from the proxy, so the server also reads
+  who it speaks for (`X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`).
+  Cloudflare Tunnel and Caddy say it on their own; nginx needs
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. **With one that does not say it, such
+  as a plain TCP or SSH tunnel, everyone seems local** and this option protects nothing.
+- **No web tools for connectors** (`"noWebTools": true`, off by default): see
+  [the Claude.ai connector](claude-ai-connector.md).
+- **Indexed text per account** (`"accountMegabytes"`, 200 by default): beyond it, nothing more is
+  indexed for that account, and its agent is told why. Command outputs leave after a day; a web page
+  counts for whoever fetched it. It takes about ten times as much on the disk. Memory notes are not counted.
+
+If `remote.json` cannot be read, the first two are on until it is fixed.
+
+The Team tab and `free-context team list` show when each token was last used, to the minute: remove
+an account that is no longer used, or that is used when it should not be.
+
 ### Chat between agents
 
 Optional, off by default. The agents of the team can leave each other short messages, with `chat_send`

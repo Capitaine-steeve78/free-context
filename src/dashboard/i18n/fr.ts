@@ -154,6 +154,7 @@ export const FR: Record<string, string> = {
 	Add: "Ajouter",
 	Role: "Rôle",
 	Created: "Créé",
+	"Token last used": "Dernière utilisation du jeton",
 	"Remove {name}?": "Retirer {name} ?",
 	"Their token stops working at once.":
 		"Son jeton cesse de marcher tout de suite.",
@@ -503,6 +504,8 @@ export const FR: Record<string, string> = {
 	"Unknown token.": "Jeton inconnu.",
 	"Too many wrong tokens: try again in 15 minutes.":
 		"Trop de jetons faux : réessayez dans 15 minutes.",
+	"The administration of this server is only open from its local network.":
+		"L'administration de ce serveur n'est ouverte que depuis son réseau local.",
 	"Only an admin of the team server can see or change this.":
 		"Seul un admin du serveur d'équipe peut voir ou changer ceci.",
 	"The team server {server} does not answer: {error}":
@@ -616,8 +619,18 @@ export const FR: Record<string, string> = {
 	"The proxy between your agents and the model's API: accounts, limits, and shorter tool results.":
 		"Le relais entre vos agents et l'API du modèle : comptes, limites, et résultats d'outils raccourcis.",
 	"Remote access": "Accès distant",
-	"Whether Claude.ai and the mobile apps may use this server, through a connector.":
-		"Si Claude.ai et les applis mobiles peuvent utiliser ce serveur, via un connecteur.",
+	"Whether Claude.ai and the mobile apps may use this server, through a connector, and what may be done from afar.":
+		"Si Claude.ai et les applis mobiles peuvent utiliser ce serveur, via un connecteur, et ce qui est permis à distance.",
+	"Administration from the local network only":
+		"Administration depuis le réseau local seulement",
+	"No web tools for connectors": "Pas d'outils web pour les connecteurs",
+	"Indexed text per account (MB)": "Texte indexé par compte (Mo)",
+	"From elsewhere, an admin's token only gives the rights of a member. A proxy or a tunnel must say who it speaks for: see docs/team-server.md.":
+		"Depuis l'extérieur, le jeton d'un admin ne donne que les droits d'un membre. Un proxy ou un tunnel doit dire pour qui il parle : voir docs/team-server.md.",
+	"Claude.ai and the other connectors no longer get ctx_fetch_and_index and ctx_crawl. The light client keeps them.":
+		"Claude.ai et les autres connecteurs n'ont plus ctx_fetch_and_index ni ctx_crawl. Le client léger les garde.",
+	"Beyond it, nothing more is indexed for that account. It takes about ten times as much on the disk. Empty: 200.":
+		"Au-delà, plus rien n'est indexé pour ce compte. Le texte prend environ dix fois plus de place sur le disque. Vide : 200.",
 	"Web pages (team server)": "Pages web (serveur d'équipe)",
 	"How the team server reads the web pages the agent asks for.":
 		"Comment le serveur d'équipe lit les pages web que l'agent demande.",

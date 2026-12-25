@@ -8,6 +8,7 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { readLimited } from "../shared/body.js";
+import { onOwnNetwork } from "../shared/network.js";
 
 // Generic name on purpose: no information about the user or their project leaves the machine.
 export const USER_AGENT = "Free-Context/0.0 (local documentation indexer)";
@@ -46,6 +47,7 @@ for (const [network, prefix] of [
 	["::1", 128], // loopback
 	["64:ff9b::", 96], // NAT64: an IPv4 address behind, private ones included
 	["64:ff9b:1::", 48], // local NAT64
+	["2002::", 16], // 6to4: an IPv4 address inside, private ones included
 	["fc00::", 7], // unique local (private)
 	["fe80::", 10], // link-local
 	["ff00::", 8], // multicast
@@ -53,29 +55,32 @@ for (const [network, prefix] of [
 	BLOCKED.addSubnet(network, prefix, "ipv6");
 }
 
+/** Also blocked: the networks this machine is on, whose devices may have public addresses. */
 export function isBlockedAddress(address: string): boolean {
 	const family = isIP(address);
 	if (family === 0) return true;
 	// IPv4 written as IPv6 must be judged as IPv4: ::ffff:127.0.0.1, or ::ffff:7f00:1 as URLs
 	// write it, and the deprecated ::127.0.0.1.
 	const mapped = /^::(ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[2];
-	if (mapped) return BLOCKED.check(mapped, "ipv4");
+	if (mapped) return isBlockedAddress(mapped);
 	const hex = /^::(ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(address);
 	if (hex) {
 		const [high, low] = [hex[2], hex[3]].map((h) =>
 			Number.parseInt(h ?? "0", 16),
 		);
-		return BLOCKED.check(
+		return isBlockedAddress(
 			[
 				(high ?? 0) >> 8,
 				(high ?? 0) & 255,
 				(low ?? 0) >> 8,
 				(low ?? 0) & 255,
 			].join("."),
-			"ipv4",
 		);
 	}
-	return BLOCKED.check(address, family === 4 ? "ipv4" : "ipv6");
+	return (
+		BLOCKED.check(address, family === 4 ? "ipv4" : "ipv6") ||
+		onOwnNetwork(address, 64)
+	);
 }
 
 /** The checked address to fetch `url` from. Refuses URLs that are not http(s) or whose host resolves to a blocked address. */

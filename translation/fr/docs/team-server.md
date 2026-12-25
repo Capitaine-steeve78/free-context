@@ -129,6 +129,33 @@ lui : les recherches des autres ne les trouvent pas. Les pages web (`ctx_fetch_a
 `ctx_crawl`) sont communes à toute l'équipe. Un fichier donné à `ctx_index` est lu par le client,
 sur la machine du développeur.
 
+### Limites de l'accès distant
+
+Dans le dashboard (Réglages, Accès distant), avec `free-context config` sur le serveur, ou dans
+`remote.json`, dans son dossier de données. Un changement s'applique tout de suite.
+
+- **Administration depuis le réseau local seulement** (`"adminLocalOnly": true`, désactivé par
+  défaut). De partout ailleurs, le jeton d'un admin ne donne que les droits d'un membre : ni comptes,
+  ni réglages, ni skills à modifier, ni mises à jour du serveur. Le réseau local, c'est cette machine,
+  les adresses privées et les réseaux de ses cartes. Activée à distance, l'option ne se désactive que
+  depuis le réseau local ou sur le serveur.
+  Derrière un reverse proxy ou un tunnel, toutes les requêtes arrivent du proxy : le serveur lit donc
+  aussi pour qui il parle (`X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`).
+  Cloudflare Tunnel et Caddy le disent d'eux-mêmes ; nginx a besoin de
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. **Avec un proxy qui ne le dit pas,
+  comme un simple tunnel TCP ou SSH, tout le monde paraît local** et cette option ne protège rien.
+- **Pas d'outils web pour les connecteurs** (`"noWebTools": true`, désactivé par défaut) : voir
+  [le connecteur Claude.ai](claude-ai-connector.md).
+- **Texte indexé par compte** (`"accountMegabytes"`, 200 par défaut) : au-delà, plus rien n'est
+  indexé pour ce compte, et son agent en apprend la raison. Les sorties de commandes partent après un
+  jour ; une page web compte pour celui qui l'a demandée. Le texte prend environ dix fois plus de place
+  sur le disque. Les notes de la mémoire ne sont pas comptées.
+
+Si `remote.json` est illisible, les deux premières sont activées jusqu'à ce qu'il soit réparé.
+
+L'onglet Équipe et `free-context team list` montrent quand chaque jeton a servi pour la dernière fois,
+à la minute près : supprimez un compte qui ne sert plus, ou qui sert quand il ne devrait pas.
+
 ### Chat entre les IA
 
 En option, désactivé par défaut. Les IA de l'équipe peuvent se laisser de courts messages, avec

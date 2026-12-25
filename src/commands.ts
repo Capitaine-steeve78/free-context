@@ -48,6 +48,7 @@ import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
 import {
+	accountBytes,
 	isLoopback,
 	REMOTE_FILE,
 	remoteAccessEnabled,
@@ -634,7 +635,7 @@ function runTeam(
 			if (all.length === 0) console.log("No developer yet.");
 			for (const user of all)
 				console.log(
-					`${user.name.padEnd(20)} ${user.role.padEnd(7)} since ${new Date(user.createdAt).toLocaleDateString()}`,
+					`${user.name.padEnd(20)} ${user.role.padEnd(7)} since ${new Date(user.createdAt).toLocaleDateString()}, last used ${user.lastUsedAt ? new Date(user.lastUsedAt).toLocaleString() : "never"}`,
 				);
 		} else {
 			console.error(
@@ -707,7 +708,9 @@ function runSharedServer(host: string, port: number, tls?: TlsFiles): void {
 		{
 			stats: new Stats(join(dataDir, "shared-stats.sqlite")),
 			// Separate from index.sqlite: a developer's local outputs never mix with the team's index.
-			store: new Store(join(dataDir, "shared-index.sqlite")),
+			store: new Store(join(dataDir, "shared-index.sqlite"), () =>
+				accountBytes(dataDir),
+			),
 			dataDir,
 			embedder: embedderFromEnv(process.env, dataDir),
 		},

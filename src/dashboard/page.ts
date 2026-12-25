@@ -260,6 +260,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	#menu { display: none; }
 	/* Phone: the band goes on top; the tabs open from a menu button that shows the current one. */
 	@media (max-width: 760px) {
+		#members :is(th, td):nth-child(3) { display: none; }
+		#members td:is(:nth-child(2), :last-child) { white-space: nowrap; }
 		body { display: block; }
 		aside { position: relative; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: 1.2rem 1rem; display: block; }
 		/* On a phone the update sits at the bottom of the screen. */
@@ -758,6 +760,7 @@ const SERVER_TEXTS = {
 	unknownToken: "Unknown token.",
 	tooMany: "Too many wrong tokens: try again in 15 minutes.",
 	adminOnly: "Only an admin of the team server can see or change this.",
+	adminLocalOnly: "The administration of this server is only open from its local network.",
 	skillFilePath: "{path}: a file path uses letters, digits, dots, hyphens and underscores, with at most 3 folders, e.g. references/api.md.",
 	skillFileSize: "{path}: a file must stay under 100 KB.",
 	skillFileText: "{path}: not a text file.",
@@ -1033,6 +1036,7 @@ async function loadTeam() {
 		{ title: t("Name"), value: (r) => r.name },
 		{ title: t("Role"), value: (r) => r.role },
 		{ title: t("Created"), value: (r) => date(r.createdAt) },
+		{ title: t("Token last used"), value: (r) => date(r.lastUsedAt) },
 		{ title: "", html: (r) => button(t("Remove"), 'class="danger" data-remove-member="' + escape(r.name) + '"') },
 	]);
 }
