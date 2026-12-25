@@ -491,7 +491,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 	<div class="popup panel">
 	<h3 data-i18n>No project yet</h3>
 	<div id="code-ask">
-	<p data-i18n>Open your agent in a project in TypeScript, JavaScript or Python, then ask it for example:</p>
+	<p data-i18n>Open your agent in a project in TypeScript, JavaScript, Python, Go, Rust or Java, then ask it for example:</p>
 	<p><code class="say" data-i18n>With Free-Context's code_search, find the main functions of this project.</code></p>
 	<p data-i18n>The project then shows up here, with a search for its symbols.</p>
 	</div>

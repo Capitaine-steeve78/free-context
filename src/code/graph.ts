@@ -7,17 +7,26 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { openDatabase, transaction } from "../core/database.js";
+import { columnsOf, openDatabase, transaction } from "../core/database.js";
 import { errorMessage } from "../core/errors.js";
 import { insideProject, isInside, realPath } from "../core/project.js";
+import { goProvider } from "./go.js";
+import { javaProvider } from "./java.js";
 import { pythonProvider } from "./python.js";
+import { rustProvider } from "./rust.js";
 import {
 	type FileExtract,
 	type LanguageProvider,
 	typescriptProvider,
 } from "./typescript.js";
 
-const PROVIDERS: LanguageProvider[] = [typescriptProvider, pythonProvider];
+const PROVIDERS: LanguageProvider[] = [
+	typescriptProvider,
+	pythonProvider,
+	goProvider,
+	rustProvider,
+	javaProvider,
+];
 /** Larger files are usually generated or minified: their symbols are noise. */
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FILES = 50_000;
@@ -71,7 +80,8 @@ CREATE TABLE IF NOT EXISTS code_refs (
 	name TEXT NOT NULL,
 	receiver TEXT,
 	line INTEGER NOT NULL,
-	to_symbol INTEGER
+	to_symbol INTEGER,
+	on_type TEXT
 );
 CREATE INDEX IF NOT EXISTS code_refs_to ON code_refs (to_symbol);
 CREATE INDEX IF NOT EXISTS code_refs_from ON code_refs (from_symbol);
@@ -129,12 +139,174 @@ interface ProjectRow {
 	symbols: number;
 }
 
+/** What a file imports. */
+interface FileImports {
+	/** By its name in the file; no target: outside the repository. */
+	named: Map<string, { imported: string; target: string | null }>;
+	/** Files whose every name is imported (`use a::*`). */
+	all: string[];
+}
+
+const unitOf = (path: string) => providerFor(path)?.unit?.(path) ?? path;
+
+const isType = (s: SymbolRow) => s.kind !== "function" && s.kind !== "method";
+
+/** True when `inner` is written inside `outer`. */
+const holds = (
+	outer: SymbolRow,
+	inner: { path: string; start_line: number; end_line: number },
+) =>
+	outer.path === inner.path &&
+	outer.start_line <= inner.start_line &&
+	outer.end_line >= inner.end_line;
+
+/** Which symbols a name can mean, seen from a file. Several answers: it is not certain. */
+class Names {
+	readonly #inFile: Map<string, SymbolRow[]>;
+	readonly #inUnit: Map<string, SymbolRow[]>;
+	readonly #imports: Map<string, FileImports>;
+	/** Type → the ones it extends or implements, once those links are resolved. */
+	readonly #parents = new Map<number, SymbolRow[]>();
+	/** Type and method name → methods. */
+	readonly #methods = new Map<string, SymbolRow[]>();
+
+	constructor(symbols: SymbolRow[], imports: Map<string, FileImports>) {
+		this.#inFile = Map.groupBy(symbols, (s) => `${s.path}\0${s.name}`);
+		this.#inUnit = Map.groupBy(symbols, (s) => `${unitOf(s.path)}\0${s.name}`);
+		this.#imports = imports;
+		for (const s of symbols) {
+			if (s.kind !== "method" || !s.container) continue;
+			const owner = this.type(s.path, s.container, s.start_line);
+			if (!owner) continue;
+			const key = `${owner.id}\0${s.name}`;
+			const same = this.#methods.get(key);
+			if (same) same.push(s);
+			else this.#methods.set(key, [s]);
+		}
+	}
+
+	addParent(type: number, parent: SymbolRow): void {
+		this.#parents.set(type, [...(this.#parents.get(type) ?? []), parent]);
+	}
+
+	/** Functions and types a bare `name` can mean: of the file, imported, or of its package. */
+	seenFrom(path: string, name: string): SymbolRow[] {
+		const own = this.#declared(this.#inFile, path, name);
+		if (own.length > 0) return own;
+		const imports = this.#imports.get(path);
+		const named = imports?.named.get(name);
+		if (named) return this.#imported(named, new Set());
+		const near = this.#declared(this.#inUnit, unitOf(path), name);
+		if (near.length > 0) return near;
+		return this.#fromAll(imports, name, new Set());
+	}
+
+	/** `name` in the module or package imported as `namespace`. */
+	inNamespace(path: string, namespace: string, name: string): SymbolRow[] {
+		const module = this.#imports.get(path)?.named.get(namespace);
+		return module?.target && module.imported === "*"
+			? this.#fromModule(module.target, name, new Set())
+			: [];
+	}
+
+	/** The types called `type`: `Store`, `store.Store` in a package, `Store.Builder` in a class. */
+	types(path: string, type: string): SymbolRow[] {
+		const dot = type.lastIndexOf(".");
+		if (dot < 0) return this.seenFrom(path, type).filter(isType);
+		const before = type.slice(0, dot);
+		const name = type.slice(dot + 1);
+		const inside = this.inNamespace(path, before, name);
+		if (inside.length > 0) return inside.filter(isType);
+		const [outer, ...others] = this.types(path, before);
+		if (!outer || others.length > 0) return [];
+		return this.#declared(this.#inFile, outer.path, name).filter(
+			(s) => isType(s) && holds(outer, s),
+		);
+	}
+
+	/** The one type `type` means at this line; among several, the class around the line. */
+	type(path: string, type: string, line: number): SymbolRow | undefined {
+		const found = this.types(path, type);
+		if (found.length < 2) return found[0];
+		const at = { path, start_line: line, end_line: line };
+		// TypeScript lets a class and an interface share a name: the class has the methods.
+		const classes = found.filter((s) => s.kind === "class");
+		return (
+			found.findLast((s) => holds(s, at)) ??
+			(classes.length === 1 ? classes[0] : undefined)
+		);
+	}
+
+	/** Methods called `name` of a type, else of its nearest parents. */
+	methods(type: SymbolRow | undefined, name: string): SymbolRow[] {
+		const seen = new Set<number>();
+		let level = type ? [type] : [];
+		while (level.length > 0) {
+			for (const t of level) {
+				seen.add(t.id);
+				const found = this.#methods.get(`${t.id}\0${name}`);
+				if (found) return found;
+			}
+			level = level
+				.flatMap((t) => this.#parents.get(t.id) ?? [])
+				.filter((t) => !seen.has(t.id));
+		}
+		return [];
+	}
+
+	#declared(where: Map<string, SymbolRow[]>, place: string, name: string) {
+		const found = where.get(`${place}\0${name}`) ?? [];
+		return found.filter((s) => s.kind !== "method");
+	}
+
+	#imported(
+		{ imported, target }: { imported: string; target: string | null },
+		seen: Set<string>,
+	): SymbolRow[] {
+		if (!target || imported === "*" || imported === "default") return [];
+		const found = this.#fromModule(target, imported, seen);
+		if (found.length > 0) return found;
+		// `import static com.app.Util.max`
+		const same = this.#inFile.get(`${target}\0${imported}`) ?? [];
+		return same.filter((s) => s.exported);
+	}
+
+	/** What `name` means in the file `target`, for one that imports it; follows what it re-exports. */
+	#fromModule(target: string, name: string, seen: Set<string>): SymbolRow[] {
+		if (seen.has(target)) return [];
+		seen.add(target);
+		const visible = (s: SymbolRow) =>
+			s.exported || providerFor(target)?.importsPrivate;
+		const own = this.#declared(this.#inFile, target, name).filter(visible);
+		if (own.length > 0) return own;
+		const near = this.#declared(this.#inUnit, unitOf(target), name);
+		if (near.some(visible)) return near.filter(visible);
+		const imports = this.#imports.get(target);
+		const named = imports?.named.get(name);
+		return named
+			? this.#imported(named, seen)
+			: this.#fromAll(imports, name, seen);
+	}
+
+	#fromAll(imports: FileImports | undefined, name: string, seen: Set<string>) {
+		const found = (imports?.all ?? []).flatMap((target) =>
+			this.#fromModule(target, name, seen),
+		);
+		return [...new Set(found)];
+	}
+}
+
 export class CodeGraph {
 	readonly #db: DatabaseSync;
 
 	/** @param path SQLite file (the search index file is fine), or ":memory:". */
 	constructor(path: string) {
-		this.#db = openDatabase(path, (db) => db.exec(SCHEMA));
+		this.#db = openDatabase(path, (db) => {
+			db.exec(SCHEMA);
+			// Databases from before v0.9.8.
+			if (!columnsOf(db, "code_refs").includes("on_type"))
+				db.exec("ALTER TABLE code_refs ADD COLUMN on_type TEXT");
+		});
 	}
 
 	/** Brings the graph of the repository at `root` up to date. */
@@ -215,7 +387,7 @@ export class CodeGraph {
 			"INSERT INTO code_symbols (file_id, name, kind, container, start_line, end_line, exported) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		);
 		const insertRef = db.prepare(
-			"INSERT INTO code_refs (file_id, from_symbol, kind, name, receiver, line) VALUES (?, ?, ?, ?, ?, ?)",
+			"INSERT INTO code_refs (file_id, from_symbol, kind, name, receiver, line, on_type) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		);
 		const insertImport = db.prepare(
 			"INSERT INTO code_imports (file_id, local, imported, source, line) VALUES (?, ?, ?, ?, ?)",
@@ -250,6 +422,7 @@ export class CodeGraph {
 						r.name,
 						r.receiver,
 						r.line,
+						r.type ?? null,
 					);
 				for (const i of extract.imports)
 					insertImport.run(fileId, i.local, i.imported, i.source, i.line);
@@ -258,72 +431,44 @@ export class CodeGraph {
 	}
 
 	/**
-	 * Links each reference to the symbol it names, when that is certain: a symbol of the same
-	 * file (`this.x()` looks in the same class), or the one an import points to. Everything is
-	 * recomputed, since the ids of a re-indexed file change.
+	 * Links each reference to the symbol it names, when that is certain: a name the file sees, or
+	 * a method of a type that is known. Everything is recomputed, since the ids of a re-indexed
+	 * file change.
 	 */
 	#resolve(root: string): void {
 		const db = this.#db;
 		const files = db
 			.prepare("SELECT id, path FROM code_files WHERE root = ?")
 			.all(root) as { id: number; path: string }[];
-		const paths = new Set(files.map((f) => f.path));
 		const symbols = db
-			.prepare(
-				"SELECT s.id, f.path, s.name, s.kind, s.container, s.exported FROM code_symbols s JOIN code_files f ON f.id = s.file_id WHERE f.root = ?",
-			)
+			.prepare(`${SYMBOL_ROWS} WHERE f.root = ?`)
 			.all(root) as unknown as SymbolRow[];
-		const byFileAndName = Map.groupBy(symbols, (s) => `${s.path}\0${s.name}`);
-		const byId = new Map(symbols.map((s) => [s.id, s]));
-		const inFile = (path: string, name: string) =>
-			byFileAndName.get(`${path}\0${name}`) ?? [];
 
 		transaction(db, () => {
-			// Imports: which file of the repository each one points to.
-			const imports = db
-				.prepare(
-					"SELECT i.rowid AS id, f.path, i.local, i.imported, i.source FROM code_imports i JOIN code_files f ON f.id = i.file_id WHERE f.root = ?",
-				)
-				.all(root) as {
-				id: number;
-				path: string;
-				local: string;
-				imported: string;
-				source: string;
-			}[];
-			const setTarget = db.prepare(
-				"UPDATE code_imports SET target_path = ? WHERE rowid = ?",
+			const names = new Names(
+				symbols,
+				this.#importedNames(root, new Set(files.map((f) => f.path))),
 			);
-			const importsByFile = new Map<
-				string,
-				Map<string, { imported: string; target: string }>
-			>();
-			for (const i of imports) {
-				const target =
-					providerFor(i.path)?.resolve(i.path, i.source, paths) ?? null;
-				setTarget.run(target, i.id);
-				if (!target || !i.local) continue;
-				const map = importsByFile.get(i.path) ?? new Map();
-				map.set(i.local, { imported: i.imported, target });
-				importsByFile.set(i.path, map);
-			}
+			const byId = new Map(symbols.map((s) => [s.id, s]));
 
-			// A page of references at a time, extends first: `this.x()` needs the parent classes
+			// A page of references at a time, parents first: `this.x()` needs the parent classes
 			// to look into.
 			const page = db.prepare(
-				"SELECT r.id, r.kind, f.path, r.from_symbol, r.name, r.receiver FROM code_refs r JOIN code_files f ON f.id = r.file_id WHERE f.root = ? AND (r.kind = 'extends') = ? AND r.id > ? ORDER BY r.id LIMIT ?",
+				"SELECT r.id, r.kind, f.path, r.from_symbol, r.name, r.receiver, r.line, r.on_type FROM code_refs r JOIN code_files f ON f.id = r.file_id WHERE f.root = ? AND (r.kind IN ('extends', 'implements')) = ? AND r.id > ? ORDER BY r.id LIMIT ?",
 			);
 			function* refs() {
-				for (const extendsFirst of [1, 0]) {
+				for (const parentsFirst of [1, 0]) {
 					let after = 0;
 					for (;;) {
-						const rows = page.all(root, extendsFirst, after, RESOLVE_PAGE) as {
+						const rows = page.all(root, parentsFirst, after, RESOLVE_PAGE) as {
 							id: number;
 							kind: string;
 							path: string;
 							from_symbol: number | null;
 							name: string;
 							receiver: string | null;
+							line: number;
+							on_type: string | null;
 						}[];
 						yield* rows;
 						if (rows.length < RESOLVE_PAGE) break;
@@ -334,61 +479,74 @@ export class CodeGraph {
 			const setTo = db.prepare(
 				"UPDATE code_refs SET to_symbol = ? WHERE id = ?",
 			);
-			/** Class symbol → the class it extends, once that link is resolved. */
-			const parentOf = new Map<number, SymbolRow>();
-			/** Methods named `name` of a class, else of its parents. */
-			const methodOf = (cls: SymbolRow | undefined, name: string) => {
-				for (
-					let c = cls, depth = 0;
-					c && depth < 20;
-					c = parentOf.get(c.id), depth++
-				) {
-					const found = inFile(c.path, name).filter(
-						(s) => s.container === c.name,
-					);
-					if (found.length > 0) return found;
-				}
-				return [];
-			};
 			for (const r of refs()) {
-				const imported = importsByFile.get(r.path);
 				let candidates: SymbolRow[] = [];
-				if (r.receiver === "this" || r.receiver === "self") {
-					const owner =
-						r.from_symbol === null ? null : byId.get(r.from_symbol)?.container;
-					const cls = owner
-						? inFile(r.path, owner).find((s) => s.kind === "class")
-						: undefined;
-					candidates = methodOf(cls, r.name);
-				} else if (r.receiver === null) {
-					const local = inFile(r.path, r.name).filter(
-						(s) => s.kind !== "method",
-					);
-					const viaImport = imported?.get(r.name);
-					candidates =
-						local.length > 0
-							? local
-							: viaImport &&
-									viaImport.imported !== "*" &&
-									viaImport.imported !== "default"
-								? inFile(viaImport.target, viaImport.imported).filter(
-										(s) => s.exported,
-									)
-								: [];
-				} else {
-					// `ns.f()` on `import * as ns`.
-					const viaImport = imported?.get(r.receiver);
-					if (viaImport?.imported === "*")
-						candidates = inFile(viaImport.target, r.name).filter(
-							(s) => s.exported,
-						);
+				const from = r.from_symbol === null ? null : byId.get(r.from_symbol);
+				const onSelf = r.receiver === "this" || r.receiver === "self";
+				const types = r.on_type ?? (onSelf ? (from?.container ?? "") : null);
+				for (const type of (types ?? "").split(" ").filter(Boolean)) {
+					candidates = names.methods(names.type(r.path, type, r.line), r.name);
+					if (candidates.length > 0) break;
 				}
+				if (r.receiver === null) {
+					if (candidates.length === 0 && types !== "")
+						candidates = names.seenFrom(r.path, r.name);
+				} else if (types === null)
+					candidates =
+						r.kind === "call"
+							? names.inNamespace(r.path, r.receiver, r.name)
+							: names.types(r.path, `${r.receiver}.${r.name}`);
 				const target = candidates.length === 1 ? candidates[0] : undefined;
 				setTo.run(target?.id ?? null, r.id);
-				if (r.kind === "extends" && target && r.from_symbol !== null)
-					parentOf.set(r.from_symbol, target);
+				if (
+					(r.kind === "extends" || r.kind === "implements") &&
+					target &&
+					r.from_symbol !== null
+				)
+					names.addParent(r.from_symbol, target);
 			}
 		});
+	}
+
+	/** Finds the file of the repository each import points to; the imports of each file. */
+	#importedNames(root: string, paths: Set<string>): Map<string, FileImports> {
+		const rows = this.#db
+			.prepare(
+				"SELECT i.rowid AS id, f.path, i.local, i.imported, i.source FROM code_imports i JOIN code_files f ON f.id = i.file_id WHERE f.root = ? ORDER BY i.rowid",
+			)
+			.all(root) as {
+			id: number;
+			path: string;
+			local: string;
+			imported: string;
+			source: string;
+		}[];
+		const setTarget = this.#db.prepare(
+			"UPDATE code_imports SET target_path = ? WHERE rowid = ?",
+		);
+		const resolvers = new Map<
+			LanguageProvider,
+			ReturnType<LanguageProvider["resolver"]>
+		>();
+		const byFile = new Map<string, FileImports>();
+		for (const i of rows) {
+			const provider = providerFor(i.path);
+			if (!provider) continue;
+			const resolve = resolvers.get(provider) ?? provider.resolver(root, paths);
+			resolvers.set(provider, resolve);
+			const target = resolve(i.path, i.source);
+			setTarget.run(target, i.id);
+			const found: FileImports = byFile.get(i.path) ?? {
+				named: new Map(),
+				all: [],
+			};
+			byFile.set(i.path, found);
+			// One that leads nowhere counts too: `List` of a library is not the `List` next door.
+			if (i.local && (target || !found.named.has(i.local)))
+				found.named.set(i.local, { imported: i.imported, target });
+			else if (!i.local && i.imported === "*" && target) found.all.push(target);
+		}
+		return byFile;
 	}
 
 	/**
@@ -458,7 +616,10 @@ export class CodeGraph {
 		limit: number,
 	): string {
 		if (!readable(s.path)) return this.#describe(root, s, limit, false);
-		const about = this.#describe(root, s, limit, true);
+		let about = this.#describe(root, s, limit, true);
+		// Go and Rust write the methods of a type outside of it.
+		const methods = this.#methodsOutside(root, s);
+		if (methods.length > 0) about += `\nMethods:\n${methods.join("\n")}`;
 		if (s.kind === "class" && s.end_line - s.start_line >= MAX_CODE_LINES)
 			return [
 				about,
@@ -468,6 +629,20 @@ export class CodeGraph {
 		const code = codeOf(s, root);
 		const constants = this.#constants(root, s, code, readable);
 		return [about, ...constants, code].join("\n");
+	}
+
+	/** One line for each method of a type that is declared outside of it, in the same file or package. */
+	#methodsOutside(root: string, type: SymbolRow): string[] {
+		if (type.kind === "function" || type.kind === "method") return [];
+		const methods = this.#db
+			.prepare(
+				`${SYMBOL_ROWS} WHERE f.root = ? AND s.kind = 'method' AND s.container = ? ORDER BY f.path, s.start_line`,
+			)
+			.all(root, type.name) as unknown as SymbolRow[];
+		return methods
+			.filter((m) => unitOf(m.path) === unitOf(type.path) && !holds(type, m))
+			.filter((m) => /\.(go|rs)$/.test(m.path))
+			.map((m) => `  ${describeShort(m)}`);
 	}
 
 	/** A constant that a file of the project exports, with its value. */
@@ -957,8 +1132,12 @@ const MAX_LISTED = 20;
 /** Names answered at once by `context`. */
 const MAX_NAMES = 10;
 
-/** A constant declared at the top level: `const MAX_SIZE = …`, or `MAX_SIZE = …` in Python. */
-const CONSTANT = /^(?:export )?(?:const )?([A-Z][A-Z0-9_]{2,})(?::[^=(]*|\s*)=/;
+/**
+ * A constant declared at the top level: `const MAX_SIZE = …`, `MAX_SIZE = …` in Python,
+ * `pub const MAX_SIZE: u32 = …` in Rust; or in a class in Java: `static final int MAX_SIZE = …`.
+ */
+const CONSTANT =
+	/^(?:(?:export |pub(?:\([^)]*\))? )?(?:const |static )?|\s+(?:(?:public|protected|private) )?static final [\w<>[\], ?.]+ )([A-Z][A-Z0-9_]{2,})(?::[^=(]*|\s*)=/;
 
 const linesOf = (path: string, root: string) =>
 	readFileSync(insideProject(path, realPath(root)), "utf8").split(/\r?\n/);
