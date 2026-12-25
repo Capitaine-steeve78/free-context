@@ -41,6 +41,13 @@ first=$DATA/.local/share/free-context/first-admin-token.txt
 if logged "$(sudo cat "$first")"; then die "admin token in the logs"; fi
 [ "$(sudo stat -c '%a %U' "$ENV_FILE")" = "600 root" ] || die "rights of $ENV_FILE"
 
+step "One command for every user, on the server's data, that never runs the service's binary as someone else"
+[ "$(stat -c '%a %U' /usr/local/bin/free-context)" = "755 root" ] || die "rights of the command"
+if [ -e "$HOME/.local/bin/free-context" ]; then die "the user's own copy hides the command"; fi
+free-context team add someone >/dev/null
+free-context team list | grep -q someone || die "account not added"
+if free-context uninstall 2>/dev/null; then die "uninstalled from inside"; fi
+
 step "A new binary (as an update writes it) restarts it"
 before=$(pid)
 sudo -u free-context cp "$DATA/bin/free-context" "$DATA/bin/new"
@@ -90,6 +97,7 @@ step "Removed: service and user gone, data kept, then found again by a new insta
 sh install.sh --uninstall-service
 if systemctl is-active free-context; then die "still running"; fi
 if id free-context 2>/dev/null; then die "user still there"; fi
+if [ -e /usr/local/bin/free-context ]; then die "command still there"; fi
 [ "$(sudo stat -c '%a %U' "$DATA")" = "700 root" ] || die "data folder open to others"
 install
 answers

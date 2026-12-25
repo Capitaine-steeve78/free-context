@@ -74,6 +74,15 @@ jobs:
           pwsh -NoProfile -Command "[scriptblock]::Create((Get-Content -Raw install.ps1)) | Out-Null"
         shell: bash
       - run: npm test
+      # The script in Windows PowerShell 5.1, the one every Windows has: its progress bar in a real
+      # console, then the whole install of the latest release.
+      - run: |
+          ./scripts/test-install-bar.ps1
+          ./install.ps1 -Server -Channel stable
+          free-context --version
+          if ($LASTEXITCODE -ne 0) { throw 'not installed' }
+        shell: powershell
+        timeout-minutes: 5
       # The whole script, for real: the main branch built from its source.
       - run: |
           ./install.ps1 -Server -Channel main

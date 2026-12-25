@@ -48,6 +48,54 @@ function Fetch($url, $file) {
     catch { return $false }
 }
 
+# The same for a big file, with a progress bar in a console.
+function Fetch-Big($url, $file) {
+    if (-not [Console]::IsOutputRedirected) {
+        $response = $null
+        $out = $null
+        try {
+            $request = [Net.WebRequest]::Create($url)
+            $request.UserAgent = $headers['User-Agent']
+            $response = $request.GetResponse()
+            $in = $response.GetResponseStream()
+            $out = [IO.File]::Create($file)
+            $buffer = New-Object byte[] 1MB
+            $received = 0
+            $shown = -1
+            while (($count = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                $out.Write($buffer, 0, $count)
+                $received += $count
+                $percent = [Math]::Floor(100 * $received / $response.ContentLength)
+                if ($percent -ne $shown) {
+                    Write-Host -NoNewline ("`r{0} {1,3} %" -f ('#' * [Math]::Floor($percent / 2)).PadRight(50), $percent)
+                    $shown = $percent
+                }
+            }
+            if ($received -eq $response.ContentLength) { return $true }
+        } catch { } finally {
+            if ($out) { $out.Dispose() }
+            if ($response) { $response.Dispose() }
+            if ($out) { Write-Host '' }
+        }
+    }
+    Fetch $url $file # without the bar, and with the token
+}
+
+# Runs a long command that says nothing. In a console, the seconds going by show that it still works.
+function Busy($command) {
+    if ([Console]::IsOutputRedirected) { & $command; return }
+    $ticker = [powershell]::Create().AddScript({
+        for ($seconds = 0; ; $seconds++) { [Console]::Write("`r    working... $seconds s"); Start-Sleep 1 }
+    })
+    $ticker.BeginInvoke() | Out-Null
+    try { & $command }
+    finally {
+        $ticker.Stop()
+        $ticker.Dispose()
+        [Console]::Write("`r$(' ' * 40)`r")
+    }
+}
+
 $work = Join-Path ([IO.Path]::GetTempPath()) "free-context-install-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $work | Out-Null
 try {
@@ -100,7 +148,7 @@ try {
     $downloaded = Join-Path $work 'free-context.exe'
     $package = $null # built from source when there is no binary
     # The name given by .github/workflows/release.yml.
-    if ($Channel -ne 'main' -and (Fetch "$download/free-context-windows-x64.exe" $downloaded)) {
+    if ($Channel -ne 'main' -and (Fetch-Big "$download/free-context-windows-x64.exe" $downloaded)) {
         $expected = $release.files.'free-context-windows-x64.exe'
         if (-not $expected) { Fail 'no SHA-256 published for the binary: nothing was installed.' }
         if ((Get-FileHash $downloaded -Algorithm SHA256).Hash.ToLower() -ne $expected) {
@@ -167,11 +215,11 @@ try {
             # Tags before v0.7.0 carry the previous number.
             if ($ref -ne 'main' -and (Test-Path scripts/set-version.mjs)) { node scripts/set-version.mjs $ref | Out-Null }
             if ($LASTEXITCODE -ne 0) { Fail 'the version could not be written.' }
-            npm ci --silent --no-audit --no-fund
+            Busy { npm ci --silent --no-audit --no-fund }
             if ($LASTEXITCODE -ne 0) { Fail 'the build failed (see the messages above).' }
             # In the package, so that the global install takes the locked versions.
             Copy-Item package-lock.json npm-shrinkwrap.json
-            npm pack --silent --pack-destination $work | Out-Null
+            Busy { npm pack --silent --pack-destination $work | Out-Null }
             if ($LASTEXITCODE -ne 0) { Fail 'packing failed (see the messages above).' }
         } finally { Pop-Location }
         $package = (Get-ChildItem $work -Filter 'free-context-*.tgz' | Select-Object -First 1).FullName
@@ -184,7 +232,7 @@ try {
         $exe = Join-Path $binDir 'free-context.exe'
         $old = "$exe.old-$(Get-Date -Format yyyyMMddHHmmss)"
         if (Test-Path $exe) { Move-Item $exe $old }
-        npm install -g --silent --no-audit --no-fund $package
+        Busy { npm install -g --silent --no-audit --no-fund $package }
         if ($LASTEXITCODE -ne 0) {
             if (Test-Path $old) { Move-Item $old $exe }
             Fail 'npm could not install globally.'

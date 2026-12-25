@@ -43,6 +43,7 @@ import {
 } from "./gateway/team.js";
 import { indexPending, runHookCommand } from "./hook-runner.js";
 import { giveSkills, watchSkills } from "./market/market.js";
+import { downloadBar } from "./progress.js";
 import { providers } from "./providers/index.js";
 import { createServer, type Deps } from "./server.js";
 import { createSharedServer, MCP_PATH, type TlsFiles } from "./shared/http.js";
@@ -823,11 +824,19 @@ async function prepareEmbeddingModel(dataDir: string): Promise<void> {
 	);
 	if (!name || !(name in LOCAL_MODELS)) return;
 	const saved = readEmbeddingsFile(dataDir);
+	const bar = process.stderr.isTTY
+		? downloadBar((text) => process.stderr.write(text))
+		: undefined;
+	const say = (message: string) => {
+		bar?.end();
+		console.error(message);
+	};
 	const get = (allowMaking: boolean) =>
 		downloadModel(join(dataDir, "models"), name, {
 			allowMaking,
-			report: (message) => console.error(message),
-		});
+			report: say,
+			progress: bar?.show,
+		}).finally(() => bar?.end());
 	try {
 		try {
 			await get(saved?.makeHere === true);

@@ -107,6 +107,17 @@ export interface PrepareOptions {
 	allowMaking?: boolean | undefined;
 	/** Told where the model comes from, in a sentence for a person. */
 	report?: ((message: string) => void) | undefined;
+	/** Told how far the download is. */
+	progress?: ((at: DownloadProgress) => void) | undefined;
+}
+
+export interface DownloadProgress {
+	/** The file being downloaded (from 1), and how many there are. */
+	file: number;
+	files: number;
+	received: number;
+	/** Its size in bytes, 0 when the server does not say. */
+	total: number;
 }
 
 /** Thrown when the model could only be made here and the person has not allowed it. */
@@ -142,8 +153,15 @@ async function modelFiles(
 
 	const downloadAll = async () => {
 		const got: Record<string, Buffer> = {};
-		for (const file of missing) {
-			const data = await download(model, file);
+		for (const [i, file] of missing.entries()) {
+			const data = await download(model, file, (received, total) =>
+				options.progress?.({
+					file: i + 1,
+					files: missing.length,
+					received,
+					total,
+				}),
+			);
 			if (sha256Of(data) !== model.files[file])
 				throw new Error(
 					`The embedding model file ${file} downloaded is not the expected one.`,
@@ -158,7 +176,7 @@ async function modelFiles(
 		report(
 			`Making the search model on this machine, from ${source} downloaded from Hugging Face...`,
 		);
-		return makeFrom(cacheDir, source);
+		return makeFrom(cacheDir, source, options.progress);
 	};
 	let made: Record<string, Buffer>;
 	if (!model.madeFrom) {
@@ -189,22 +207,44 @@ async function modelFiles(
 	return files;
 }
 
-async function download(model: LocalModel, file: string): Promise<Buffer> {
+async function download(
+	model: LocalModel,
+	file: string,
+	progress: (received: number, total: number) => void,
+): Promise<Buffer> {
 	const response = await fetch(`${model.url}${file}`, {
 		// A mirror that does not answer quickly is skipped for making the model here.
 		signal: AbortSignal.timeout(model.madeFrom ? 120_000 : 300_000),
 	});
-	if (!response.ok)
+	if (!response.ok || !response.body)
 		throw new Error(
 			`Could not download the embedding model (${file}): HTTP ${response.status}.`,
 		);
-	return Buffer.from(await response.arrayBuffer());
+	// Compressed on the way, the size announced is not the one received here.
+	const total = response.headers.has("content-encoding")
+		? 0
+		: Number(response.headers.get("content-length")) || 0;
+	const parts: Uint8Array[] = [];
+	let received = 0;
+	for await (const part of response.body) {
+		parts.push(part);
+		received += part.length;
+		progress(received, total);
+	}
+	return Buffer.concat(parts);
 }
 
 /** The Latin-script model, made from the full one (downloaded if needed, then deleted). */
-async function makeFrom(cacheDir: string, source: string) {
+async function makeFrom(
+	cacheDir: string,
+	source: string,
+	progress: PrepareOptions["progress"],
+) {
 	const hadIt = existsSync(join(cacheDir, source));
-	const full = await modelFiles(cacheDir, source, { allowMaking: true });
+	const full = await modelFiles(cacheDir, source, {
+		allowMaking: true,
+		progress,
+	});
 	const small = reduceToLatin({
 		tokenizer: full["tokenizer.json"] as Buffer,
 		tokenizerConfig: full["tokenizer_config.json"] as Buffer,

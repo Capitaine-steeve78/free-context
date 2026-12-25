@@ -52,6 +52,9 @@ SERVICE_BIN=$SERVICE_HOME/bin/free-context
 SERVICE_CONF=/etc/free-context
 SERVICE_ENV=$SERVICE_CONF/server.env
 UNITS=/etc/systemd/system
+# The command of the service for every user of the machine, and what tells it from another program.
+COMMAND=/usr/local/bin/free-context
+COMMAND_MARK="# Added by the Free-Context installer for its service."
 # Root rights for the user, the units and /etc only: sudo when not root already. Nothing is written
 # as root inside $SERVICE_HOME, where the service could put links to other places.
 as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
@@ -183,7 +186,41 @@ UNIT
 	esac
 	step "To change who can reach it: edit $SERVICE_ENV, then sudo systemctl restart free-context (see docs/team-server.md)."
 	step "On a new server, the first admin token is in (read it, then delete it): sudo cat $SERVICE_HOME/.local/share/free-context/first-admin-token.txt"
-	step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
+	if install_command; then
+		drop_own_copy "$1"
+		step "Team accounts: free-context team add <name>"
+	else
+		step "Team accounts: sudo -u $SERVICE_USER -H $SERVICE_BIN team add <name>"
+	fi
+}
+
+# "free-context ..." for everyone, acting on the server's own data. A script of root, not a link: the
+# service can replace its own binary, which must then never run as another user. Fails when another
+# program has the name.
+install_command() {
+	if [ -e "$COMMAND" ] && ! grep -qF "$COMMAND_MARK" "$COMMAND"; then
+		step "Note: $COMMAND is another program, left alone. For the server, use: sudo -u $SERVICE_USER -H $SERVICE_BIN"
+		return 1
+	fi
+	as_root install -d -m 755 "${COMMAND%/*}"
+	as_root sh -c 'umask 022; cat >"$1.new" && chmod 755 "$1.new" && mv -f "$1.new" "$1"' sh "$COMMAND" <<SCRIPT
+#!/bin/sh
+$COMMAND_MARK
+cd / # the service cannot read the folders of the users
+if command -v sudo >/dev/null 2>&1; then exec sudo -u $SERVICE_USER -H $SERVICE_BIN "\$@"; fi
+exec env HOME=$SERVICE_HOME setpriv --reuid=$SERVICE_USER --regid=$SERVICE_USER --init-groups $SERVICE_BIN "\$@"
+SCRIPT
+	step "free-context now works for every user who may use sudo, and acts on the team server."
+}
+
+# The copy just installed for this user ($1) would be found before the server's command, and work on
+# its own empty data. Kept when an agent uses it.
+drop_own_copy() {
+	if grep -qs free-context "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.openclaw/openclaw.json"; then
+		step "Note: your agent uses your own free-context ($1), so it is kept. For the server, type $COMMAND."
+	else
+		rm -f "$1"
+	fi
 }
 
 uninstall_service() {
@@ -211,6 +248,7 @@ Your choice [1]: ' "$SERVICE_HOME" "$SERVICE_CONF"
 	as_root systemctl disable --now free-context.service free-context-restart.path 2>/dev/null || true
 	as_root rm -f "$UNITS/free-context.service" "$UNITS/free-context-restart.path" "$UNITS/free-context-restart.service"
 	as_root systemctl daemon-reload
+	if grep -qsF "$COMMAND_MARK" "$COMMAND"; then as_root rm -f "$COMMAND"; fi
 	id "$SERVICE_USER" >/dev/null 2>&1 && as_root userdel "$SERVICE_USER"
 	if [ "$delete" = yes ]; then
 		as_root rm -rf "$SERVICE_HOME" "$SERVICE_CONF"
@@ -245,6 +283,33 @@ fetch() {
 	curl -fsSL "$@"
 }
 
+# The same for a big file ($1, from $2), with curl's progress bar when the messages go to a terminal.
+fetch_big() {
+	if [ -t 2 ] && curl -fL -# -o "$1" "$2"; then return; fi
+	fetch -o "$1" "$2" 2>/dev/null
+}
+
+# Runs a long command that says nothing. In a terminal, the seconds going by show that it still works.
+busy() {
+	[ -t 2 ] || { "$@"; return; }
+	# Ctrl+C does not reach a background loop: it ends with the installer.
+	(
+		seconds=0
+		while kill -0 $$ 2>/dev/null; do
+			printf '\r    working... %s s' "$seconds"
+			sleep 1
+			seconds=$((seconds + 1))
+		done
+	) >&2 &
+	ticker=$!
+	status=0
+	"$@" || status=$?
+	kill "$ticker" 2>/dev/null || true
+	wait "$ticker" 2>/dev/null || true
+	printf '\r\033[K' >&2
+	return "$status"
+}
+
 # The standalone binary: downloads it to $BIN_DIR. Fails when the release has none for this system.
 install_binary() {
 	# The names given by .github/workflows/release.yml.
@@ -257,7 +322,7 @@ install_binary() {
 	if [ -n "${FREE_CONTEXT_BINARY:-}" ]; then
 		cp "$FREE_CONTEXT_BINARY" "$WORK/free-context"
 	else
-		fetch -o "$WORK/free-context" "$DOWNLOAD/$name" 2>/dev/null || return 1
+		fetch_big "$WORK/free-context" "$DOWNLOAD/$name" || return 1
 		expected=$(announced "$name")
 		[ -n "$expected" ] || fail "no SHA-256 published for $name: nothing was installed."
 		[ "$(file_sha256 "$WORK/free-context")" = "$expected" ] ||
@@ -268,14 +333,48 @@ install_binary() {
 	chmod +x "$WORK/free-context"
 	# mv replaces the name only: a free-context still running keeps its old file until it stops.
 	mv -f "$WORK/free-context" "$BIN_DIR/free-context"
-	case ":$PATH:" in
-		*":$BIN_DIR:"*) ;;
-		*) printf 'Note: add %s to your PATH to type free-context anywhere.\n' "$BIN_DIR" ;;
+}
+
+# So that "free-context" works in the next terminals: one line in the shell's own settings, which
+# free-context uninstall finds by its comment and takes out (src/uninstall.ts). Only in a terminal:
+# a script is only told.
+add_to_path() {
+	case ":$PATH:" in *":$BIN_DIR:"*) return ;; esac
+	mark="# added by the Free-Context installer"
+	line="export PATH=\"$BIN_DIR:\$PATH\" $mark"
+	shell=${SHELL:-}
+	case "${shell##*/}" in
+		bash) file=$HOME/.bashrc ;;
+		zsh) file=${ZDOTDIR:-$HOME}/.zshrc ;;
+		fish)
+			file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/free-context.fish
+			line="set -gx PATH \"$BIN_DIR\" \$PATH $mark"
+			;;
+		*) file= ;;
 	esac
+	# A folder the line could not hold as it is.
+	case "$BIN_DIR" in [!/]* | *[\"\$\`\\]*) file= ;; esac
+	if [ -n "$file" ] && grep -qsxF "$line" "$file"; then
+		step "free-context works in new terminals."
+	elif [ -n "$file" ] && has_tty && mkdir -p "${file%/*}" && printf '\n%s\n' "$line" 2>/dev/null >>"$file"; then
+		step "Added $BIN_DIR to your PATH in $file: free-context works in new terminals. In this one, first type:"
+		printf '    . "%s"\n' "$file"
+	else
+		printf 'Note: add %s to your PATH to type free-context anywhere.\n' "$BIN_DIR"
+	fi
 }
 
 file_sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
+}
+
+# From the source in $WORK/src to a package in $WORK.
+build_package() {
+	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
+	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
+		# Tags before v0.7.0 carry the previous number.
+		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
+		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null)
 }
 
 # Without a binary: npm installs the release archive, or the source it builds.
@@ -302,18 +401,13 @@ https://github.com/$REPO/tags. If the repository is private, set GITHUB_TOKEN (a
 	# Shown by Free-Context (dashboard, ctx_update): it does not update itself in this mode.
 	BUILT_FROM=$REF
 	[ "$REF" != main ] || BUILT_FROM="main, $COMMIT"
-	# npm-shrinkwrap.json goes into the package: the global install then takes the locked versions.
-	(cd "$WORK/src" && npm pkg set "builtFrom=$BUILT_FROM" &&
-		# Tags before v0.7.0 carry the previous number.
-		{ [ "$REF" = main ] || [ ! -f scripts/set-version.mjs ] || node scripts/set-version.mjs "$REF" >/dev/null; } &&
-		npm ci --silent --no-audit --no-fund && cp package-lock.json npm-shrinkwrap.json && npm pack --silent --pack-destination "$WORK" >/dev/null) ||
-		fail "the build failed (see the messages above)."
+	busy build_package || fail "the build failed (see the messages above)."
 	PACKAGE=$(ls "$WORK"/free-context-*.tgz)
 	step "Installing the free-context command"
 	# The binary of an earlier install (npm's own command is a link) would be found first.
 	old="$BIN_DIR/free-context"
 	if [ -f "$old" ] && [ ! -L "$old" ]; then mv -f "$old" "$old.old"; else old=; fi
-	if ! npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
+	if ! busy npm install -g --silent --no-audit --no-fund "$PACKAGE"; then
 		[ -z "$old" ] || mv -f "$old.old" "$old"
 		fail "npm could not install globally. On Linux, try with sudo or set an npm prefix you own."
 	fi
@@ -424,6 +518,7 @@ if [ "$MODE" = server ]; then
 	if [ "$SERVICE" = yes ]; then
 		install_service "$FC"
 	else
+		[ "$FC" != "$BIN_DIR/free-context" ] || add_to_path
 		# A "server only" install is meant to be reached from elsewhere (Claude.ai, mobile).
 		"$FC" remote on
 		tty_in "$FC" embeddings
@@ -431,6 +526,7 @@ if [ "$MODE" = server ]; then
 		step "To open it to the network: --host 0.0.0.0 --tls-cert <file> --tls-key <file>"
 	fi
 else
+	[ "$FC" != "$BIN_DIR/free-context" ] || add_to_path
 	step "Plugging Free-Context into your agents"
 	if [ "$MODE" = client ]; then
 		# Given as a variable: an argument can be read in the list of processes.
