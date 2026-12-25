@@ -29,7 +29,8 @@ const familyOf = (address: string) => (isIP(address) === 4 ? "ipv4" : "ipv6");
 export function onOwnNetwork(address: string, ipv6Prefix = 128): boolean {
 	const own = new BlockList();
 	for (const card of Object.values(networkInterfaces()).flat()) {
-		if (!card?.cidr) continue;
+		// Not the loopback: ::1 widened to ::/64 would hold every IPv4 address (::ffff:0:0/96).
+		if (!card?.cidr || card.internal) continue;
 		const prefix = Number(card.cidr.split("/")[1]);
 		if (card.family === "IPv4") own.addSubnet(card.address, prefix, "ipv4");
 		else own.addSubnet(card.address, Math.min(prefix, ipv6Prefix), "ipv6");

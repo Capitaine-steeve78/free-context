@@ -46,6 +46,7 @@ describe("SSRF protection", () => {
 		const card = (family: string, cidr: string) =>
 			({ family, cidr, address: cidr.split("/")[0] }) as NetworkInterfaceInfo;
 		vi.mocked(networkInterfaces).mockReturnValue({
+			lo: [{ ...card("IPv6", "::1/128"), internal: true }],
 			eth0: [
 				card("IPv4", "203.0.113.7/28"),
 				card("IPv6", "2001:db8:1:2:aaaa::5/64"),
