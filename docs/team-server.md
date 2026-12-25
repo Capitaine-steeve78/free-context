@@ -47,8 +47,9 @@ same names in `/etc/free-context/server.env`, then `sudo systemctl restart free-
 The first `admin` token is in `/var/lib/free-context/.local/share/free-context/first-admin-token.txt`:
 read it with `sudo cat`, then delete the file. Accounts are added with
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <name>`, or from the
-dashboard. To remove the service (its data stays in `/var/lib/free-context`, its settings in
-`/etc/free-context`):
+dashboard. To remove the service, run the command below. It asks whether to keep the
+data (in `/var/lib/free-context`) and the settings (in `/etc/free-context`), which is the default, or to
+delete them too; without a terminal it keeps them. `FREE_CONTEXT_DELETE_DATA=yes` or `no` answers ahead:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
@@ -87,7 +88,7 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 (Already installed: `free-context install --connect http://<server>:8789 --token fc_...`.) The
 address and token are saved in `client.json` in the data folder; `free-context uninstall`
-removes it. The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file. With
+removes it (with `--agent claude-code`, the program stays). The variables `FREE_CONTEXT_SERVER` and `FREE_CONTEXT_TOKEN` can replace the file. With
 `FREE_CONTEXT_TOKEN` set, `install --connect` needs no `--token`.
 
 **If the server does not answer** (at start within 5 seconds, or during a session), the client

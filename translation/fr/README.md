@@ -57,7 +57,7 @@ change](docs/install.md).
 | Commande                          | Ce qu'elle fait                                                     |
 | --------------------------------- | ------------------------------------------------------------------- |
 | `free-context install`            | Branche Free-Context sur vos agents (`--scope project` : ce dossier seulement). |
-| `free-context uninstall`          | Le retire de vos agents.                                            |
+| `free-context uninstall`          | Le désinstalle, et demande s'il faut [garder vos données](docs/install.md#désinstaller). |
 | `free-context doctor`             | Vérifie l'installation.                                             |
 | `free-context dashboard`          | Lance le dashboard local : ouvre http://127.0.0.1:8788.             |
 | `free-context server`             | Lance un serveur d'équipe : serveur partagé, gateway et dashboard ensemble. |

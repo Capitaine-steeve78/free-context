@@ -51,8 +51,10 @@ Le premier jeton `admin` est dans
 `/var/lib/free-context/.local/share/free-context/first-admin-token.txt` : lisez-le avec `sudo cat`,
 puis supprimez le fichier. Les comptes s'ajoutent avec
 `sudo -u free-context -H /var/lib/free-context/bin/free-context team add <nom>`, ou depuis le
-dashboard. Pour retirer le service (ses données restent dans `/var/lib/free-context`, ses réglages
-dans `/etc/free-context`) :
+dashboard. Pour retirer le service, lancez la commande ci-dessous. Elle demande s'il faut garder les
+données (dans `/var/lib/free-context`) et les réglages (dans `/etc/free-context`), le choix par défaut,
+ou les supprimer aussi ; sans terminal, elle les garde. `FREE_CONTEXT_DELETE_DATA=yes` ou `no` répond
+d'avance :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service
@@ -92,7 +94,7 @@ curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/mai
 
 (Déjà installé : `free-context install --connect http://<serveur>:8789 --token fc_...`.)
 L'adresse et le jeton sont enregistrés dans `client.json` dans le dossier de données ;
-`free-context uninstall` le supprime. Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
+`free-context uninstall` le supprime (avec `--agent claude-code`, le programme reste). Les variables `FREE_CONTEXT_SERVER` et `FREE_CONTEXT_TOKEN`
 peuvent remplacer ce fichier. Avec `FREE_CONTEXT_TOKEN`, `install --connect` n'a pas besoin de
 `--token`.
 

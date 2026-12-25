@@ -21,6 +21,8 @@
 # 0.0.0.0), FREE_CONTEXT_TLS_CERT and FREE_CONTEXT_TLS_KEY answer ahead. The answer is kept in
 # /etc/free-context/server.env: a later install follows it. Remove the service with:
 #   curl -fsSL .../install.sh | sh -s -- --uninstall-service
+# It asks whether to keep the server's data (default) or to delete it too: FREE_CONTEXT_DELETE_DATA=yes|no
+# answers ahead.
 # FREE_CONTEXT_BINARY=<file> installs that binary instead of downloading one (tests).
 #
 # Where Free-Context comes from, first that works:
@@ -54,6 +56,8 @@ UNITS=/etc/systemd/system
 # as root inside $SERVICE_HOME, where the service could put links to other places.
 as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 as_service() { as_root env HOME="$SERVICE_HOME" setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --init-groups "$@"; }
+
+has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
 
 # A setting of the service: the one of $SERVICE_ENV.
 service_setting() { as_root sed -n "s/^$1=//p" "$SERVICE_ENV" 2>/dev/null | tail -n 1; }
@@ -183,13 +187,38 @@ UNIT
 }
 
 uninstall_service() {
+	delete=${FREE_CONTEXT_DELETE_DATA:-}
+	if [ -z "$delete" ] && has_tty; then
+		printf 'What should be removed?
+  1. the service only: its data stays, for a later install (default)
+  2. everything: its data too (team accounts, index, memory notes, skills, settings), in
+     %s
+     %s
+Your choice [1]: ' "$SERVICE_HOME" "$SERVICE_CONF"
+		read -r answer </dev/tty || fail "no answer: nothing was removed."
+		case "$answer" in
+			"" | 1) ;;
+			2)
+				printf 'These folders are deleted whole, for good. Type "yes" to delete everything: '
+				read -r delete </dev/tty || delete=
+				[ "$delete" = yes ] || fail "not confirmed: nothing was removed."
+				;;
+			*) fail "unknown choice: nothing was removed." ;;
+		esac
+	fi
+	case "$delete" in "" | yes | no) ;; *) fail "FREE_CONTEXT_DELETE_DATA must be yes or no." ;; esac
 	step "Removing the Free-Context service"
 	as_root systemctl disable --now free-context.service free-context-restart.path 2>/dev/null || true
 	as_root rm -f "$UNITS/free-context.service" "$UNITS/free-context-restart.path" "$UNITS/free-context-restart.service"
 	as_root systemctl daemon-reload
-	# The data (accounts, index, settings) is kept: the user goes, its folder stays, given to root so
-	# that a later user with the same number cannot read it.
 	id "$SERVICE_USER" >/dev/null 2>&1 && as_root userdel "$SERVICE_USER"
+	if [ "$delete" = yes ]; then
+		as_root rm -rf "$SERVICE_HOME" "$SERVICE_CONF"
+		step "Done. The service, its data and its settings are deleted."
+		return
+	fi
+	# The data (accounts, index, settings) is kept: the user is gone, its folder stays, given to root so
+	# that a later user with the same number cannot read it.
 	if as_root test -d "$SERVICE_HOME"; then
 		as_root chown root:root "$SERVICE_HOME"
 		as_root chmod 700 "$SERVICE_HOME"
@@ -297,7 +326,6 @@ BIN_DIR=${FREE_CONTEXT_BIN_DIR:-$HOME/.local/bin}
 
 # With "curl | sh" the script itself is on stdin: questions are read from the terminal instead.
 # No terminal (CI, scripts): nothing is asked and the defaults apply.
-has_tty() { [ -t 1 ] && (: </dev/tty) 2>/dev/null; }
 tty_in() { if has_tty; then "$@" </dev/tty; else "$@" </dev/null; fi; }
 
 MODE=${FREE_CONTEXT_MODE:-}

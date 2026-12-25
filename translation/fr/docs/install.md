@@ -155,6 +155,34 @@ qu'il fait : avec `run`, un fichier du projet comme `.env` peut être lu sans qu
 choix est écrit dans `~/.claude/settings.json`, quel que soit le projet.
 `free-context install` le propose aussi, et `free-context uninstall` le retire.
 
+## Désinstaller
+
+```sh
+free-context uninstall
+```
+
+La commande demande d'abord quoi supprimer, et ne fait rien avant votre réponse :
+
+1. **Free-Context seulement** (par défaut) : il est retiré de vos agents et le programme est supprimé.
+   Vos données restent dans le [dossier de données](dashboard.md#où-sont-les-données), et une
+   prochaine installation les retrouve.
+2. **Tout** : le dossier de données aussi, avec l'index, les notes de la mémoire, les skills, les
+   statistiques, les réglages et les comptes d'équipe. C'est définitif : vous devez taper `yes` pour
+   confirmer. Fermez d'abord vos agents et le dashboard : sous Windows, un fichier utilisé ne peut pas
+   être supprimé.
+
+Si vous changez d'avis, rien n'est supprimé. Ce qui est dans vos projets (`.free-context/`) reste
+toujours, tout comme les données d'un serveur d'équipe auquel vous étiez connecté.
+
+Pour passer d'un client léger au mode local, gardez le programme :
+`free-context uninstall --agent claude-code`, puis `free-context install`.
+
+Avec `--agent <id>` ou `--scope project`, la commande retire seulement Free-Context de cet agent ou de
+ce projet. Sans terminal (un script, un agent), elle le retire seulement de vos agents : ni le
+programme ni vos données ne sont supprimés. Un programme construit depuis le code source se retire avec
+`npm uninstall -g free-context`, que la commande vous rappelle. Un serveur d'équipe lancé comme service
+a [sa propre commande](team-server.md).
+
 ## Construire depuis le code source
 
 Le script d'installation construit la branche main, ou une version de votre choix, avec Node.js 24 ou

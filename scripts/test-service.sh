@@ -82,6 +82,10 @@ if install; then die "installed through a link"; fi
 sudo -u free-context unlink "$DATA/bin"
 sudo -u free-context mv "$DATA/bin.real" "$DATA/bin"
 
+step "Its own program does not uninstall the service"
+if sudo -u free-context -H "$DATA/bin/free-context" uninstall; then die "uninstalled from inside"; fi
+answers
+
 step "Removed: service and user gone, data kept, then found again by a new install"
 sh install.sh --uninstall-service
 if systemctl is-active free-context; then die "still running"; fi
@@ -90,5 +94,8 @@ if id free-context 2>/dev/null; then die "user still there"; fi
 install
 answers
 listens_on 0.0.0.0
-sh install.sh --uninstall-service
+
+step "Removed with its data, when asked to"
+FREE_CONTEXT_DELETE_DATA=yes sh install.sh --uninstall-service
+if sudo test -e "$DATA" || sudo test -e /etc/free-context; then die "data left"; fi
 echo "All good."

@@ -8,13 +8,13 @@ import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { choosePermissions } from "./adapters/claude-code-install.js";
 import { adapters, getAdapter } from "./adapters/index.js";
-import { ownCommand } from "./assets.js";
+import { isStandalone, ownCommand } from "./assets.js";
 import { CLIENT_FILE, readClientConfig } from "./client/config.js";
 import { connectToServer } from "./client/connect.js";
 import { forgetOffline } from "./client/offline.js";
 import { CodeGraph } from "./code/graph.js";
 import { runConfigScreen } from "./config-screen/terminal.js";
-import { loadConfig } from "./core/config.js";
+import { dataFolders, loadConfig } from "./core/config.js";
 import { openRepairable } from "./core/database.js";
 import { errorMessage } from "./core/errors.js";
 import { Memory } from "./core/memory.js";
@@ -55,6 +55,12 @@ import {
 	setRemoteAccess,
 	setServerDashboard,
 } from "./shared/remote.js";
+import {
+	askWhatToRemove,
+	removeData,
+	removePathLine,
+	removeProgram,
+} from "./uninstall.js";
 import { saveUpdateSettings, update, updateFileSchema } from "./update.js";
 import { watchUpdates } from "./update-watch.js";
 import { VERSION } from "./version.js";
@@ -85,7 +91,9 @@ const USAGE = `Usage :
                                        installs the newest version of the channel (done by itself
                                        while Free-Context runs, unless auto is off)
   free-context uninstall [--agent <id>] [--scope user|project]
-                                       undoes the installation
+                                       removes Free-Context, and asks whether to keep your data
+                                       (with --agent, --scope project or no terminal: only
+                                       unplugs it from the agent, nothing is deleted)
   free-context server [--host 127.0.0.1] [--tls-cert <file> --tls-key <file>]
                                        runs the shared server and gateway together, and the
                                        dashboard if turned on (remote dashboard on)
@@ -182,25 +190,22 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 			process.exitCode = checks.some((c) => c.status === "fail") ? 1 : 0;
 			break;
 		}
-		case "install":
 		case "uninstall":
-			if (command === "install" && values.connect !== undefined)
+			await runUninstall(values.agent, values.scope);
+			break;
+		case "install":
+			if (values.connect !== undefined)
 				await connectToServer(
 					values.connect,
 					values.token ?? process.env.FREE_CONTEXT_TOKEN,
 				);
-			if (command === "uninstall")
-				rmSync(join(loadConfig().dataDir, CLIENT_FILE), { force: true });
 			forgetOffline(loadConfig().dataDir);
 			// A light client reads the skills of its server.
-			if (command === "install" && !readClientConfig())
-				giveSkills(loadConfig().dataDir);
+			if (!readClientConfig()) giveSkills(loadConfig().dataDir);
 			await runInstall(command, values.agent, values.scope);
 			// Asked once: a reinstall keeps the choice unless --embeddings says otherwise.
-			if (command === "install") {
-				await chooseEmbeddings(loadConfig().dataDir, values.embeddings, true);
-				await prepareEmbeddingModel(loadConfig().dataDir);
-			}
+			await chooseEmbeddings(loadConfig().dataDir, values.embeddings, true);
+			await prepareEmbeddingModel(loadConfig().dataDir);
 			break;
 		case "permissions":
 			await choosePermissions(positionals[1]);
@@ -286,6 +291,41 @@ function runSearch(query: string, source: string | undefined, limit: number) {
 	}
 }
 
+async function runUninstall(agent: string | undefined, scope: string) {
+	// The systemd service of install.sh: its own user cannot remove it.
+	if (process.execPath === "/var/lib/free-context/bin/free-context") {
+		console.error(
+			"This is the team server's service. To remove it: curl -fsSL https://raw.githubusercontent.com/Capitaine-steeve78/free-context/main/install.sh | sh -s -- --uninstall-service",
+		);
+		process.exit(1);
+	}
+	const { dataDir } = loadConfig();
+	// Only one agent or one project: Free-Context stays for the others.
+	const whole = !agent && scope === "user";
+	const terminal = process.stdin.isTTY && process.stdout.isTTY;
+	const folders = dataFolders();
+	const remove = whole && terminal ? await askWhatToRemove(folders) : undefined;
+	if (whole && terminal && !remove) {
+		console.log("Nothing changed.");
+		return;
+	}
+	rmSync(join(dataDir, CLIENT_FILE), { force: true });
+	forgetOffline(dataDir);
+	await runInstall("uninstall", agent, scope);
+	if (!remove) {
+		if (whole)
+			console.log(
+				`The program and your data (${folders.join(", ")}) are still there: run this in a terminal to choose what to delete.`,
+			);
+		return;
+	}
+	const dataDone = remove === "program" || removeData(folders);
+	if (remove === "program") console.log(`Your data stays in ${dataDir}`);
+	const programDone = removeProgram();
+	if (programDone && isStandalone()) removePathLine();
+	if (!programDone || !dataDone) process.exitCode = 1;
+}
+
 async function runInstall(
 	command: "install" | "uninstall",
 	agentId: string | undefined,
@@ -308,8 +348,12 @@ async function runInstall(
 	// Without --agent: every agent found on this machine that supports automatic installation.
 	let targets = agentId ? [getAdapter(agentId)] : [];
 	if (!agentId) {
+		// Uninstall: even from an agent not found, whose settings would keep hooks that no longer run.
 		for (const adapter of adapters)
-			if (adapter[command] && (await adapter.detect()).installed)
+			if (
+				adapter[command] &&
+				(command === "uninstall" || (await adapter.detect()).installed)
+			)
 				targets.push(adapter);
 		if (targets.length === 0) {
 			console.error(
