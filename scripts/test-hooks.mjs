@@ -9,12 +9,14 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-const home = mkdtempSync(join(tmpdir(), "fc hooks "));
+// The real path, the one install writes: on macOS the temporary folder is behind a link.
+const home = realpathSync(mkdtempSync(join(tmpdir(), "fc hooks ")));
 const binary = join(home, basename(process.argv[2]));
 copyFileSync(process.argv[2], binary);
 const settings = join(home, ".claude", "settings.json");
