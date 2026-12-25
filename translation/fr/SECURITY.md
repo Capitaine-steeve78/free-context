@@ -59,7 +59,7 @@ qu'il fait.
 **Ce qui est conçu pour résister aux attaques :**
 
 - `ctx_fetch_and_index` et chaque page de `ctx_crawl` refusent les adresses privées, de bouclage,
-  link-local et multicast, vérifient chaque redirection, respectent `robots.txt` et limitent le
+  link-local et multicast, et celles des réseaux des cartes de cette machine, vérifient chaque redirection, respectent `robots.txt` et limitent le
   temps (20 s) et la taille (5 Mo). La connexion se fait à l'adresse vérifiée : une réponse DNS qui
   change entre-temps (DNS rebinding) ne peut pas la détourner.
 - Le rendu par navigateur (serveur d'équipe, désactivé par défaut) exécute les scripts du site dans
@@ -84,7 +84,9 @@ qu'il fait.
   notes personnelles sont rangées par membre. Les clients légers lui envoient leurs sorties de
   commandes, leurs événements de hooks et ce qui a été indexé pendant son absence : il ne parle en
   HTTP simple que sur un réseau de confiance, mettez-le derrière HTTPS sinon. Le client garde son
-  jeton dans `client.json` (lisible par son seul utilisateur sous Linux et macOS).
+  jeton dans `client.json` (lisible par son seul utilisateur sous Linux et macOS). Son administration
+  peut être réservée au réseau local, et le texte indexé par chaque compte est limité :
+  [docs/team-server.md](docs/team-server.md#limites-de-laccès-distant).
 - Les notes de mémoire qui ressemblent à des secrets sont refusées.
 - Aucune télémétrie : un test échoue si du code hors des dossiers qui en ont besoin (gateway,
   dashboard, téléchargement web, recherche sémantique, serveur d'équipe, client léger, dépôts de skills) et de la mise

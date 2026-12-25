@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { type NetworkInterfaceInfo, networkInterfaces, tmpdir } from "node:os";
+import { describe, expect, it, vi } from "vitest";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
 import { createServer } from "../src/server.js";
@@ -14,6 +14,11 @@ import {
 } from "../src/web/fetch.js";
 import { extractTitle, htmlToText } from "../src/web/html.js";
 import { call, connect } from "./helpers.js";
+
+vi.mock("node:os", async (original) => {
+	const os = await original<typeof import("node:os")>();
+	return { ...os, networkInterfaces: vi.fn(os.networkInterfaces) };
+});
 
 describe("SSRF protection", () => {
 	it.each([
@@ -29,11 +34,34 @@ describe("SSRF protection", () => {
 		"::ffff:a9fe:a9fe",
 		"::127.0.0.1",
 		"64:ff9b::7f00:1",
+		"2002:c0a8:1::1",
 		"192.0.0.170",
 		"198.18.0.1",
 		"0.0.0.0",
 	])("blocks %s", (address) => {
 		expect(isBlockedAddress(address)).toBe(true);
+	});
+
+	it("blocks the public addresses of the networks this machine is on", () => {
+		const card = (family: string, cidr: string) =>
+			({ family, cidr, address: cidr.split("/")[0] }) as NetworkInterfaceInfo;
+		vi.mocked(networkInterfaces).mockReturnValue({
+			eth0: [
+				card("IPv4", "203.0.113.7/28"),
+				card("IPv6", "2001:db8:1:2:aaaa::5/64"),
+				card("IPv6", "2001:db8:9:9::5/128"), // given by DHCPv6
+			],
+		});
+		for (const address of [
+			"203.0.113.1",
+			"::ffff:203.0.113.1",
+			"2001:db8:1:2::1",
+			"2001:db8:9:9::1",
+		])
+			expect(isBlockedAddress(address), address).toBe(true);
+		for (const address of ["203.0.113.16", "2001:db8:1:3::1"])
+			expect(isBlockedAddress(address), address).toBe(false);
+		vi.mocked(networkInterfaces).mockReset();
 	});
 
 	it.each(["93.184.216.34", "2606:4700::1111"])(

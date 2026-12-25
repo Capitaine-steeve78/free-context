@@ -7,6 +7,7 @@
 // - session continuity (session.ts).
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { errorMessage } from "./errors.js";
 import type { Decision, Event, ToolAction } from "./events.js";
 import type { Memory } from "./memory.js";
 import {
@@ -188,7 +189,15 @@ function keepShellOutput(
 	const full = `$ ${action.command}\n${output}`;
 	const later = indexLater && bytes > INDEX_NOW_BYTES;
 	if (later) indexLater(source, full);
-	else store.indexOutput(source, full, owner);
+	else
+		try {
+			store.indexOutput(source, full, owner);
+		} catch (error) {
+			if (owner === undefined) throw error; // on this machine, the hook logs it
+			// Over the team account's limit: kept nowhere, so the agent gets it whole.
+			console.error(`free-context: not indexed (${errorMessage(error)})`);
+			return { type: "allow" };
+		}
 	onKept(source, action.command);
 	const problems = problemLines(output);
 	const kept =

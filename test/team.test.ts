@@ -1,3 +1,7 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { ActivityLog } from "../src/gateway/activity.js";
 import {
@@ -51,6 +55,24 @@ describe("developer accounts", () => {
 				authMiddleware(users)(request({ [TOKEN_HEADER]: "fc_wrong" })),
 			),
 		).toBe(401);
+	});
+
+	it("notes when each token was last used, in databases from before too", () => {
+		const path = join(mkdtempSync(join(tmpdir(), "fc-team-")), "g.sqlite");
+		const old = new DatabaseSync(path);
+		old.exec(
+			"CREATE TABLE gateway_users (name TEXT PRIMARY KEY, role TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL); INSERT INTO gateway_users VALUES ('zoe', 'member', 'h', 1)",
+		);
+		old.close();
+		const users = new UserStore(path);
+		const token = users.add("alice", "member");
+		const before = Date.now();
+		expect(users.findByToken("fc_wrong")).toBeUndefined();
+		expect(users.findByToken(token)).toMatchObject({ name: "alice" });
+		const [alice, zoe] = users.list();
+		expect(alice?.lastUsedAt).toBeGreaterThanOrEqual(before);
+		expect(zoe).toMatchObject({ name: "zoe", lastUsedAt: null });
+		users.close();
 	});
 
 	it("refuses a name that is not a plain folder name", () => {
