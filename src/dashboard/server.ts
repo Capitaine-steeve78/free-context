@@ -25,7 +25,12 @@ import { Store } from "../core/store.js";
 import { ACCOUNT_NAME, type Role, UserStore } from "../gateway/team.js";
 import { Market } from "../market/market.js";
 import { readLimited } from "../shared/body.js";
-import { hostname, isLoopback } from "../shared/remote.js";
+import {
+	accountFrom,
+	hostname,
+	isLoopback,
+	refusesAdmin,
+} from "../shared/remote.js";
 import { serveHttp, type TlsFiles } from "../shared/tls.js";
 import { installedVersion, type UpdateResult, update } from "../update.js";
 import { hasKnownFlaw, updateAlert } from "../update-watch.js";
@@ -67,6 +72,8 @@ export interface Account {
 	name: string;
 	role: Role;
 	createdAt: number;
+	/** An admin outside the local network, given a member's rights (remote.json). */
+	away?: boolean;
 }
 
 /** New at each start: the page reloads when it changes, so as to be the one of the program running. */
@@ -90,6 +97,9 @@ const MEMBER_ROUTES: [string, RegExp][] = [
 
 /** On a light client, what stays this machine's own: its version and update, code index and sessions. A .zip is read here too. */
 const CLIENT_LOCAL = /^\/api\/(update|version|code|context|skill-zip)(\/|$)/;
+
+const ADMIN_LOCAL_ONLY =
+	"The administration of this server is only open from its local network.";
 
 const SESSION_COOKIE = "fc_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -516,7 +526,9 @@ async function handle(
 	if (signIn.required) {
 		const who = signIn.who(req);
 		if (who === undefined) throw new HttpError(401, "Sign in with your token.");
-		account = who ?? undefined;
+		if (who) account = accountFrom(req, options.dataDir, who);
+		else if (refusesAdmin(req, options.dataDir))
+			throw new HttpError(403, ADMIN_LOCAL_ONLY);
 	}
 	const place: Place = options.users
 		? "server"
@@ -613,7 +625,9 @@ async function api(
 	if (member && !MEMBER_ROUTES.some(([m, p]) => m === method && p.test(path)))
 		throw new HttpError(
 			403,
-			"Only an admin of the team server can see or change this.",
+			account?.away
+				? ADMIN_LOCAL_ONLY
+				: "Only an admin of the team server can see or change this.",
 		);
 
 	if (method === "GET" && path === "/api/whoami")

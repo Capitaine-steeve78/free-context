@@ -23,5 +23,13 @@ commandes ne tournent toujours que par le client léger, sur votre machine.
    `https://free-context.example.com/mcp`. Connexion : clé API, en-tête `Authorization`, valeur
    `Bearer fc_...` (votre jeton d'équipe, avec le mot Bearer).
 
+**Pour permettre moins de choses à distance** (dashboard, Réglages, Accès distant ; ou
+`free-context config` sur le serveur), gardez
+l'[administration sur le réseau local](team-server.md#limites-de-laccès-distant) et activez **Pas
+d'outils web pour les connecteurs** : Claude.ai n'a alors plus `ctx_fetch_and_index` ni
+`ctx_crawl`, et une conversation ne peut plus faire ouvrir de pages web au serveur. Elle cherche
+toujours dans ce qui est indexé ; le client léger garde les deux outils. Il peut falloir recommencer
+une conversation déjà ouverte.
+
 Tous ceux qui utilisent le même connecteur avec le même jeton sont la même personne pour le
 serveur (notes personnelles partagées). Pas encore testé avec le vrai Claude.ai.

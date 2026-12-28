@@ -49,6 +49,9 @@ const SCHEMA = `
 		-- a vector (see OUTPUT_MEANING_PASSAGES). NULL: all of them.
 		meaning_passages INTEGER,
 		path        TEXT,             -- the file it was read from, if any
+		-- Team server: whose limit it counts in (web pages: who fetched them), and for how much.
+		account     TEXT,
+		bytes       INTEGER NOT NULL DEFAULT 0,
 		UNIQUE (owner, label)
 	);
 
@@ -111,7 +114,10 @@ function addOwnerColumn(db: DatabaseSync): void {
 		ALTER TABLE sources_new RENAME TO sources;`);
 }
 
-/** Indexes made before these columns: they are added, empty (every passage has a vector, no path). */
+/**
+ * Indexes made before these columns: they are added, empty (every passage has a vector, no path),
+ * and the sizes counted.
+ */
 function addNewColumns(db: DatabaseSync): void {
 	const columns = columnsOf(db, "sources");
 	if (columns.length === 0) return;
@@ -119,6 +125,14 @@ function addNewColumns(db: DatabaseSync): void {
 		db.exec("ALTER TABLE sources ADD COLUMN meaning_passages INTEGER");
 	if (!columns.includes("path"))
 		db.exec("ALTER TABLE sources ADD COLUMN path TEXT");
+	if (!columns.includes("bytes"))
+		db.exec(`
+			ALTER TABLE sources ADD COLUMN account TEXT;
+			ALTER TABLE sources ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0;
+			UPDATE sources SET account = owner, bytes = sizes.bytes FROM (
+				SELECT source_id, sum(octet_length(title) + octet_length(body)) AS bytes
+				FROM chunks GROUP BY source_id) AS sizes
+			WHERE sizes.source_id = sources.id;`);
 }
 
 /**
@@ -152,8 +166,14 @@ export class Store {
 	#embedding: Promise<void> | undefined;
 	#embedAgain = false;
 
-	/** @param path path of the SQLite file, or ":memory:" for a disposable database. */
-	constructor(path: string) {
+	/**
+	 * @param path path of the SQLite file, or ":memory:" for a disposable database.
+	 * @param accountBytes team server: the most text each account may keep, read at each indexing.
+	 */
+	constructor(
+		path: string,
+		private readonly accountBytes?: () => number,
+	) {
 		try {
 			this.#db = openDatabase(path, (db) => {
 				addOwnerColumn(db);
@@ -170,6 +190,7 @@ export class Store {
 	/**
 	 * Indexes a text under a source name. Re-indexing the same source replaces the old version.
 	 * `owner`: on a team server, the member it belongs to; only they find it and can replace it.
+	 * `account`: whose limit it counts in, when it is not the owner's (a web page, everyone's).
 	 * `path`: the file the text was read from, if any.
 	 * `meaningPassages`: for a command output, how many passages get a vector (the default: all).
 	 */
@@ -179,12 +200,20 @@ export class Store {
 		options: {
 			ttlMs?: number;
 			owner?: string | undefined;
+			account?: string | undefined;
 			meaningPassages?: number;
 			path?: string | undefined;
 		} = {},
 	): { chunks: number } {
 		const owner = options.owner ?? "";
+		const account = options.account ?? owner;
 		const chunks = chunkText(text);
+		// What is stored: a long heading comes back as the title of each of its chunks.
+		const bytes = chunks.reduce(
+			(sum, c) => sum + Buffer.byteLength(c.title) + Buffer.byteLength(c.body),
+			Buffer.byteLength(source),
+		);
+		this.#checkRoom(source, owner, account, bytes);
 		const now = Date.now();
 		const expiresAt = options.ttlMs === undefined ? null : now + options.ttlMs;
 
@@ -194,7 +223,7 @@ export class Store {
 				.run(source, owner);
 			const { lastInsertRowid: sourceId } = this.#db
 				.prepare(
-					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages, path) VALUES (?, ?, ?, ?, ?, ?)",
+					"INSERT INTO sources (owner, label, indexed_at, expires_at, meaning_passages, path, account, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 				)
 				.run(
 					owner,
@@ -203,6 +232,8 @@ export class Store {
 					expiresAt,
 					options.meaningPassages ?? null,
 					options.path ?? null,
+					account,
+					bytes,
 				);
 			const insertChunk = this.#db.prepare(
 				"INSERT INTO chunks (source_id, title, body) VALUES (?, ?, ?)",
@@ -225,6 +256,30 @@ export class Store {
 		});
 		this.#embedLater();
 		return { chunks: chunks.length };
+	}
+
+	/** Refuses a text that would take an account of the team server over its limit. */
+	#checkRoom(
+		source: string,
+		owner: string,
+		account: string,
+		bytes: number,
+	): void {
+		if (!this.accountBytes || !account) return;
+		this.purgeExpired();
+		const limit = this.accountBytes();
+		// The text it replaces makes room for it.
+		const { used } = this.#db
+			.prepare(
+				"SELECT coalesce(sum(bytes), 0) AS used FROM sources WHERE account = ? AND NOT (label = ? AND owner = ?)",
+			)
+			.get(account, source, owner) as { used: number };
+		if (used + bytes > limit)
+			throw new Error(
+				`The account ${account} would keep more than its ${limit / 1_000_000} MB of indexed text on the team server ` +
+					`(${(used / 1_000_000).toFixed(1)} MB now, ${(bytes / 1_000_000).toFixed(1)} MB more). Command outputs leave after a day; ` +
+					"an admin can remove texts or raise the limit (dashboard, Settings, Remote access).",
+			);
 	}
 
 	/** Indexes a command's output: searchable for a day, with few vectors (see OUTPUT_MEANING_PASSAGES). */

@@ -115,6 +115,11 @@ describe("sources and their owner", () => {
 		old.close();
 		const store = new Store(file);
 		expect(store.search("walrus")[0]?.source).toBe("old-doc");
+		const upgraded = new DatabaseSync(file);
+		expect(upgraded.prepare("SELECT bytes FROM sources").get()).toEqual({
+			bytes: "Oldthe walrus document".length,
+		});
+		upgraded.close();
 		store.index("old-doc", "mine", { owner: "alice" });
 		expect(store.search("walrus", 5, undefined, "", "bob")[0]?.source).toBe(
 			"old-doc",

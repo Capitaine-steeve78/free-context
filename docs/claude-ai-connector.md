@@ -22,5 +22,11 @@ light client on your machine.
    `https://free-context.example.com/mcp`. Sign-in: API key, header `Authorization`, value
    `Bearer fc_...` (your team token, with the word Bearer).
 
+**To allow less from afar** (dashboard, Settings, Remote access; or `free-context config` on the
+server), keep the [administration on the local network](team-server.md#limits-of-remote-access) and
+turn on **No web tools for connectors**: Claude.ai then no longer gets `ctx_fetch_and_index` and
+`ctx_crawl`, so a conversation cannot make the server open web pages. It still searches what is
+indexed; the light client keeps both tools. A conversation already open may need to be started again.
+
 Everyone who uses the same connector with the same token is the same person for the server
 (shared personal notes). Not yet tested with the real Claude.ai.

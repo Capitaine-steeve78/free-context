@@ -106,6 +106,8 @@ export interface Deps {
 	 * developer's machine and sends their outcome (`precomputed`); the server does the rest.
 	 */
 	thinClient?: boolean;
+	/** With `shared`: false leaves out the tools that read web pages. Default: they are offered. */
+	webTools?: boolean;
 	/** With `shared`, when its admin turned it on: the chat between the team's agents. */
 	chat?: { store: Chat; agent: ChatAgent; accounts: ChatAccount[] } | undefined;
 	/** With `shared`: the caller's account is an admin of the team server. */
@@ -126,6 +128,8 @@ function indexPage(
 	url: string,
 	page: FetchedPage,
 	ttlHours: number,
+	/** Team server: who asked for it. The page is everyone's, but counts in their limit. */
+	account: string | undefined,
 ) {
 	const isHtml = page.contentType.includes("html");
 	const text = isHtml ? htmlToText(page.body) : page.body;
@@ -133,8 +137,19 @@ function indexPage(
 	// The source is the requested URL, so the cache check finds it next time.
 	const { chunks } = store.index(url, `# ${title}\n\n${text}`, {
 		ttlMs: ttlHours * 3_600_000,
+		account,
 	});
 	return { title, text, chunks };
+}
+
+/** Indexes the output of a command that already ran: a refusal is told, and does not lose its answer. */
+function whyNotIndexed(index: () => void): string | undefined {
+	try {
+		index();
+		return undefined;
+	} catch (error) {
+		return errorMessage(error);
+	}
 }
 
 function reply(text: string) {
@@ -185,6 +200,8 @@ export function createServer(
 
 	if (!deps.shared || deps.thinClient) registerExecutionTools(server, deps);
 	registerIndexTools(server, deps);
+	if (deps.webTools !== false) registerWebTools(server, deps);
+	registerSearchTool(server, deps);
 	if (deps.code && !deps.shared)
 		registerCodeTools(server, deps.code, deps.protect);
 	registerSkillTools(server, new Skills(deps.dataDir));
@@ -388,8 +405,10 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					: INLINE_LIMIT_BYTES;
 			if (outputBytes > limit) {
 				const source = `exec-${new Date().toISOString()}`;
-				store.indexOutput(source, output, deps.user);
-				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes indexed under '${source}'. Search it with ctx_search.`;
+				const notIndexed = whyNotIndexed(() =>
+					store.indexOutput(source, output, deps.user),
+				);
+				answer = `${output.slice(0, PREVIEW_CHARS)}\n…\n\nOutput of ${outputBytes} bytes ${notIndexed ? `not indexed: ${notIndexed}` : `indexed under '${source}'. Search it with ctx_search.`}`;
 				if (intent) {
 					const passages = store.search(
 						intent,
@@ -485,11 +504,14 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 					const { result } = outcome;
 					const output = formatOutput(result);
 					const rawBytes = Buffer.byteLength(output);
-					const { chunks } = store.indexOutput(
-						`${batch}:${label}`,
-						output,
-						deps.user,
-					);
+					let chunks = 0;
+					const notIndexed = whyNotIndexed(() => {
+						({ chunks } = store.indexOutput(
+							`${batch}:${label}`,
+							output,
+							deps.user,
+						));
+					});
 					const firstLine = (result.stdout.trim().split("\n")[0] ?? "").slice(
 						0,
 						120,
@@ -498,7 +520,7 @@ function registerExecutionTools(server: McpServer, deps: Deps): void {
 						? "timed out"
 						: `exit ${result.exitCode}`;
 					return {
-						line: `- ${label}: ${status}, ${rawBytes} bytes, ${chunks} chunks${firstLine ? ` — ${firstLine}` : ""}`,
+						line: `- ${label}: ${status}, ${rawBytes} bytes, ${notIndexed ? `not indexed: ${notIndexed}` : `${chunks} chunks`}${firstLine ? ` — ${firstLine}` : ""}`,
 						rawBytes,
 					};
 				},
@@ -795,7 +817,10 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			return reply(answer);
 		},
 	);
+}
 
+function registerWebTools(server: McpServer, deps: Deps): void {
+	const { stats, store } = deps;
 	server.registerTool(
 		"ctx_fetch_and_index",
 		{
@@ -826,7 +851,13 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			} catch (error) {
 				return failure(`Could not fetch ${url}: ${errorMessage(error)}`);
 			}
-			const { title, text, chunks } = indexPage(store, url, page, ttl_hours);
+			const { title, text, chunks } = indexPage(
+				store,
+				url,
+				page,
+				ttl_hours,
+				deps.user,
+			);
 			const headings = [...text.matchAll(/^#{1,3} (.+)$/gm)]
 				.slice(0, 8)
 				.map((m) => `- ${m[1]}`);
@@ -893,6 +924,7 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 							pageUrl,
 							page,
 							ttl_hours,
+							deps.user,
 						);
 						bytes += Buffer.byteLength(text);
 						chunkCount += chunks;
@@ -929,7 +961,10 @@ function registerIndexTools(server: McpServer, deps: Deps): void {
 			return reply(answer);
 		},
 	);
+}
 
+function registerSearchTool(server: McpServer, deps: Deps): void {
+	const { stats, store } = deps;
 	server.registerTool(
 		"ctx_search",
 		{

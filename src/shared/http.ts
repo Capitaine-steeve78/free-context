@@ -42,7 +42,11 @@ import { createServer as createMcpServer, type Deps } from "../server.js";
 import { teamFetcher } from "../web/browser.js";
 import { toHeaders } from "../web/fetch.js";
 import { readLimited } from "./body.js";
-import { remoteAccessEnabled } from "./remote.js";
+import {
+	accountFrom,
+	remoteAccessEnabled,
+	webToolsForConnectors,
+} from "./remote.js";
 import { serveHttp, type TlsFiles } from "./tls.js";
 
 export type { TlsFiles };
@@ -184,7 +188,10 @@ export function createSharedServer(
 				// The role of the token's account, read again at each request.
 				admin: ctx.authInfo?.scopes.includes("admin") === true,
 				chat: chatFor(ctx.authInfo?.clientId ?? "", ctx.requestInfo?.headers),
-				thinClient: ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER) === "thin",
+				thinClient: isThin(ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER)),
+				webTools:
+					isThin(ctx.requestInfo?.headers.get(THIN_CLIENT_HEADER)) ||
+					webToolsForConnectors(dataDir),
 			}),
 		{ maxRequestBodySize: MAX_BODY_BYTES },
 	);
@@ -199,19 +206,20 @@ export function createSharedServer(
 			if (pathname === "/health") return reply(200, { ok: true });
 
 			const token = req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
-			const user = users.findByToken(token);
-			if (!user)
+			const known = users.findByToken(token);
+			if (!known)
 				return reply(401, {
 					error:
 						"Missing or unknown team token (free-context team add <name>).",
 				});
+			const user = accountFrom(req, dataDir, known);
 
 			if (pathname.startsWith("/api/"))
 				return serveTeamApi(req, res, dataDir, user);
 			if (pathname === MCP_PATH) {
 				// The light client is the team's own tool: always served. Other MCP clients
 				// (Claude.ai connectors…) need remote access to be on.
-				const thin = req.headers[THIN_CLIENT_HEADER] === "thin";
+				const thin = isThin(req.headers[THIN_CLIENT_HEADER]);
 				if (!thin && !remoteAccessEnabled(dataDir, remoteDefault))
 					return reply(403, {
 						error:
@@ -277,6 +285,8 @@ export function createSharedServer(
 	});
 	return server;
 }
+
+const isThin = (header: unknown) => header === "thin";
 
 /** A header's text, percent-encoded by the client since headers only hold plain letters. */
 function decodeHeader(value: string | null | undefined): string {

@@ -38,7 +38,7 @@ export const CONFIGS: Record<string, [title: string, about: string]> = {
 	],
 	remote: [
 		"Remote access",
-		"Whether Claude.ai and the mobile apps may use this server, through a connector.",
+		"Whether Claude.ai and the mobile apps may use this server, through a connector, and what may be done from afar.",
 	],
 	web: [
 		"Web pages (team server)",
@@ -84,6 +84,9 @@ export const LABELS: Record<string, string> = {
 	"gateway.retentionDays": "Keep the activity for (days)",
 	"remote.enabled": "Allow remote access",
 	"remote.dashboard": "Dashboard on the server",
+	"remote.adminLocalOnly": "Administration from the local network only",
+	"remote.noWebTools": "No web tools for connectors",
+	"remote.accountMegabytes": "Indexed text per account (MB)",
 	"web.render": "Read pages",
 	"resources.modelCores": "Cores for search by meaning",
 	"dev.enabled": "Turn on dev mode",
@@ -141,6 +144,12 @@ export const HELP: Record<string, string> = {
 		"Needs HTTPS and a team token: see docs/claude-ai-connector.md.",
 	"remote.dashboard":
 		"The team server's own dashboard (port 8788), where everyone signs in with their own team token. Off by default; applies at the next start.",
+	"remote.adminLocalOnly":
+		"From elsewhere, an admin's token only gives the rights of a member. A proxy or a tunnel must say who it speaks for: see docs/team-server.md.",
+	"remote.noWebTools":
+		"Claude.ai and the other connectors no longer get ctx_fetch_and_index and ctx_crawl. The light client keeps them.",
+	"remote.accountMegabytes":
+		"Beyond it, nothing more is indexed for that account. It takes about ten times as much on the disk. Empty: 200.",
 	"web.render":
 		"plain: the page as the site sends it. browser: opened in the server's Chrome or Edge, so pages built by JavaScript are read too (slower).",
 };

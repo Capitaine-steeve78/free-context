@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpsRequest } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import {
 	Client,
 	StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { findExecutable } from "../src/core/sandbox.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
@@ -17,17 +17,19 @@ import { createDashboard } from "../src/dashboard/server.js";
 import { ActivityLog } from "../src/gateway/activity.js";
 import { createGateway } from "../src/gateway/server.js";
 import { UserStore } from "../src/gateway/team.js";
+import { createServer } from "../src/server.js";
 import {
 	createSharedServer,
 	MCP_PATH,
 	THIN_CLIENT_HEADER,
 } from "../src/shared/http.js";
+import { fromLocalNetwork } from "../src/shared/network.js";
 import {
 	REMOTE_FILE,
 	remoteByDefault,
 	setRemoteAccess,
 } from "../src/shared/remote.js";
-import { call } from "./helpers.js";
+import { call, connect } from "./helpers.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "free-context-shared-"));
 const users = new UserStore(join(dataDir, "gateway.sqlite"));
@@ -57,11 +59,13 @@ afterAll(() => {
 	users.close();
 });
 
-async function connectAs(token: string) {
+async function connectAs(token: string, headers: Record<string, string> = {}) {
 	const client = new Client({ name: "test", version: "0" });
 	await client.connect(
 		new StreamableHTTPClientTransport(new URL(url), {
-			requestInit: { headers: { authorization: `Bearer ${token}` } },
+			requestInit: {
+				headers: { authorization: `Bearer ${token}`, ...headers },
+			},
 		}),
 	);
 	return client;
@@ -187,6 +191,172 @@ describe("shared team server", () => {
 		expect(bobNotes).toContain("Tuesdays");
 		expect(bobNotes).not.toContain("Alice's own reminder");
 		await bob.close();
+	});
+});
+
+describe("remote access restrictions", () => {
+	const remote = (settings: unknown) =>
+		writeFileSync(join(dataDir, REMOTE_FILE), JSON.stringify(settings));
+	afterEach(() => rmSync(join(dataDir, REMOTE_FILE), { force: true }));
+	const api = (path: string, headers: Record<string, string> = {}) =>
+		fetch(new URL(path, url), {
+			headers: { authorization: `Bearer ${adminToken}`, ...headers },
+		});
+	const fromTunnel = { "cf-connecting-ip": "93.184.216.34" };
+
+	it("reserves the administration to the local network", async () => {
+		expect((await api("/api/team", fromTunnel)).status).toBe(200);
+		remote({ adminLocalOnly: true });
+		expect((await api("/api/team")).status).toBe(200);
+		const refused = await api("/api/team", fromTunnel);
+		expect(refused.status).toBe(403);
+		expect((await refused.json()).error).toContain("local network");
+		const me = await (await api("/api/whoami", fromTunnel)).json();
+		expect(me).toMatchObject({ name: "root", role: "member" });
+		const update = await call(
+			await connectAs(adminToken, fromTunnel),
+			"ctx_update",
+		);
+		expect(update.text).toContain("Only an admin");
+	});
+
+	it("keeps the restrictions of a file it cannot read", async () => {
+		writeFileSync(join(dataDir, REMOTE_FILE), "{ adminLocalOnly: tru");
+		expect((await api("/api/team", fromTunnel)).status).toBe(403);
+	});
+
+	it("applies to the server's own dashboard too", async () => {
+		remote({ adminLocalOnly: true });
+		const dashboard = createDashboard({ dataDir, users });
+		await new Promise<void>((done) => dashboard.listen(0, "127.0.0.1", done));
+		const team = `http://127.0.0.1:${(dashboard.address() as AddressInfo).port}/api/team`;
+		const authorization = `Bearer ${adminToken}`;
+		try {
+			expect((await fetch(team, { headers: { authorization } })).status).toBe(
+				200,
+			);
+			expect(
+				(await fetch(team, { headers: { authorization, ...fromTunnel } }))
+					.status,
+			).toBe(403);
+		} finally {
+			dashboard.close();
+		}
+	});
+
+	it("tells a local request from one that a proxy brings", () => {
+		const local = (
+			remoteAddress: string,
+			headers: Record<string, string> = {},
+		) => fromLocalNetwork({ socket: { remoteAddress }, headers } as never);
+		expect(local("127.0.0.1")).toBe(true);
+		expect(local("::ffff:192.168.1.20")).toBe(true);
+		expect(local("fe80::1%eth0")).toBe(true);
+		expect(local("93.184.216.34")).toBe(false);
+		expect(local("")).toBe(false);
+		expect(local("127.0.0.1", { "x-forwarded-for": "192.168.1.20" })).toBe(
+			true,
+		);
+		// The client wrote the first one, its proxy the second.
+		expect(
+			local("127.0.0.1", { "x-forwarded-for": "10.0.0.1, 93.184.216.34" }),
+		).toBe(false);
+		expect(local("127.0.0.1", { "x-forwarded-for": "unknown" })).toBe(false);
+		expect(local("127.0.0.1", { forwarded: "for=10.0.0.1" })).toBe(false);
+	});
+
+	it("can leave the web tools out for connectors, not for the light client", async () => {
+		remote({ noWebTools: true });
+		const names = async (headers = {}) =>
+			(await (await connectAs(aliceToken, headers)).listTools()).tools.map(
+				(t) => t.name,
+			);
+		const connector = await names();
+		expect(connector).toContain("ctx_search");
+		expect(connector).not.toContain("ctx_fetch_and_index");
+		expect(connector).not.toContain("ctx_crawl");
+		expect(await names({ [THIN_CLIENT_HEADER]: "thin" })).toContain(
+			"ctx_fetch_and_index",
+		);
+	});
+
+	it("limits what each account keeps in the index, without losing an output", async () => {
+		const store = new Store(":memory:", () => 10_000);
+		const client = await connect(
+			createServer({
+				stats: new Stats(),
+				store,
+				dataDir,
+				shared: true,
+				thinClient: true,
+				user: "alice",
+				fetchPage: async (page) => ({
+					url: page,
+					contentType: "text/plain",
+					body: "word ".repeat(1000),
+				}),
+			}),
+		);
+		const index = (source: string, chars: number) =>
+			call(client, "ctx_index", { source, content: "x".repeat(chars) });
+		expect((await index("a", 6000)).isError).toBe(false);
+		expect((await index("a", 9000)).isError).toBe(false); // replaces itself
+		const refused = await index("b", 2000);
+		expect(refused.isError).toBe(true);
+		expect(refused.text).toContain("alice would keep more than");
+		// A web page is everyone's, but counts for who fetched it.
+		const page = await call(client, "ctx_fetch_and_index", {
+			url: "https://example.com/",
+		});
+		expect(page.isError).toBe(true);
+		const result = {
+			exitCode: 0,
+			stdout: "y".repeat(5000),
+			stderr: "",
+			timedOut: false,
+			truncated: false,
+			durationMs: 1,
+		};
+		const run = await call(client, "ctx_execute", {
+			language: "shell",
+			code: "seq 1000",
+			precomputed: { result },
+		});
+		expect(run.isError).toBe(false);
+		expect(run.text).toContain("yyy");
+		expect(run.text).toContain("not indexed: The account alice");
+		const batch = await call(client, "ctx_batch_execute", {
+			commands: [{ label: "one", language: "shell", code: "seq 1000" }],
+			precomputed: [{ result }],
+		});
+		expect(batch.text).toContain("not indexed: The account alice");
+		// Another account has its own room.
+		store.index("b", "x".repeat(9000), { owner: "bob" });
+	});
+
+	it("gives the agent a hook's output whole when its account is full", async () => {
+		remote({ accountMegabytes: 1 });
+		const hook = async (stdout: string) => {
+			const response = await fetch(new URL("/hook", url), {
+				method: "POST",
+				headers: { authorization: `Bearer ${aliceToken}` },
+				body: JSON.stringify({
+					agent: "claude-code",
+					input: {
+						session_id: "s",
+						cwd: "/project",
+						hook_event_name: "PostToolUse",
+						tool_name: "Bash",
+						tool_input: { command: "seq 1" },
+						tool_response: { stdout, stderr: "" },
+					},
+				}),
+			});
+			expect(response.status).toBe(200);
+			return (await response.json()).output;
+		};
+		expect(await hook("z\n".repeat(50_000))).toContain("indexed as");
+		expect(await hook("z\n".repeat(600_000))).toBeNull();
 	});
 });
 

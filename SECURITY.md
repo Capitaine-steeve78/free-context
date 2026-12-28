@@ -56,7 +56,7 @@ script, whatever its language, not what it does.
 **What is designed to resist attacks:**
 
 - `ctx_fetch_and_index` and each page of `ctx_crawl` refuse private, loopback, link-local and
-  multicast addresses, check each redirect, honour `robots.txt`, and limit time (20 s) and size (5
+  multicast addresses, and those of the networks this machine's cards are on, check each redirect, honour `robots.txt`, and limit time (20 s) and size (5
   MB). The connection is made to the address that was checked, so a DNS answer that changes in
   between (DNS rebinding) cannot redirect it.
 - Browser rendering (team server, off by default) runs the site's scripts in a headless browser:
@@ -78,7 +78,9 @@ script, whatever its language, not what it does.
   runs code: commands always run on the developer's machine. Personal notes are filed per member.
   Light clients send it their command outputs and hook events, and what was indexed while it was
   away, so it speaks plain HTTP only on a trusted network: put it behind HTTPS otherwise. The client
-  keeps its token in `client.json` (readable by its user only on Linux and macOS).
+  keeps its token in `client.json` (readable by its user only on Linux and macOS). Its administration
+  can be kept to the local network, and the text each account indexes is limited:
+  [docs/team-server.md](docs/team-server.md#limits-of-remote-access).
 - Memory notes that look like secrets are refused.
 - No telemetry: a test fails if code outside the folders that need it (gateway, dashboard, web
   fetching, semantic search, team server, light client, skill repositories) and the updater can open a network

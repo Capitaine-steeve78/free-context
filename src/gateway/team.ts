@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { openDatabase } from "../core/database.js";
+import { columnsOf, openDatabase } from "../core/database.js";
 import type { ActivityLog } from "./activity.js";
 import { GatewayRefusal, type Middleware } from "./pipeline.js";
 
@@ -54,15 +54,17 @@ export class UserStore {
 	readonly #db: DatabaseSync;
 
 	constructor(path: string) {
-		this.#db = openDatabase(path, (db) =>
+		this.#db = openDatabase(path, (db) => {
 			db.exec(`
 			CREATE TABLE IF NOT EXISTS gateway_users (
 				name        TEXT PRIMARY KEY,
 				role        TEXT NOT NULL,
 				token_hash  TEXT NOT NULL UNIQUE,
 				created_at  INTEGER NOT NULL
-			);`),
-		);
+			);`);
+			if (!columnsOf(db, "gateway_users").includes("last_used_at"))
+				db.exec("ALTER TABLE gateway_users ADD COLUMN last_used_at INTEGER");
+		});
 	}
 
 	/** Creates a developer and returns their token. It is shown only once and cannot be recovered. */
@@ -91,28 +93,55 @@ export class UserStore {
 		return changes > 0;
 	}
 
-	list(): { name: string; role: Role; createdAt: number }[] {
+	list(): {
+		name: string;
+		role: Role;
+		createdAt: number;
+		/** When its token was last used, to the minute. null: never, or not since it is noted. */
+		lastUsedAt: number | null;
+	}[] {
 		return this.#db
 			.prepare(
-				"SELECT name, role, created_at AS createdAt FROM gateway_users ORDER BY name",
+				"SELECT name, role, created_at AS createdAt, last_used_at AS lastUsedAt FROM gateway_users ORDER BY name",
 			)
 			.all() as {
 			name: string;
 			role: Role;
 			createdAt: number;
+			lastUsedAt: number | null;
 		}[];
 	}
 
 	findByToken(
 		token: string,
 	): { name: string; role: Role; createdAt: number } | undefined {
-		return this.#db
+		const hash = hashToken(token);
+		const found = this.#db
 			.prepare(
-				"SELECT name, role, created_at AS createdAt FROM gateway_users WHERE token_hash = ?",
+				"SELECT name, role, created_at AS createdAt, last_used_at AS lastUsedAt FROM gateway_users WHERE token_hash = ?",
 			)
-			.get(hashToken(token)) as
-			| { name: string; role: Role; createdAt: number }
+			.get(hash) as
+			| {
+					name: string;
+					role: Role;
+					createdAt: number;
+					lastUsedAt: number | null;
+			  }
 			| undefined;
+		if (!found) return undefined;
+		const { lastUsedAt, ...user } = found;
+		// At most one write a minute, not one per request.
+		if (Date.now() - (lastUsedAt ?? 0) >= 60_000)
+			try {
+				this.#db
+					.prepare(
+						"UPDATE gateway_users SET last_used_at = ? WHERE token_hash = ?",
+					)
+					.run(Date.now(), hash);
+			} catch {
+				// A database that cannot be written does not refuse a good token.
+			}
+		return user;
 	}
 
 	close(): void {

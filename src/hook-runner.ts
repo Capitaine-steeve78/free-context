@@ -34,6 +34,7 @@ import { SessionLog } from "./core/session.js";
 import { SESSION_FILE, sessionFileSchema } from "./core/session-settings.js";
 import { Stats } from "./core/stats.js";
 import { Store } from "./core/store.js";
+import { accountBytes } from "./shared/remote.js";
 
 export interface HookSources {
 	/** Data folder: personal Protect rules, audit log and session journal. */
@@ -104,7 +105,13 @@ function answerHook(
 		event.action.kind === "shell" &&
 		adapter.capabilities.replaceToolOutput
 			? attempt(files.index, () => ({
-					store: new Store(join(dataDir, files.index)),
+					// On the shared server, each account's texts have a limit.
+					store: new Store(
+						join(dataDir, files.index),
+						sources.owner === undefined
+							? undefined
+							: () => accountBytes(dataDir),
+					),
 					stats: new Stats(join(dataDir, files.stats), sources.owner),
 					owner: sources.owner,
 					...(sources.indexLater ? { indexLater: sources.indexLater } : {}),
