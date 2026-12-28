@@ -627,7 +627,7 @@ function registerCodeTools(
 			description:
 				"The code of functions, classes and methods, with who uses them, what they use and the constants they need; " +
 				"or, for a file, the list of what it declares (a short file whole). Several in one call, instead of grep then reading files. " +
-				"TypeScript, JavaScript and Python.",
+				"TypeScript, JavaScript, Python, Go, Rust and Java.",
 			inputSchema: z.object({
 				symbol: z
 					.string()
@@ -658,7 +658,7 @@ function registerCodeTools(
 			description:
 				"Before changing a function, class or method: lists its users, their users, and so on (by level), " +
 				"with the files involved. Only certain links are followed; uses that could not be linked are counted. " +
-				"Give a name or Class.method. TypeScript, JavaScript and Python.",
+				"Give a name or Class.method. TypeScript, JavaScript, Python, Go, Rust and Java.",
 			inputSchema: z.object({
 				symbol,
 				depth: depth.default(3).describe("How many levels of users to follow."),

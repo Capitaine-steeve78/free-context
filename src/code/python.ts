@@ -15,7 +15,8 @@ export const pythonProvider: LanguageProvider = {
 	extensions: [".py", ".pyi"],
 	extract: (_path, text) =>
 		extractWith("tree-sitter-python.wasm", text, extractFrom),
-	resolve: resolvePythonModule,
+	resolver: (_root, paths) => (from, source) =>
+		resolvePythonModule(from, source, paths),
 };
 
 function extractFrom(root: Node): FileExtract {

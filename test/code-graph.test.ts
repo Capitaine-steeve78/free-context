@@ -9,10 +9,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CodeGraph, parseDiff } from "../src/code/graph.js";
 import { resolveModule } from "../src/code/typescript.js";
+import { openDatabase } from "../src/core/database.js";
 import { buildProtectConfig } from "../src/core/protect.js";
 import { Stats } from "../src/core/stats.js";
 import { Store } from "../src/core/store.js";
@@ -55,6 +56,16 @@ function project(): string {
 		join(root, "node_modules", "lib", "index.js"),
 		"function format() {}",
 	);
+	return root;
+}
+
+/** A project made of these files (their text, or their lines). */
+function files(contents: Record<string, string | string[]>): string {
+	const root = mkdtempSync(join(tmpdir(), "fc-code-"));
+	for (const [path, text] of Object.entries(contents)) {
+		mkdirSync(join(root, dirname(path)), { recursive: true });
+		writeFileSync(join(root, path), [text].flat().join("\n"));
+	}
 	return root;
 }
 
@@ -428,6 +439,229 @@ describe("code graph", () => {
 		);
 		// A class called like a function: `User()` is a use of the class.
 		expect(graph.context(root, "User")).toContain("main — app/user.py:15");
+	});
+
+	it("reads Go: packages, methods, embedded structs and typed variables", async () => {
+		const graph = new CodeGraph(":memory:");
+		const root = files({
+			"go.mod": "module example.com/app\n\ngo 1.24\n",
+			"store/store.go": [
+				"package store",
+				"type Store struct { size int }",
+				"func Open(path string) *Store { return &Store{} }",
+				"func (s *Store) Get(key string) string { return clean(key) }",
+			],
+			"store/clean.go":
+				"package store\nfunc clean(s string) string { return s }",
+			"log/log.go": "package log\nfunc Print() {}",
+			"main.go": [
+				"package main",
+				"import (",
+				'	"log"',
+				'	st "example.com/app/store"',
+				")",
+				"type Base struct{}",
+				"func (b *Base) Close() {}",
+				"type Reader interface { Read() }",
+				"type Server struct {",
+				"	Base",
+				"	store *st.Store",
+				"}",
+				"func (s *Server) Run(r Reader) {",
+				'	s.store.Get("a")',
+				"	s.Close()",
+				"	r.Read()",
+				"	log.Print()",
+				"	clean := func(x any) {}",
+				"	clean(s)",
+				"}",
+				"func main() {",
+				'	st.Open("x")',
+				"	srv := &Server{}",
+				"	srv.Run(nil)",
+				"	if srv := other(); srv != nil { srv.Close() }",
+				"}",
+			],
+		});
+		await graph.index(root);
+
+		const run = graph.context(root, "Server.Run");
+		expect(run).toContain("method Server.Run (exported) — main.go:13-20");
+		expect(run).toContain(
+			"s.store.Get() line 14 → Store.Get in store/store.go:4",
+		);
+		// Through the embedded Base, then on the interface.
+		expect(run).toContain("s.Close() line 15 → Base.Close in this file:7");
+		expect(run).toContain("r.Read() line 16 → Reader.Read in this file:8");
+		// The standard log, not the project's folder of the same name.
+		expect(run).not.toContain("log/log.go");
+		expect(run).toContain("main — main.go:24");
+		// Another file of the same package, without an import; not the variable of main.go.
+		const clean = graph.context(root, "clean");
+		expect(clean).toContain("Store.Get — store/store.go:4");
+		expect(clean).not.toContain("main.go:19");
+		expect(graph.context(root, "Open")).toContain("main — main.go:22");
+		// The inner srv hides the outer one, and its type is not known.
+		const close = graph.context(root, "Base.Close");
+		expect(close).not.toContain("main.go:25");
+		expect(close).toContain('+ 1 use of a "Close" not linked');
+		// The methods of a struct are written outside of it.
+		expect(graph.context(root, "Server")).toContain(
+			"Methods:\n  method Server.Run",
+		);
+	});
+
+	it("reads Rust: modules, impl blocks, traits, re-exports and calls in macros", async () => {
+		const graph = new CodeGraph(":memory:");
+		const root = files({
+			"core/Cargo.toml": '[package]\nname = "my-core"\n',
+			"core/src/lib.rs": "mod store;\npub use store::Store;\npub mod util;",
+			"core/src/store.rs": [
+				"use crate::util::{self, clean as tidy, MAX_SIZE};",
+				"use std::fmt;",
+				"pub struct Store { size: u32 }",
+				"impl Store {",
+				"    pub fn new() -> Self { Store { size: MAX_SIZE } }",
+				"    pub fn get(&self) -> u32 { tidy(1); util::nested::deep(); self.shrink() }",
+				"}",
+				"pub trait Shrink { fn shrink(&self) -> u32 { 0 } }",
+				"#[derive(Debug)]",
+				"impl Shrink for Store {}",
+				"fn check() -> bool { true }",
+				"mod tests {",
+				"    use super::*;",
+				"    #[test]",
+				"    fn works() { assert_eq!(Store::new().get(), 1); assert!(super::check()); }",
+				"}",
+			],
+			"core/src/util/mod.rs":
+				"pub mod nested;\npub const MAX_SIZE: u32 = 20;\npub fn clean(x: u32) {}",
+			"core/src/util/nested.rs": "pub fn deep() { super::clean(2) }",
+			"app/Cargo.toml": '[package]\nname = "app"\n',
+			"app/src/main.rs": [
+				"use my_core::Store;",
+				"use std::sync::Arc;",
+				"struct App { store: Arc<Store> }",
+				"impl App {",
+				"    fn run(&self, get: fn()) { self.store.get(); get(); }",
+				"}",
+				"fn main() { let s = Store::new(); s.get(); for s in list() { s.get(); } }",
+			],
+		});
+		await graph.index(root);
+
+		const get = graph.context(root, "Store.get");
+		expect(get).toContain("tidy() line 6 → clean in core/src/util/mod.rs:3");
+		expect(get).toContain(
+			"util::nested.deep() line 6 → deep in core/src/util/nested.rs:1",
+		);
+		// A method the type gets from its trait.
+		expect(get).toContain(
+			"self.shrink() line 6 → Shrink.shrink in this file:8",
+		);
+		// From another crate, through `pub use`, on a field, then on a variable.
+		expect(get).toContain("App.run — app/src/main.rs:5");
+		expect(get).toContain("main — app/src/main.rs:7");
+		expect(get).toContain('+ 3 uses of a "get" not linked');
+		expect(get).not.toContain("Constants");
+
+		expect(graph.context(root, "Store.new")).toContain(
+			"works — core/src/store.rs:15",
+		);
+		expect(graph.context(root, "Store.new")).toContain(
+			"pub const MAX_SIZE: u32 = 20; — core/src/util/mod.rs:2",
+		);
+		expect(graph.context(root, "check")).toContain(
+			"works — core/src/store.rs:15",
+		);
+		expect(graph.context(root, "clean")).toContain(
+			"deep — core/src/util/nested.rs:1",
+		);
+		expect(graph.context(root, "Shrink")).toContain("Store — ");
+	});
+
+	it("reads Java: packages, fields, inheritance, nested and anonymous classes", async () => {
+		const graph = new CodeGraph(":memory:");
+		const root = files({
+			"src/main/java/com/app/store/Store.java": [
+				"package com.app.store;",
+				"public class Store extends Base {",
+				"  public static final int MAX_SIZE = 3;",
+				"  public static Store open() { return new Store(); }",
+				"  @Override",
+				"  public String get(String key) { return clean(key); }",
+				"  public static class Builder { public Store build() { return null; } }",
+				"}",
+			],
+			"src/main/java/com/app/store/Base.java": [
+				"package com.app.store;",
+				"abstract class Base { String clean(String s) { return s; } }",
+			],
+			"src/main/java/com/app/List.java":
+				"package com.app;\nclass List { void add() {} }",
+			"src/main/java/com/app/App.java": [
+				"package com.app;",
+				"import com.app.store.*;",
+				"import java.util.List;",
+				"import static com.app.Util.max;",
+				"public class App implements Runnable {",
+				"  private final Store store = Store.open();",
+				"  private List list;",
+				"  public void run() {",
+				'    this.store.get("a");',
+				"    list.add();",
+				"    max(1);",
+				"    new Store.Builder().build();",
+				"    new Thread() { public void run() { stop(); run(); } };",
+				'    for (var store : all()) store.get("b");',
+				"  }",
+				"  void stop() {}",
+				"}",
+			],
+			"src/main/java/com/app/Util.java":
+				"package com.app;\nclass Util { public static int max(int a) { return a; } }",
+			"src/test/java/com/app/AppTest.java":
+				"package com.app;\nclass AppTest { void test(App app) { app.stop(); } }",
+		});
+		await graph.index(root);
+
+		const get = graph.context(root, "Store.get");
+		// The line after the annotation, and the code with it.
+		expect(get).toContain(
+			"method Store.get (exported) — src/main/java/com/app/store/Store.java:6-6",
+		);
+		expect(get).toContain("Code:\n  @Override");
+		expect(get).toContain("clean() line 6 → Base.clean in");
+		expect(get).toContain("App.run — src/main/java/com/app/App.java:9");
+		expect(get).toContain('+ 1 use of a "get" not linked');
+
+		const run = graph.context(root, "App.run");
+		expect(run).toContain("max() line 11 → Util.max in");
+		expect(run).toContain("new Store.Builder line 12 → Builder in");
+		expect(run).toContain("Builder.build in");
+		// java.util.List, not the List of the package.
+		expect(run).not.toContain("com/app/List.java");
+		// From the test folder: the same package.
+		expect(graph.context(root, "App.stop")).toContain(
+			"AppTest.test — src/test/java/com/app/AppTest.java:2",
+		);
+		// The `run()` of the anonymous class is not App.run.
+		expect(run).toContain("Used by: none found");
+		expect(graph.context(root, "Store.java")).toContain("MAX_SIZE");
+	});
+
+	it("brings a database from before the typed languages up to date", async () => {
+		const path = join(mkdtempSync(join(tmpdir(), "fc-old-")), "index.sqlite");
+		const old = openDatabase(path, (db) =>
+			db.exec(
+				"CREATE TABLE code_refs (id INTEGER PRIMARY KEY, file_id INTEGER, from_symbol INTEGER, kind TEXT, name TEXT, receiver TEXT, line INTEGER, to_symbol INTEGER)",
+			),
+		);
+		old.close();
+		const root = project();
+		const graph = new CodeGraph(path);
+		await graph.index(root);
+		expect(graph.context(root, "format")).toContain("User.render");
 	});
 
 	it("resolves relative imports written with .js to .ts files", () => {

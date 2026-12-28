@@ -59,3 +59,6 @@ Chaque réponse a une taille maximale et signale quand elle est tronquée ou amb
    `.pyi`) avec méthodes, appels `self.`, imports relatifs et absolus et classes parentes ; un
    onglet « Code » liste les projets indexés (fichiers, symboles, dernière mise à jour) et
    cherche dans leurs symboles.
+5. Providers Go, Rust et Java. **Fait** : les types écrits dans le code relient `store.get()` à une
+   seule méthode ; les noms d'un package (Go, Java) et les réexports (`pub use`, un `__init__.py`
+   Python) sont suivis. Ce qui est relié et ce qui ne l'est pas : [la page des langages](../languages.md).

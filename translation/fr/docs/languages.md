@@ -11,13 +11,34 @@ n'importe quel langage.
 | TypeScript | ✅ `.ts`, `.tsx`, `.mts`, `.cts` | ✅ avec Node.js |
 | JavaScript | ✅ `.js`, `.jsx`, `.mjs`, `.cjs` | ✅ avec Node.js |
 | Python | ✅ `.py`, `.pyi` | ✅ avec Python 3 |
+| Go | ✅ `.go` | ❌ pas directement |
+| Rust | ✅ `.rs` | ❌ pas directement |
+| Java | ✅ `.java` | ❌ pas directement |
 | Shell | ❌ | ✅ avec `bash` ou `sh` (sous Windows, celui de Git pour Windows) |
 | PowerShell | ❌ | ✅ avec `pwsh` ou Windows PowerShell |
-| Go, Rust, Java, C, C++, C#, PHP, Ruby, Kotlin, Swift et les autres | ❌ | ❌ pas directement : un script shell peut appeler leurs outils (`go test`, `cargo build`…) là où le sandbox les laisse marcher |
+| C, C++, C#, PHP, Ruby, Kotlin, Swift et les autres | ❌ | ❌ pas directement |
 | Code dans un autre fichier (`.vue`, `.svelte`, `.astro`, notebooks) | ❌ | ❌ |
+
+Pas directement : un script shell peut appeler les outils de ces langages (`go test`,
+`cargo build`…) là où le sandbox les laisse marcher.
 
 Le langage d'un script doit être installé sur la machine : `free-context doctor` montre ceux qu'il
 trouve.
+
+## Ce que relie le graphe de code
+
+Une utilisation n'est reliée à une fonction ou à une méthode que si la cible est certaine. Les autres
+sont comptées (« + 3 uses not linked ») : l'agent sait ainsi qu'il doit chercher plus loin.
+
+- **Tous les langages** : les noms du fichier et ceux qu'il importe, et les méthodes appelées sur
+  `this` ou `self`, classes parentes comprises.
+- **Go, Rust et Java** écrivent aussi les types : `store.get()` est donc relié quand le type de
+  `store` est écrit dans le fichier, c'est-à-dire pour un paramètre, un champ, une variable déclarée
+  avec son type ou créée sur place (`Store{}`, `new Store()`, `Store::new()`). Les imports sont suivis
+  grâce à `go.mod`, à `Cargo.toml` et aux dossiers des packages Java.
+- **Pas relié** : un appel sur le résultat d'un autre appel (`open().get()`, ou `s := Open()` puis
+  `s.Get()`), les méthodes Java qui ont plusieurs versions du même nom dans une classe, les fonctions
+  Go écrites une fois par système, et ce que produisent les macros Rust.
 
 ## Isolation des scripts
 

@@ -5,12 +5,20 @@ import { Language, type Node, Parser } from "web-tree-sitter";
 import { isStandalone, readAsset } from "../assets.js";
 
 export type SymbolKind =
-	"function" | "class" | "method" | "interface" | "type" | "enum";
+	| "function"
+	| "class"
+	| "method"
+	| "interface"
+	| "type"
+	| "enum"
+	| "struct"
+	| "trait"
+	| "macro";
 
 export interface ExtractedSymbol {
 	name: string;
 	kind: SymbolKind;
-	/** Class that holds a method. */
+	/** Class (struct, trait…) that holds a method. */
 	container: string | null;
 	startLine: number;
 	endLine: number;
@@ -28,6 +36,12 @@ export interface CalledName {
 
 export interface ExtractedReference extends CalledName {
 	kind: ReferenceKind;
+	/**
+	 * For a call, the type it is made on when the language writes it: `Store`, or `store.Store` for
+	 * one of another package. Several, separated by spaces: the first that has the method.
+	 * "": a variable of unknown type, never linked. Undefined: see `receiver`.
+	 */
+	type?: string | undefined;
 	/** Index in `symbols` of the enclosing symbol, or null at the top of the file. */
 	from: number | null;
 	line: number;
@@ -36,7 +50,10 @@ export interface ExtractedReference extends CalledName {
 export interface ExtractedImport {
 	/** Name used in this file. */
 	local: string;
-	/** Name exported by the other module: a name, `default`, or `*` for a namespace. */
+	/**
+	 * Name exported by the other module: a name, `default`, or `*` for a namespace. `*` without a
+	 * `local` name brings in all of its names.
+	 */
 	imported: string;
 	source: string;
 	line: number;
@@ -48,12 +65,22 @@ export interface FileExtract {
 	imports: ExtractedImport[];
 }
 
-/** One supported language. Python and others come later behind the same interface. */
+/** One supported language. */
 export interface LanguageProvider {
 	extensions: readonly string[];
 	extract(path: string, text: string): Promise<FileExtract>;
-	/** The repository file an import of `from` points to, or null (a package, or unknown). */
-	resolve(from: string, source: string, paths: Set<string>): string | null;
+	/**
+	 * Prepares the search for the repository file an import of `from` points to, or null (a
+	 * library, or unknown).
+	 */
+	resolver(
+		root: string,
+		paths: Set<string>,
+	): (from: string, source: string) => string | null;
+	/** Files with the same unit see each other's names without an import. Default: each alone. */
+	unit?(path: string): string;
+	/** True when an import may name something that is not exported. */
+	importsPrivate?: boolean;
 }
 
 /** Loads a grammar of assets/grammars once, on first use. */
@@ -113,7 +140,8 @@ export const typescriptProvider: LanguageProvider = {
 			: "tree-sitter-tsx.wasm";
 		return extractWith(grammar, text, extractFrom);
 	},
-	resolve: resolveModule,
+	resolver: (_root, paths) => (from, source) =>
+		resolveModule(from, source, paths),
 };
 
 /** The repository file a relative import points to (`./a.js` may be `a.ts`), or null. */
@@ -266,7 +294,7 @@ export function memberName(node: Node, field: string): CalledName | null {
 }
 
 /** `this.#db.prepare(\n"…").run` is unreadable in an answer: one line, cut after 40 characters. */
-function shortReceiver(text: string): string {
+export function shortReceiver(text: string): string {
 	const flat = text.replace(/\s+/g, " ");
 	return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
 }

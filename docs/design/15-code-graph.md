@@ -58,3 +58,6 @@ Every answer has a size cap and says when it is truncated or ambiguous.
 4. Python provider, incremental indexing, dashboard tab. **Done**: Python files (`.py`, `.pyi`)
    with methods, `self.` calls, relative and absolute imports and base classes; a "Code" tab
    lists the indexed projects (files, symbols, last update) and searches their symbols.
+5. Go, Rust and Java providers. **Done**: the types written in the code link `store.get()` to one
+   method; the names of a package (Go, Java) and re-exports (`pub use`, a Python `__init__.py`) are
+   followed. What is linked and what is not: [the languages page](../languages.md).

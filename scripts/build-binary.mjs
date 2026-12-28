@@ -54,10 +54,11 @@ const assets = {
 			`assets/skills/${name}/SKILL.md`,
 		]),
 	),
-	"grammars/tree-sitter-typescript.wasm":
-		"assets/grammars/tree-sitter-typescript.wasm",
-	"grammars/tree-sitter-tsx.wasm": "assets/grammars/tree-sitter-tsx.wasm",
-	"grammars/tree-sitter-python.wasm": "assets/grammars/tree-sitter-python.wasm",
+	...Object.fromEntries(
+		readdirSync(join(root, "assets", "grammars"))
+			.filter((name) => name.endsWith(".wasm"))
+			.map((name) => [`grammars/${name}`, `assets/grammars/${name}`]),
+	),
 	"web-tree-sitter.wasm": require.resolve(
 		"web-tree-sitter/web-tree-sitter.wasm",
 	),

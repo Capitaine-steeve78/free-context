@@ -14,8 +14,9 @@ under the SIL Open Font License 1.1 (see `assets/JetBrains-Mono-OFL.txt`).
 
 ## Bundled parser grammars
 
-The code graph uses the tree-sitter TypeScript, TSX and Python grammars (`assets/grammars`),
-Copyright (c) 2016-2017 Max Brunsfeld, under the MIT license (see the `*-LICENSE.txt` files in
+The code graph uses the tree-sitter TypeScript, TSX, Python, Go, Rust and Java grammars
+(`assets/grammars`), Copyright (c) 2014-2017 Max Brunsfeld (Go, Python, TypeScript and TSX), Maxim
+Sokolov (Rust) and Ayman Nadeem (Java), under the MIT license (see the `*-LICENSE.txt` files in
 `assets/grammars`).
 
 ## Semantic search engine
